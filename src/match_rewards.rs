@@ -866,13 +866,19 @@ pub fn award_match_completion_with_duration(
         return Ok(None);
     }
     let norm = mode.to_lowercase();
-    let ranked_too_short =
-        norm == "ranked" && duration_secs.map_or(false, |secs| secs < MIN_RANKED_REWARD_SECS);
-    let no_rewards = norm == "pk" || forfeit || ranked_too_short;
+    // Ranked rewards: grant for ALL ranked matches EXCEPT early surrender (< 2 minutes).
+    let ranked_early_surrender = norm == "ranked"
+        && forfeit
+        && duration_secs.map_or(true, |secs| secs < MIN_RANKED_REWARD_SECS);
+    let no_rewards = if norm == "ranked" {
+        ranked_early_surrender
+    } else {
+        norm == "pk" || forfeit
+    };
     let exp_gain = if no_rewards {
         0
     } else {
-        compute_match_exp(&norm, outcome, forfeit)
+        compute_match_exp(&norm, outcome, if norm == "ranked" { false } else { forfeit })
     };
     let exp_info = apply_character_exp(conn, pid, exp_gain)?;
     let mut rng = rand::thread_rng();
@@ -895,7 +901,7 @@ pub fn award_match_completion_with_duration(
         );
     }
     let (mut r_gold, mut r_bound, mut r_silver) = (0i64, 0i64, 0i64);
-    if norm == "ranked" && !forfeit && !ranked_too_short {
+    if norm == "ranked" && !no_rewards {
         r_gold = rng.gen_range(200..=300);
         r_bound = rng.gen_range(400..=500);
         r_silver = rng.gen_range(50_000..=100_000);
@@ -1349,11 +1355,31 @@ mod tests {
         assert_eq!(pve["candy"], 0);
         assert_eq!(pve["snowflake"], 0);
         assert!(pve["expGained"].as_i64().unwrap_or(0) > 0);
-        // Short (<2 min) or surrendered ranked matches grant 0 rewards to prevent farming.
-        let rk_short = award_match_completion_with_duration(
+        // Ranked rule: ONLY early surrender (<2 min) grants 0 rewards; any normal completion
+        // (even <2 min) or surrender >=2 min grants full ranked rewards.
+        let rk_early_surr = award_match_completion_with_duration(
             &conn,
             pid,
-            "m-rk-short",
+            "m-rk-early-surr",
+            10000001,
+            1,
+            "loss",
+            "ranked",
+            true,
+            Some(90),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(rk_early_surr["rankedGold"], 0);
+        assert_eq!(rk_early_surr["rankedBoundGold"], 0);
+        assert_eq!(rk_early_surr["rankedSilver"], 0);
+        assert_eq!(rk_early_surr["expGained"], 0);
+        assert!(rk_early_surr["lv6Drop"].is_null());
+
+        let rk_fast_win = award_match_completion_with_duration(
+            &conn,
+            pid,
+            "m-rk-fast-win",
             10000001,
             1,
             "win",
@@ -1363,14 +1389,15 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(rk_short["rankedGold"], 0);
-        assert_eq!(rk_short["rankedBoundGold"], 0);
-        assert_eq!(rk_short["rankedSilver"], 0);
-        assert_eq!(rk_short["expGained"], 0);
-        let rk_surr = award_match_completion_with_duration(
+        assert!((200..=300).contains(&rk_fast_win["rankedGold"].as_i64().unwrap()));
+        assert!((400..=500).contains(&rk_fast_win["rankedBoundGold"].as_i64().unwrap()));
+        assert!((50_000..=100_000).contains(&rk_fast_win["rankedSilver"].as_i64().unwrap()));
+        assert_eq!(rk_fast_win["expGained"], 650);
+
+        let rk_late_surr = award_match_completion_with_duration(
             &conn,
             pid,
-            "m-rk-surr",
+            "m-rk-late-surr",
             10000001,
             1,
             "loss",
@@ -1380,12 +1407,12 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(rk_surr["rankedGold"], 0);
-        assert_eq!(rk_surr["rankedBoundGold"], 0);
-        assert_eq!(rk_surr["rankedSilver"], 0);
-        assert_eq!(rk_surr["expGained"], 0);
-        assert!(rk_short["lv6Drop"].is_null());
-        assert!(rk_surr["lv6Drop"].is_null());
+        assert!((200..=300).contains(&rk_late_surr["rankedGold"].as_i64().unwrap()));
+        assert!((400..=500).contains(&rk_late_surr["rankedBoundGold"].as_i64().unwrap()));
+        assert!((50_000..=100_000).contains(&rk_late_surr["rankedSilver"].as_i64().unwrap()));
+        assert_eq!(rk_late_surr["expGained"], 300);
+
+        let before = py_storage::read_wallet(&conn, pid).unwrap();
         let rk = award_match_completion_with_duration(
             &conn,
             pid,

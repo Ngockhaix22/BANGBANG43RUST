@@ -231,7 +231,15 @@ pub fn table_row(file: &str, keys: &[(&str, i64)]) -> Option<Row> {
 }
 
 pub fn skill(id: i64) -> Option<Row> {
-    table_row("SkillTemplate_table.xml", &[("nId", id)])
+    let base = table_row("SkillTemplate_table.xml", &[("nId", id)])?;
+    if let Some(ov) = crate::tank_balance::live_skill_override(id) {
+        let mut cloned = (*base).clone();
+        for (k, v) in ov {
+            cloned.insert(k, v.to_string());
+        }
+        return Some(Arc::new(cloned));
+    }
+    Some(base)
 }
 
 pub fn buff(id: i64) -> Option<Row> {

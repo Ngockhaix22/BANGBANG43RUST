@@ -468,17 +468,18 @@ pub async fn handle_ws_connection(
                         if let Some(db) = state.db.as_ref() {
                             let pid = u64::from(account_id);
                             if let Some(me) = result.actors.iter().find(|a| a.account_id == pid) {
-                                let is_ranked = state
-                                    .lobby
-                                    .list_rooms()
-                                    .iter()
-                                    .find(|r| r.room_id == room_id)
-                                    .map(|r| {
-                                        r.mode == 9
-                                            || r.name.to_lowercase().contains("rank")
-                                            || r.name.to_lowercase().contains("xếp hạng")
-                                    })
-                                    .unwrap_or(false)
+                                let is_ranked = is_ranked_battle_room(room_id)
+                                    || state
+                                        .lobby
+                                        .list_rooms()
+                                        .iter()
+                                        .find(|r| r.room_id == room_id)
+                                        .map(|r| {
+                                            r.mode == 9
+                                                || r.name.to_lowercase().contains("rank")
+                                                || r.name.to_lowercase().contains("xếp hạng")
+                                        })
+                                        .unwrap_or(false)
                                     || crate::ranked_queue::global()
                                         .lock()
                                         .map(|mm| mm.ban_picks.contains_key(&room_id))
@@ -515,7 +516,7 @@ pub async fn handle_ws_connection(
                                     continue;
                                 }
                                 let won = result.winner != 0 && result.winner == me.camp;
-                                let _ = db.with_conn(|c| {
+                                if let Err(e) = db.with_conn(|c| {
                                     crate::match_rewards::record_match_completion(
                                         c,
                                         pid,
@@ -523,7 +524,9 @@ pub async fn handle_ws_connection(
                                         &result.match_uuid,
                                         is_ranked,
                                     )
-                                });
+                                }) {
+                                    eprintln!("[match_rewards] record_match_completion failed pid={} match={} ranked={}: {}", pid, result.match_uuid, is_ranked, e);
+                                }
                                 let (exp_gain, ranked_silver_gain): (i32, i32) = db
                                     .with_conn(|c| {
                                         let p = crate::match_rewards::match_reward_payload(c, pid, &result.match_uuid);
@@ -3900,7 +3903,8 @@ fn handle_sixcube_frame(
             }
         }
         C_EXIT_BATTLE_END => {
-            if let Some(tx) = engine_tx_for(state, *account_id, *active_scene_id) {
+            let prev_scene_id = *active_scene_id;
+            if let Some(tx) = engine_tx_for(state, *account_id, prev_scene_id) {
                 let _ = tx.try_send(crate::engine::service::EngineCmd::Leave {
                     profile: *account_id as u64,
                 });
@@ -3920,12 +3924,13 @@ fn handle_sixcube_frame(
                         .into_iter()
                         .find(|rm| rm.room_id == rid)
                 });
-            let cur_is_ranked = old_room_opt
-                .as_ref()
-                .map(|rm| rm.mode == 9 || rm.name.starts_with("Đấu Xếp Hạng"))
-                .unwrap_or(false);
+            let battle_room_id = old_room_opt.as_ref().map(|rm| rm.room_id).unwrap_or(0);
+            let cur_is_ranked = is_ranked_battle_room(battle_room_id)
+                || old_room_opt
+                    .as_ref()
+                    .map(|rm| rm.mode == 9 || rm.name.starts_with("Đấu Xếp Hạng"))
+                    .unwrap_or(false);
             if cur_is_ranked {
-                let battle_room_id = old_room_opt.as_ref().map(|rm| rm.room_id).unwrap_or(0);
                 if let Some((room_id, remaining)) = state.lobby.leave_room(pid) {
                     if let Ok(mut mm) = crate::ranked_queue::global().lock() {
                         mm.ban_picks.remove(&room_id);
@@ -3937,8 +3942,11 @@ fn handle_sixcube_frame(
                         }
                     }
                 }
-                // Preserve Ranked Team room across matches: all teammates from the same party
-                // automatically return together into one clean 5-player Ranked Team room!
+                if prev_scene_id != 0 {
+                    out.push(sixcube::encode_s1707_scene_exit(prev_scene_id, *account_id));
+                }
+                // Preserve Ranked Team room ONLY for players who queued via Tạo Đội (party_id = Some).
+                // Solo players who used Gia Nhập Nhanh return cleanly to the Ranked lobby (no room).
                 let restored_room = restore_ranked_post_match_room(
                     state,
                     battle_room_id,
@@ -3982,6 +3990,7 @@ fn handle_sixcube_frame(
                     broadcast_hall_rooms(state, pid);
                 } else {
                     let (vis, online) = build_room_context(state, None, pid, player_name);
+                    out.push(sixcube::encode_s1701_room_op(1, *account_id, 0));
                     out.push(encode_s60007_for_peer(
                         "changed", "", None, &vis, &online, pid, now_ms,
                     ));
@@ -5312,9 +5321,12 @@ fn handle_sixcube_frame(
 
 #[derive(Default)]
 struct RankedReturnStore {
-    /// `(battle_room_id, player_id) -> origin group key` (original party room_id, or player_id for solo).
+    /// Active/recent Ranked battle `room_id`s so `EngineSettled` and `C_EXIT_BATTLE_END`
+    /// always recognize Ranked rooms even after another player leaves or `ban_picks` clears.
+    ranked_battle_rooms: std::collections::HashSet<u64>,
+    /// `(battle_room_id, player_id) -> origin party_id` (ONLY for players who queued via Tạo Đội).
     player_group: std::collections::HashMap<(u64, u64), u64>,
-    /// `(battle_room_id, group_key) -> restored 5-player Ranked Team room_id`.
+    /// `(battle_room_id, party_id) -> restored 5-player Ranked Team room_id`.
     restored_room: std::collections::HashMap<(u64, u64), u64>,
 }
 
@@ -5324,25 +5336,40 @@ fn ranked_return_store() -> &'static std::sync::Mutex<RankedReturnStore> {
     STORE.get_or_init(|| std::sync::Mutex::new(RankedReturnStore::default()))
 }
 
+fn is_ranked_battle_room(room_id: u64) -> bool {
+    if room_id == 0 {
+        return false;
+    }
+    ranked_return_store()
+        .lock()
+        .map(|st| st.ranked_battle_rooms.contains(&room_id))
+        .unwrap_or(false)
+}
+
 fn record_ranked_post_match_groups(
     battle_room_id: u64,
     players: &std::collections::HashMap<u64, crate::ranked_queue::QueueEntry>,
 ) {
     if let Ok(mut st) = ranked_return_store().lock() {
         // Cap unbounded growth over long server uptime.
-        if st.player_group.len() > 2048 {
+        if st.player_group.len() > 2048 || st.ranked_battle_rooms.len() > 2048 {
             st.player_group.clear();
             st.restored_room.clear();
+            st.ranked_battle_rooms.clear();
         }
+        st.ranked_battle_rooms.insert(battle_room_id);
         for (&pid, entry) in players {
-            let group_key = entry.party_id.unwrap_or(pid);
-            st.player_group.insert((battle_room_id, pid), group_key);
+            // ONLY players who queued from a Tạo Đội (Ranked Team) room get restored to a team room.
+            // Solo players (Gia Nhập Nhanh, party_id == None) return cleanly to the Ranked lobby.
+            if let Some(party_id) = entry.party_id {
+                st.player_group.insert((battle_room_id, pid), party_id);
+            }
         }
     }
 }
 
-/// Returns `pid` into their shared 5-player Ranked Team room after a Ranked match ends,
-/// recreating it cleanly for the first returning teammate and joining all teammates together.
+/// Returns `pid` into their shared 5-player Ranked Team room after a Ranked match ends
+/// ONLY if they queued from a Tạo Đội (`party_id == Some`), otherwise returns `None`.
 fn restore_ranked_post_match_room(
     state: &Arc<GatewayState>,
     battle_room_id: u64,
@@ -5350,10 +5377,7 @@ fn restore_ranked_post_match_room(
     player_name: &str,
 ) -> Option<crate::protocol::RoomSummary> {
     let mut st = ranked_return_store().lock().ok()?;
-    let group_key = st
-        .player_group
-        .remove(&(battle_room_id, pid))
-        .unwrap_or(pid);
+    let group_key = st.player_group.remove(&(battle_room_id, pid))?;
     if let Some(&target_rid) = st.restored_room.get(&(battle_room_id, group_key)) {
         if let Ok(rm) = state
             .lobby
@@ -5725,89 +5749,17 @@ fn start_engine_match(
             human: true,
         });
     }
+    // Sync latest Admin Tank Balance (Buff/Nerf) overrides into the live engine cache.
+    crate::tank_balance::sync_live_from_db(db);
     let bot_setup = crate::bot_setup::load_setup(db, room.host_id);
-    let is_ranked_room = room.mode == 9;
-    // Compute average human rating & gear presence so BOTH bot camps share the EXACT
-    // same AI policy, tank level (LV 5), and loadout tier balanced to real players.
-    let mut human_ratings = Vec::new();
-    for p in &room.players {
-        let r: i32 = db
-            .with_conn(|c| {
-                Ok(c.query_row(
-                    "SELECT rating FROM rank_entries WHERE profile_id = ?1 ORDER BY updated_ms DESC LIMIT 1",
-                    [p.player_id as i64],
-                    |r| r.get::<_, i32>(0),
-                )
-                .unwrap_or(crate::ranked::INITIAL_RATING))
-            })
-            .unwrap_or(crate::ranked::INITIAL_RATING);
-        human_ratings.push(r);
-    }
-    let avg_human_rating: i32 = if human_ratings.is_empty() {
-        crate::ranked::INITIAL_RATING
-    } else {
-        (human_ratings.iter().map(|&r| r as i64).sum::<i64>() / human_ratings.len() as i64) as i32
-    };
-    let human_has_guild = members.iter().any(|m| {
-        m.human
-            && m.info
-                .guild
-                .as_object()
-                .map_or(false, |obj| !obj.is_empty())
-    });
-    let human_has_crystals = members
-        .iter()
-        .any(|m| m.human && !m.info.crystals.is_empty());
-    let human_has_military = members.iter().any(|m| {
-        m.human
-            && m.info
-                .extra
-                .get("military_star")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0)
-                > 0
-    });
     // Use ONE unified AI policy across BOTH camps so neither side gets smarter AI than the other.
     let shared_ai_policy = bot_setup
         .get("bot_ai")
         .and_then(|v| v.as_str())
         .unwrap_or("legacy")
         .to_string();
-    let mut shared_bot_setup = bot_setup.clone();
-    if let Some(obj) = shared_bot_setup.as_object_mut() {
-        obj.insert("ranked".into(), serde_json::json!(is_ranked_room));
-        // Mirror real-player gear flags symmetrically onto both bot camps so bots
-        // stay balanced against real players AND identical in power across camps.
-        let cfg_guild = obj
-            .get("bot_guild")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let cfg_crystals = obj
-            .get("bot_crystals")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let cfg_military = obj
-            .get("bot_military")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        obj.insert(
-            "bot_guild".into(),
-            serde_json::json!(cfg_guild || human_has_guild),
-        );
-        obj.insert(
-            "bot_crystals".into(),
-            serde_json::json!(cfg_crystals || human_has_crystals),
-        );
-        obj.insert(
-            "bot_military".into(),
-            serde_json::json!(cfg_military || human_has_military),
-        );
-    }
-    let match_bot_rating = if is_ranked_room {
-        avg_human_rating
-    } else {
-        crate::ranked::INITIAL_RATING
-    };
+    // Spawn every bot with PURE base LV.5 tank stats (no synthetic crystals, military, guild, or strengthen)
+    // so bots never have inflated HP/ATK/Armor beyond a base LV.5 tank.
     for b in &room.bots {
         let object_id = next_object;
         next_object += 1;
@@ -5817,6 +5769,7 @@ fn start_engine_match(
             name: b.name.clone(),
             tank_id: b.tank_id as i64,
             tank_level: bot_lv as i64,
+            tank_strength: 0,
             human: false,
             in_room: true,
             ..Default::default()
@@ -5824,13 +5777,6 @@ fn start_engine_match(
         info.extra.insert(
             "ai_policy".into(),
             serde_json::json!(shared_ai_policy.as_str()),
-        );
-        crate::player_loadout::apply_ranked_bot_loadout(
-            db,
-            object_id,
-            &mut info,
-            &shared_bot_setup,
-            match_bot_rating,
         );
         members.push(service::Member {
             profile: b.bot_id,

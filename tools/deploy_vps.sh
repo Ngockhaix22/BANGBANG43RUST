@@ -112,9 +112,28 @@ echo "[deploy] changed_files=$UPLOAD_COUNT rust_changed=$RUST_CHANGED force_buil
 if [ "$UPLOAD_COUNT" -gt 0 ]; then
   echo "[deploy] uploading $UPLOAD_COUNT changed file(s)..."
   tar -czf - -T "$CHANGED_LIST_FILE" | ssh -o BatchMode=yes "$VPS_HOST" \
-    "tar -xzfm - -C '$VPS_DIR' && chown -R bb43srv:bb43srv '$VPS_DIR/src' '$VPS_DIR/web_override' '$VPS_DIR/Cargo.toml' '$VPS_DIR/Cargo.lock' '$VPS_DIR/build.rs'"
+    "tar -xzmf - -C '$VPS_DIR' && chown -R bb43srv:bb43srv '$VPS_DIR/src' '$VPS_DIR/web_override' '$VPS_DIR/Cargo.toml' '$VPS_DIR/Cargo.lock' '$VPS_DIR/build.rs'"
   echo "[deploy] upload done"
 fi
+
+# 3b. Ensure nginx proxies custom halo JS & JSON catalogs to Rust (idempotent, zero downtime)
+ssh -o BatchMode=yes "$VPS_HOST" "python3 -" <<'PY'
+import pathlib, subprocess
+
+cfg_path = pathlib.Path('/etc/nginx/sites-available/bangbang')
+if cfg_path.is_file():
+    s = cfg_path.read_text(encoding='utf-8')
+    old_re = 'location ~ ^/html5/(?:battle_view|fvn_events|m81327_pve_room|m81337_rooms_ui|m84_flow|m84_shop|m8_account_ui|m8_garage|m8_ui)\\.js$ {'
+    new_re = 'location ~ ^/html5/(?:(?:battle_view|fvn_events|m812_halos|m81327_pve_room|m81337_rooms_ui|m83_battle_halo|m84_flow|m84_shop|m8_account_ui|m8_garage|m8_ui)\\.js|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {'
+    if old_re in s:
+        s = s.replace(old_re, new_re, 1)
+        cfg_path.write_text(s, encoding='utf-8')
+        subprocess.run(['nginx', '-t'], check=True)
+        subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
+        print('[deploy] nginx updated & reloaded for custom halo catalogs!')
+    elif 'm812_halo_catalog' in s:
+        print('[deploy] nginx custom halo proxy already active')
+PY
 
 # 4. Build & restart ONLY when Rust/Cargo changed (or --force-build)
 if [ "$RUST_CHANGED" = "1" ] || [ "$FORCE_BUILD" = "1" ]; then

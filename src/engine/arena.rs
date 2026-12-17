@@ -1739,6 +1739,13 @@ impl Arena {
             return vec![];
         }
         let mut amount = amount;
+        let shield_bal = crate::tank_balance::live_combat_multiplier(
+            self.a(caster.unwrap_or(id)).info.tank_id,
+            "shieldHealPct",
+        );
+        if shield_bal != Dec::ONE {
+            amount *= shield_bal;
+        }
         for (b, f) in [
             (321114, ".5"),
             (375309, ".5"),
@@ -1790,6 +1797,11 @@ impl Arena {
             return vec![];
         }
         let mut amount = amount;
+        let heal_bal =
+            crate::tank_balance::live_combat_multiplier(self.a(id).info.tank_id, "shieldHealPct");
+        if heal_bal != Dec::ONE {
+            amount *= heal_bal;
+        }
         if self.has_buff(id, 510901, now) {
             amount *= dl("1.3");
         }
@@ -1810,8 +1822,18 @@ impl Arena {
         }
     }
 
-    /// `skill_cooldown` (crystal CDR + base-mode battle level rate).
+    /// `skill_cooldown` (crystal CDR + base-mode battle level rate + live Admin balance).
     pub fn skill_cooldown(&self, id: u32, duration: i64, slot: Option<u8>) -> i64 {
+        let mut duration = duration;
+        if slot != Some(0) {
+            let cd_bal = crate::tank_balance::live_combat_multiplier(
+                self.a(id).info.tank_id,
+                "skillCooldownPct",
+            );
+            if cd_bal != Dec::ONE {
+                duration = pyround(to_f64(d(duration) * cd_bal)).max(0);
+            }
+        }
         let rate =
             self.crystal_bonus(id, &[16], 2) + super::loadouts::military_cooldown_rate(self.a(id));
         if rate == Dec::ZERO {
@@ -2032,10 +2054,21 @@ impl Arena {
             return (vec![], false);
         }
         let target_was_alive = self.a(tid).alive();
-        let raw = self
+        let mut raw = self
             .a(src)
             .kit
             .before_damage_raw(self, src, raw, tid, opt.basic, now);
+        let src_dmg_bal = crate::tank_balance::live_combat_multiplier(
+            self.a(src).info.tank_id,
+            if opt.basic {
+                "basicDamagePct"
+            } else {
+                "skillDamagePct"
+            },
+        );
+        if src_dmg_bal != Dec::ONE {
+            raw *= src_dmg_bal;
+        }
         let school = opt.school;
         let basic = opt.basic;
         let (armor_key, pen_key) = if school == School::Physical {
@@ -2356,6 +2389,15 @@ impl Arena {
             armor_constant: tk.armor_constant(self, tid),
         };
         let mut amount = (damage_amount(raw, &args) - opt.hp_swap_loss).max(Dec::ZERO);
+        if opt.resolved.is_none() {
+            let tgt_taken_bal = crate::tank_balance::live_combat_multiplier(
+                self.a(tid).info.tank_id,
+                "damageTakenPct",
+            );
+            if tgt_taken_bal != Dec::ONE {
+                amount *= tgt_taken_bal;
+            }
+        }
         if let Some(r) = opt.resolved {
             amount = if self.damage_immune(tid, school, now, opt.periodic) {
                 Dec::ZERO
@@ -3908,6 +3950,7 @@ impl Arena {
         kit: &'static dyn super::kits::Kit,
     ) -> u32 {
         let mut stats = tank_stats(info.tank_id, info.tank_level, info.tank_strength);
+        crate::tank_balance::apply_live_tank_stats(info.tank_id, &mut stats);
         super::loadouts::apply_flat_bonuses(&mut stats, id, &info);
         let hp = stats.dec("iHp");
         info.extra.insert("hp".into(), json!(ceil_i(hp)));

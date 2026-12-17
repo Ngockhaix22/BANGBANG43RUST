@@ -263,3 +263,28 @@
   - Đo thực tế: **452s (7m 32s) → 34.2s** (có sửa Rust, chạy đủ 138 test) và **0.8s** (chỉ sửa UI/script).
 - `tools/deploy_vps.sh`:
   - Script deploy gia tăng lên VPS: so SHA-256 chỉ tải file thay đổi (`tar -xzfm` giữ nguyên mtime các file `.rs` chưa sửa); nếu chỉ sửa `web_override/` thì xong trong ~2–3s không cần build lại Rust hay restart server; tự động backup DB VPS và giữ 5 bản gần nhất.
+
+## 2026-12-17 — Fix Ranked Exit Room, Leaderboard Bots, Ranked Rewards, +10% 777 Odds & VPS Halo Nginx Sync
+- `src/ws_adapter.rs` & `src/gateway.rs`:
+  - `record_ranked_post_match_groups` / `restore_ranked_post_match_room`: chỉ giữ & đưa về phòng Đội Xếp Hạng 5 người khi người chơi ghép từ **Tạo Đội** (`party_id == Some`); người chơi đi **Gia Nhập Nhanh** (`party_id == None`) thoát sạch về sảnh (`S1707` + `S1701` + `S60007(None)` + `S1017`), không bao giờ rơi lại phòng So Tài có bot.
+  - Theo dõi `ranked_battle_rooms` theo `room_id` + tăng broadcast channel `256 → 2048` để `EngineSettled` không bao giờ mất cờ `is_ranked` hay bị drop gói thưởng khi nhiều người chơi thoát trận cùng lúc.
+- `src/ranked.rs`:
+  - Lọc `is_bot = 0` và chỉ giữ nhân vật thật tồn tại trong `characters`/`hero_map` cho cả Bảng Xếp Hạng lẫn `Hạng của tôi` (loại bỏ toàn bộ dòng bot `player:300008xx`).
+- `src/match_rewards.rs`:
+  - Đổi điều kiện thưởng Xếp Hạng: chỉ trừ thưởng khi **đầu hàng dưới 2 phút** (`forfeit && duration < 120s`); mọi trận XH hoàn thành bình thường hoặc đầu hàng từ ≥ 2 phút đều nhận đầy đủ Xu/Xu Khóa/Bạc/mảnh LV.6/EXP/tỉ lệ vé quay.
+- `src/chill_event.rs`:
+  - Tăng tỉ lệ trúng quà hiếm Vòng Quay 777 thêm **+10%** (Legendary+Epic `9.65% → 20.0%`, Rare+Epic+Legendary `37.6% → 49.5%`, tổng weight = 1000).
+- `tools/deploy_vps.sh`:
+  - Chuẩn bị sẵn bước tự động cập nhật rule nginx VPS cho `m812_halos.js`, `m83_battle_halo.js`, `m812_halo_catalog.json`, `m83_presentation_catalog.json`, `m83_battle_halo_catalog.json` proxy qua Rust `127.0.0.1:18083` để 3 hào quang mới hiển thị ngay trên VPS khi deploy.
+- Kiểm chứng: `merge_from_ag.sh --apply` PASS (138/138 test Rust trong 47.2s). Chưa deploy lên VPS theo yêu cầu.
+
+## 2026-12-17 — Nerf Bot Stats to Base LV.5 & Fix Live Admin Tank Balance (Buff/Nerf)
+- `src/ws_adapter.rs`:
+  - Bỏ `apply_ranked_bot_loadout` khi spawn bot: toàn bộ bot giờ chỉ dùng đúng **chỉ số gốc tank LV.5** (`tank_level = 5, tank_strength = 0`, không Tinh Thể / Quân Hàm / nội tại Guild ảo) và giữ chung `ai_policy` cân bằng giữa 2 phe.
+  - Tự động gọi `tank_balance::sync_live_from_db(db)` trước mỗi trận để áp dụng hot-reload Cân Bằng Tank.
+- `src/tank_balance.rs`:
+  - Sửa `build_admin_catalog` đọc đúng chỉ số gốc **LV.6 thật** từ `TankUpTemplate_table.xml` (`iHp`, `iAttack`, `iEgAtk`, `iArmor`, `iEgArmor`, `iCentesis`, `iEgCtsis`, `iSpeed`, `iFireInterv`, `nFireRange`) và **danh sách kỹ năng thật** (`Đánh Thường`, `R`, `E`, `Space`, `Nội Tại` kèm `iCoolTime`, `iRange`, `iFlyRange`, `iSelectRange`) từ `TankBaseTemplate_table.xml` + `SkillTemplate_table.xml` (xóa hoàn toàn chỉ số giả `100 / 50 / []` và lỗi `0 -> 1`).
+  - Thêm bộ nhớ đệm live (`AtomicBool` + `RwLock`), cập nhật tức thì khi Admin bấm **Lưu** hoặc **Reset**.
+- `src/engine/arena.rs` & `src/engine/data.rs`:
+  - Nối trực tiếp live Cân Bằng Tank vào `Arena::spawn_actor_kit` (toàn bộ 10 chỉ số cơ bản), `Arena::damage` (`basicDamagePct`, `skillDamagePct`, `damageTakenPct`), `Arena::add_shield` / `Arena::restore_hp` (`shieldHealPct`), `Arena::skill_cooldown` (`skillCooldownPct`) và `data::skill` (`iCoolTime`, `iRange`, `iFlyRange`, `iSelectRange`).
+- Kiểm chứng: `merge_from_ag.sh --apply` PASS (138/138 test Rust + **78/78 tank byte-diff `identical`** + bot diff `identical` trong 1m 43s). Chưa deploy VPS.

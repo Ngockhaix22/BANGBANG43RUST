@@ -396,7 +396,7 @@ impl GatewayState {
                     }
                 }
             }
-            let (out_tx, _) = tokio::sync::broadcast::channel::<ServerMessage>(256);
+            let (out_tx, _) = tokio::sync::broadcast::channel::<ServerMessage>(2048);
             let st_done = Arc::clone(self);
             let rid = pm.room_id;
             let on_finish: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |_| {

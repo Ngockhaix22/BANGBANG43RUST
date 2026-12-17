@@ -610,7 +610,9 @@ pub fn status_json(db: &DbStore, profile_id: u64) -> serde_json::Value {
 
             let higher: i64 = conn
                 .query_row(
-                    "SELECT COUNT(*) FROM rank_entries WHERE season_id = ?1 AND is_bot = 0 AND rating > ?2",
+                    "SELECT COUNT(*) FROM rank_entries r
+                     INNER JOIN characters c ON c.profile_id = r.profile_id
+                     WHERE r.season_id = ?1 AND r.is_bot = 0 AND r.rating > ?2",
                     params![sid, rat as i64],
                     |r| r.get(0),
                 )
@@ -705,7 +707,7 @@ fn collect_ranked_rows(db: &DbStore, season_arg: &str) -> (i64, Vec<serde_json::
         if let Ok(mut stmt) = conn.prepare(
             "SELECT COALESCE(profile_id, 0), entry_key, rating, is_bot, wins, played
              FROM rank_entries
-             WHERE season_id = ?1
+             WHERE season_id = ?1 AND is_bot = 0
              ORDER BY rating DESC, wins DESC, played DESC, entry_key ASC",
         ) {
             if let Ok(rows) = stmt.query_map(params![season_id], |r| {
@@ -745,47 +747,28 @@ fn collect_ranked_rows(db: &DbStore, season_arg: &str) -> (i64, Vec<serde_json::
         }
 
         let mut out = Vec::with_capacity(entries.len());
-        for (idx, (pid, entry_key, rating, is_bot, wins, played)) in entries.into_iter().enumerate()
-        {
+        for (pid, _entry_key, rating, is_bot, wins, played) in entries.into_iter() {
+            if is_bot {
+                continue;
+            }
+            // Only show real human characters on the Ranked leaderboard (exclude all bot/orphan rows).
+            let Some(base) = hero_map.get(&pid) else {
+                continue;
+            };
             let sec = section_for_rating(rating);
             let tier = tier_for_rating(rating);
-            let rank_no = idx + 1;
-            if let Some(base) = hero_map.get(&pid) {
-                let mut row = base.clone();
-                if let Some(obj) = row.as_object_mut() {
-                    obj.insert("char_rank".into(), serde_json::json!(rank_no));
-                    obj.insert("char_point".into(), serde_json::json!(rating));
-                    obj.insert("rank_name".into(), serde_json::json!(tier.label));
-                    obj.insert("rank_type".into(), serde_json::json!(sec.id));
-                    obj.insert("wins".into(), serde_json::json!(wins));
-                    obj.insert("played".into(), serde_json::json!(played));
-                    obj.insert("is_bot".into(), serde_json::json!(false));
-                }
-                out.push(row);
-            } else {
-                let bot_name = entry_key
-                    .strip_prefix("bot:")
-                    .unwrap_or(&entry_key)
-                    .to_string();
-                out.push(serde_json::json!({
-                    "char_rank": rank_no,
-                    "char_oid": pid,
-                    "char_name": bot_name,
-                    "char_level": 20,
-                    "char_avatar": 0,
-                    "char_vip": 0,
-                    "char_point": rating,
-                    "rank_name": tier.label,
-                    "rank_type": sec.id,
-                    "char_maintank": crate::fixtures::DEFAULT_TANK_ID,
-                    "char_maintank_l": 5,
-                    "char_maintank_e": 0,
-                    "halo_id": 0,
-                    "wins": wins,
-                    "played": played,
-                    "is_bot": is_bot,
-                }));
+            let rank_no = out.len() + 1;
+            let mut row = base.clone();
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert("char_rank".into(), serde_json::json!(rank_no));
+                obj.insert("char_point".into(), serde_json::json!(rating));
+                obj.insert("rank_name".into(), serde_json::json!(tier.label));
+                obj.insert("rank_type".into(), serde_json::json!(sec.id));
+                obj.insert("wins".into(), serde_json::json!(wins));
+                obj.insert("played".into(), serde_json::json!(played));
+                obj.insert("is_bot".into(), serde_json::json!(false));
             }
+            out.push(row);
         }
         Ok((season_id, out))
     })
