@@ -288,3 +288,8 @@
 - `src/engine/arena.rs` & `src/engine/data.rs`:
   - Nối trực tiếp live Cân Bằng Tank vào `Arena::spawn_actor_kit` (toàn bộ 10 chỉ số cơ bản), `Arena::damage` (`basicDamagePct`, `skillDamagePct`, `damageTakenPct`), `Arena::add_shield` / `Arena::restore_hp` (`shieldHealPct`), `Arena::skill_cooldown` (`skillCooldownPct`) và `data::skill` (`iCoolTime`, `iRange`, `iFlyRange`, `iSelectRange`).
 - Kiểm chứng: `merge_from_ag.sh --apply` PASS (138/138 test Rust + **78/78 tank byte-diff `identical`** + bot diff `identical` trong 1m 43s). Chưa deploy VPS.
+
+## 2026-12-18 — Allow Solo Ranked Bot-Fill for All Tiers (Disable Gold+ >=1300 Restriction)
+- `src/ranked_queue.rs`:
+  - Sửa `solo_bot_fill_allowed` luôn trả `true` cho mọi mức điểm (tắt giới hạn chặn điền bot từ mốc Vàng ≥ 1.300 điểm). Nếu có ≥ 2 người chơi thật cùng tìm trong thời gian chờ 15s thì vẫn ưu tiên ghép chung với nhau; nếu chỉ có 1 người tìm sau 15s thì tự điền bot 5v5 để không bị treo chờ mãi mãi.
+- Kiểm chứng: `cargo test` PASS (139/139 test) + deploy gia tăng lên VPS.

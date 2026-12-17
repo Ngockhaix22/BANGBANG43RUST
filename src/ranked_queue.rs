@@ -549,11 +549,10 @@ impl RankedMatchmaker {
         self.try_form_reservations(now_ms);
     }
 
-    fn solo_bot_fill_allowed(entry: &QueueEntry) -> bool {
-        match entry.rating {
-            Some(r) if r >= GOLD_RATING_THRESHOLD => false,
-            _ => true,
-        }
+    fn solo_bot_fill_allowed(_entry: &QueueEntry) -> bool {
+        // Allow all rank tiers (including Gold/Diamond/Commander >=1300) to bot-fill after rank_wait_ms
+        // so solo players never get stuck waiting indefinitely when no other humans are queuing.
+        true
     }
 
     /// Check whether a list of atomic party/solo sizes can fit into two camps of capacity `cap`.
@@ -1001,7 +1000,7 @@ mod tests {
     }
 
     #[test]
-    fn gold_solo_never_matched_with_bots_but_silver_does_after_30s() {
+    fn all_tiers_solo_can_bot_fill_after_wait_and_two_humans_match_together() {
         let mut mm = test_mm();
         let mut now = 1_000_000;
         mm.enqueue(5001, "Silver".into(), 1, Some(1299), now, false, false)
@@ -1011,23 +1010,30 @@ mod tests {
         mm.sweep(now);
         assert!(mm.reserved_by_account.contains_key(&5001));
 
+        // Gold+ solo (>=1300) also bot-fills after wait timeout instead of hanging forever.
         let mut mm2 = test_mm();
         let mut now2 = 1_000_000;
-        mm2.enqueue(5002, "Gold".into(), 1, Some(1300), now2, true, true)
+        mm2.enqueue(5002, "Gold".into(), 1, Some(1800), now2, false, false)
             .unwrap();
-        now2 += 120_000;
-        mm2.sweep(now2);
         assert!(!mm2.reserved_by_account.contains_key(&5002));
-        // Second human joins -> both match together!
-        mm2.enqueue(5003, "Gold2".into(), 1, Some(1500), now2, false, false)
-            .unwrap();
-        now2 += 1_000;
+        now2 += 30_000;
         mm2.sweep(now2);
-        assert_eq!(
-            mm2.reserved_by_account.get(&5002),
-            mm2.reserved_by_account.get(&5003)
-        );
         assert!(mm2.reserved_by_account.contains_key(&5002));
+
+        // When two Gold+ humans queue within the wait window, they still match together.
+        let mut mm3 = test_mm();
+        let mut now3 = 1_000_000;
+        mm3.enqueue(5003, "Gold1".into(), 1, Some(1500), now3, false, false)
+            .unwrap();
+        mm3.enqueue(5004, "Gold2".into(), 1, Some(1600), now3 + 1_000, false, false)
+            .unwrap();
+        now3 += 30_000;
+        mm3.sweep(now3);
+        assert_eq!(
+            mm3.reserved_by_account.get(&5003),
+            mm3.reserved_by_account.get(&5004)
+        );
+        assert!(mm3.reserved_by_account.contains_key(&5003));
     }
 
     #[test]
