@@ -190,7 +190,7 @@ pub fn push_wallet_sync(db: &crate::db::DbStore, profile_id: u64, sync_bags: boo
         );
     }
     if sync_bags {
-        for cid in [2u32, 3u32] {
+        for cid in [2u32, 3u32, 4u32, 6u32, 7u32, 9u32] {
             let rows = db.load_bag_container(profile_id, cid);
             gw.send_to_peer(
                 profile_id,

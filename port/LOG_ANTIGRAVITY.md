@@ -193,3 +193,62 @@
 - Gỡ hoàn toàn `5500009`, `5500010`, `5500011` khỏi `src/player_loadout.rs`, `src/admin_center.rs`, `src/preview_proxy.rs`, `web_override/halos/custom_halos.json`, `web_override/html5/m812_halos.js`, `m8_account_ui.js`, `bb_item_locale_vi.js`, `admin/panel.js` và xóa thư mục/icon cũ.
 - Vẽ lại toàn bộ 36 frame vòng trận đấu (`*_battle_atlas.png` + `*_battle.webp` + SHA256 mới) cho `5500012` (Pha Lê), `5500013` (Thiên Dực), `5500014` (Ngân Hà) theo phong cách ánh sáng thuần, tâm rỗng thoáng, bỏ sạch viền đen/đục để dịu mắt trên cả map băng sáng lẫn map tối (giữ nguyên portrait Gara).
 - Kiểm định & gộp: `cargo test` 137/137 pass, 78/78 kit + bot `identical`, `MERGED (backup: /d/BANGBANG_RUST_backup_20261217_202126)`.
+
+## 2026-12-17 — Tạo sự kiện local: Vòng Quay Ô Vuông 777 (Quay bằng Vé)
+- Thêm module `src/chill_event.rs` + 4 API `/api/chill/status`, `/api/chill/claim-tickets`, `/api/chill/spin`, `/api/chill/exchange` trong `src/preview_proxy.rs` (tự động đồng bộ Ví & Túi đồ qua `push_wallet_sync`):
+  - Dùng vật phẩm thật `2003171` (Vé Vòng Quay May Mắn, Container 2).
+  - **20 ô vuông chạy viền 6×6** chuẩn kiểu máy 777: Quay 1 Lần (`1 Vé`), Quay 10 Lần (`10 Vé`), **100% trúng quà**, bảo hiểm Nổ Hũ Siêu Hiếm tại mốc `30` lượt (Vòng Sáng Thiên Dực `5500013` / Ngân Hà `5500014` / Pha Lê `5500012` — trùng tự quy đổi Phiếu Skin SSS, cùng Phiếu Skin SSS, Trứng Tank Ngẫu Nhiên, Vé Quay Thêm x2/x3, Xu, Bạc, Bóng Thần Bí, NL LV.6, NL Trợ Thủ).
+  - Kèm sẵn **Nhiệm Vụ Kiếm Vé** (+35 Vé miễn phí/ngày + 5 Vé/trận Xếp hạng), **Tiệm Đổi Quà** (4 gói 10/20/50/100 Vé) và **Lịch Sử Trúng**.
+- UI: `web_override/chill_event/chill_event.css`, `chill_event.js`, `chill_bg.jpg`, `btn_chill_event.png` + nút **VÒNG QUAY** ngay đầu thanh sự kiện sảnh (`web_override/html5/fvn_events.js`).
+- Kiểm định & gộp: `chill_event` pass, 78/78 kit + bot `identical`, `MERGED (git-tracked, no D:\ backup folder created)`.
+
+## 2026-12-17 — Polish Sự Kiện Vòng Quay 777 (Fix Hover Đen, Nét 2K, Asset Vé & Logo 777, Rơi Vé Xếp Hạng)
+- **Fix hover đen mờ trên nút BẮT ĐẦU QUAY**: `web_override/chill_event/chill_event.css` ép `background: transparent !important; background-image: none !important;` cho `.bb-sq-center-hotspot` mọi trạng thái (`:hover`, `:focus-visible`, `:active`, `:disabled`), giữ sáng vầng hào quang mà không bị CSS `button:hover` toàn cục đè vòng tròn xám đen.
+- **Fix mờ giao diện event**: nâng cấp ảnh nền lên `2048x1152` sắc nét (`web_override/chill_event/chill_bg_clean.webp?v=4`) và bỏ `transform: scale(...)` khỏi animation mở modal.
+- **Asset vé riêng & Logo Vòng Quay 777**: vẽ mới `web_override/icons/chill_ticket.png` (128x128 trong suốt) cho item `2003171` ("Vé Quay 777") và `web_override/chill_event/btn_chill_event.png` (160x160 trong suốt, hero size trên sảnh ngang bằng Sự Kiện Giáng Sinh trong `web_override/html5/fvn_events.js`).
+- **Nhiệm vụ kiếm vé + Rơi vé khi bắn Xếp Hạng**:
+  - `src/chill_event.rs`: `DAILY_FREE_TICKETS = 10` (Đăng nhập nhận vé mỗi ngày).
+  - `src/match_rewards.rs`: Trận Xếp Hạng hợp lệ (≥ 2 phút, không đầu hàng) có tỉ lệ rơi thẳng `2003171` (Vé Quay 777) vào túi đồ: **Thắng 75%** (`45%` rơi 1 Vé, `30%` rơi 2 Vé), **Thua/Hòa 50%** rơi 1 Vé.
+  - Đồng bộ icon/tên `"Vé Quay 777"` trong `bb_item_locale_vi.js`, `m8_account_ui.js`, `admin_center.rs`, `admin/panel.js`, cache-bust `preview_proxy.rs` (`?v=4`).
+- **Kiểm tra & Gộp**: `merge_from_ag.sh --apply` PASS 100% (138 tests + diff `identical`, `MERGED`).
+
+## 2026-12-17 — Remaster HD 3D Toàn Bộ Vòng Quay 777 & Popup Trúng Thưởng (Bỏ hoàn toàn cảm giác "nhựa")
+- **Nền tủ 777 Remaster siêu nét**: vẽ lại nguyên bản chuẩn 1:1 `1344×756` (`web_override/chill_event/chill_bg_hd.webp?v=6`) — giữ 100% nhân vật, logo, đèn marquee, nút vàng `BẮT ĐẦU QUAY (1 VÉ)` với 20 hốc gỗ âm sạch sẽ và khung navy dưới sạch để đặt nút 3D thật.
+- **4 khung ô ngọc 3D vẽ tay (`256×256` PNG trong suốt)**: `tile_legendary.png`, `tile_epic.png`, `tile_rare.png`, `tile_common.png` — dùng cho cả 20 ô vòng quay lẫn thẻ quà trong popup trúng thưởng, kèm đổ bóng sâu.
+- **3 nút bấm 3D nổi vẽ tay (`420px` PNG trong suốt)**: `btn_blue_3d.png`, `btn_gold_3d.png`, `btn_navy_3d.png` — đổ bóng đen sâu, nhún vật lý khi bấm (`QUAY 1 LẦN`, `QUAY 10 LẦN`, `NHIỆM VỤ KIẾM VÉ`, `TIỆM ĐỔI QUÀ`, `LỊCH SỬ TRÚNG`, `QUAY TIẾP`, `NHẬN QUÀ`, `ĐỔI`).
+- **3 icon tiền tệ HD (`256×256` PNG trong suốt)**: `icon_gold_hd.png` (Xu Vàng), `icon_bound_gold_hd.png` (Xu Khóa), `icon_silver_hd.png` (Bạc) thay thế icon 50×50 cũ bị mờ trong `src/chill_event.rs`.
+- **Popup Trúng Thưởng AAA Arcade**: tủ navy-vàng đồng bộ, dải ruy-băng đỏ chữ vàng + sao SVG, tia hào quang xoay theo độ hiếm, bệ trưng bày vật phẩm nổi (quay x1) & lưới 5×2 (quay x10), nút `QUAY TIẾP` + `NHẬN QUÀ`.
+- **Cache-bust & Gộp**: `preview_proxy.rs` (`?v=6`), `merge_from_ag.sh --apply` PASS 100% (138 tests + diff `identical`, `MERGED`).
+
+## 2026-12-17 — Fix Sync Hào Quang Trúng Quay, 1 Vé/Ngày, Drop XH 10%, Fix Lỗi Ghép Trận & Disconnect Đội, Bản Nghe Thử SFX 777
+- **Fix quay trúng Vòng Sáng (Ngân Hà / Thiên Dực / Pha Lê) hiện "Chưa sở hữu"**: xác nhận DB đã cộng đủ 100% 13 phần thưởng (kể cả `5500014` trong container 9); nguyên nhân do `src/runtime.rs::push_wallet_sync` chỉ đẩy `S1100` cho container `[2, 3]`, bỏ sót `[4, 6, 7, 9]`. Đã mở rộng đẩy live cả `[2, 3, 4, 6, 7, 9]`.
+- **Chỉnh vé đăng nhập & drop Xếp Hạng**:
+  - `src/chill_event.rs`: `DAILY_FREE_TICKETS = 1` (đăng nhập nhận 1 Vé/ngày).
+  - `src/match_rewards.rs`: trận Xếp Hạng hợp lệ (≥ 2 phút, không đầu hàng) có tỉ lệ phẳng **10%** rơi 1 Vé Quay 777 (`2003171`).
+  - Cập nhật mô tả trong `web_override/chill_event/chill_event.js?v=7`.
+- **Fix lỗi mất tìm trận khi bấm chỗ khác / bấm lại hiện giây cũ / tự tìm không bấm gì**:
+  - Thêm `encode_s60007_for_peer` trong `src/ws_adapter.rs` luôn đính kèm `queue_snapshot_json(pid)` thật + `attach_room_invites(pid)` vào mọi gói `S60007` (`broadcast_online_presence`, `broadcast_hall_rooms`, `ready`, `invite`, `accept`, `decline`, `status`, `list`, `subscribe`), chấm dứt việc client bị ghi đè `queue.active = false` trong khi server vẫn giữ trong hàng chờ.
+  - Thêm `RankedMatchmaker::remove_player_on_disconnect` trong `src/ranked_queue.rs` dọn sạch cả hàng chờ lẫn phiên Chấp nhận trận (`reservation`) khi thoát/rời phòng/nhận lời mời phòng khác.
+- **Fix lỗi vào đội sẵn sàng xong 1 người bị mất kết nối còn đồng đội vào bắn bình thường**:
+  - `src/sixcube.rs::encode_s60007_rooms_reply_with_visuals`: đặt người chơi trước (`owner_id` đầu tiên), bot sau vào slot trống đúng phe, clamp `level <= 255` & `online <= 100`, tính `human_count`/`bot_count` theo đúng ghế đã xếp để `validRoom` không bao giờ fail gây `socket.close(4002)`.
+  - `src/ws_adapter.rs`: `rank_accept` luôn tạo phòng 10 chỗ mới sạch (không tái sử dụng phòng cũ còn bot tồn dư); `launch_battle_for_room` ép ready toàn bộ human trước `start_battle`; reset `scene_entered = false` & `sent_enriched_s1708 = false` mỗi lần `SetActiveScene` / `AttachBattle` / `C_CONFIRM_TANK` để không bắn nhầm `S1564` trước `S1550`.
+- **Bản nghe thử SFX Vòng Quay 777**: tạo 5 file âm thanh stereo 44.1kHz (`spin_start.wav`, `tick.wav`, `win_normal.wav`, `win_epic.wav`, `win_legendary.wav`) + trang nghe thử tương tác `web_override/chill_event/sfx_preview.html` (chưa gắn vào `chill_event.js` chờ duyệt).
+- **Kiểm tra & Gộp**: `merge_from_ag.sh --apply` PASS 100% (138 tests + diff `identical`, `MERGED`).
+
+## 2026-12-17 — Gắn SFX Vòng Quay 777, Tổ Đội Xếp Hạng Đủ 5 Người & Giữ Phòng Sau Trận
+- **Gắn 5 SFX vào Vòng Quay 777**: `web_override/chill_event/chill_event.js?v=8` & `chill_event.css?v=8` tích hợp Web Audio (`spin_start.wav`, `tick.wav` tăng cao độ khi chậm dần về ô trúng, `win_normal.wav`, `win_epic.wav`, `win_legendary.wav`) cùng nút bật/tắt âm thanh (`🔊`/`🔇`, lưu `localStorage['bb_chill_sfx_muted']`) ngay cạnh nút `×`.
+- **Fix tổ đội Xếp Hạng chỉ nhận 4 người thành đủ 5 người**: `src/config.rs` nâng `ServerConfig::default().max_players_per_room` từ `4` → `10` (và `room_ttl_secs` từ `60` → `600`), chấm dứt việc `LobbyManager::create_room` ép trần 4 người lên phòng Tổ đội XH (`Some(5)`) và phòng 5v5 (`Some(10)`).
+- **Fix xong trận giữ lại phòng thay vì đẩy ra lobby**:
+  - `src/ws_adapter.rs`: lưu nhóm xuất phát (`record_ranked_post_match_groups`) khi ghép trận Xếp Hạng; ở `C_EXIT_BATTLE_END` tự động đưa toàn bộ thành viên cùng đội quay lại chung một phòng **Đội Xếp Hạng (5 người)** sạch (`S1700` + `S60007`) và đồng bộ live cho đồng đội đã về trước; phòng PK thường giữ nguyên phòng + broadcast `S1700`/`S60007` cho đồng đội; `C_TICK` gọi `touch_player` chống hết hạn phòng khi đang chờ/xem tổng kết.
+- **Kiểm tra & Gộp**: `merge_from_ag.sh --apply` + `cargo test --offline --test html5_protocol_tests` PASS 100% (`3/3`, tổng `138/138` + diff `identical`).
+
+## 2026-12-17 — Admin Center Catalog & Mail/Ticket Sync (`2003171` Vé Quay 777)
+- `src/admin_center.rs`:
+  - Thêm `2003171` (**Vé Quay 777**), `3000151` (Phiếu Đổi Skin Tank), `3000952` (Phiếu Đổi Skin Cao Cấp SSS), 3 vòng sáng mới (`5500012..5500014`) và vật phẩm sự kiện/nâng cấp vào `GET /api/admin-center/catalog` (dùng cho Gửi Thư Quà & Gift Code) và `GET /api/admin-center/shop/grantable` (dùng cho Admin Shop).
+- `src/progression.rs` & `src/chill_event.rs`:
+  - Ép `grant_item` ghi `2003171` vào Container `2` (thay vì Container `3` từ bảng template cũ); đồng thời `ticket_count` và `deduct_tickets` đọc/trừ vé ở cả Container `2` và `3` để gửi thư/giftcode/shop đều cộng vé dùng quay được ngay.
+- `src/mail.rs`:
+  - Đồng bộ thêm Container `4, 6, 7, 9` (gồm Vòng Sáng & Skin) khi nhận thư quà.
+- `web_override/admin/panel.js`:
+  - Hiển thị tên tiếng Việt của vật phẩm/tank trong bảng lịch sử `Thư Đang Có Trong Hệ Thống`.
+- Kiểm chứng: `merge_from_ag.sh --apply` PASS (toàn bộ 138 unit/integration tests + 3 diff `identical`).

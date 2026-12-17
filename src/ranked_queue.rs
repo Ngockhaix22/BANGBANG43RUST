@@ -458,6 +458,40 @@ impl RankedMatchmaker {
         removed
     }
 
+    /// Cleanly removes a disconnected player from BOTH the ranked waiting queue (including party)
+    /// AND any pending non-accepted ready-check reservation so offline players never block or
+    /// phantom-pull teammates. Returns all affected account IDs needing a queue snapshot refresh.
+    pub fn remove_player_on_disconnect(&mut self, account_id: u64) -> Vec<u64> {
+        let mut affected = self.cancel_party(account_id);
+        if let Some(res_id) = self.reserved_by_account.get(&account_id).cloned() {
+            let can_abort = self
+                .reservations
+                .get(&res_id)
+                .map_or(false, |r| !r.all_accepted);
+            if can_abort {
+                if let Some(res) = self.reservations.remove(&res_id) {
+                    let leaver_party = res.players.get(&account_id).and_then(|e| e.party_id);
+                    for &pid in &res.account_ids {
+                        self.reserved_by_account.remove(&pid);
+                        if !affected.contains(&pid) {
+                            affected.push(pid);
+                        }
+                        if pid != account_id {
+                            if let Some(entry) = res.players.get(&pid) {
+                                let same_party =
+                                    leaver_party.is_some() && entry.party_id == leaver_party;
+                                if !same_party && !self.queue.iter().any(|e| e.account_id == pid) {
+                                    self.queue.insert(0, entry.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        affected
+    }
+
     /// Return all human account IDs currently in the reservation associated with `account_id`.
     pub fn reservation_peers_for(&self, account_id: u64, reservation_id: Option<&str>) -> Vec<u64> {
         let res_id = match reservation_id {

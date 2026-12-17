@@ -395,6 +395,9 @@ export class M8AccountUI {
     if(findTid===2019999){
       const eImg=document.createElement('img');eImg.src='/login_override/icons/mystery_tank_egg.png';eImg.alt=title;eImg.className='fvn-find-icon-img';
       iconBox.append(eImg);
+    }else if(findTid===2003171){
+      const tImg=document.createElement('img');tImg.src='/login_override/icons/chill_ticket.png';tImg.alt=title;tImg.className='fvn-find-icon-img';
+      iconBox.append(tImg);
     }else if((findTid>=5500002&&findTid<=5500008)||(findTid>=5500012&&findTid<=5500014)){
       const hImg=document.createElement('img');hImg.src=`/login_override/icons/halo_${findTid}.png`;hImg.alt=title;hImg.className='fvn-find-icon-img';
       iconBox.append(hImg);
@@ -659,6 +662,10 @@ export class M8AccountUI {
           const eImg=document.createElement('img');eImg.src='/login_override/icons/mystery_tank_egg.png';eImg.alt=title;
           Object.assign(eImg.style,{position:'absolute',left:'3px',top:'3px',width:'49px',height:'49px',objectFit:'contain',pointerEvents:'none'});
           button.append(eImg);
+        }else if(tidNum===2003171){
+          const tImg=document.createElement('img');tImg.src='/login_override/icons/chill_ticket.png';tImg.alt=title;
+          Object.assign(tImg.style,{position:'absolute',left:'3px',top:'3px',width:'49px',height:'49px',objectFit:'contain',pointerEvents:'none'});
+          button.append(tImg);
         }else if((tidNum>=5500002&&tidNum<=5500008)||(tidNum>=5500012&&tidNum<=5500014)){
           const hImg=document.createElement('img');hImg.src=`/login_override/icons/halo_${tidNum}.png`;hImg.alt=title;
           Object.assign(hImg.style,{position:'absolute',left:'3px',top:'3px',width:'49px',height:'49px',objectFit:'contain',pointerEvents:'none'});
@@ -725,6 +732,9 @@ export class M8AccountUI {
       if(selTid===2019999){
         const eImg=document.createElement('img');eImg.src='/login_override/icons/mystery_tank_egg.png';eImg.alt=title;eImg.className='fvn-bag-detail-ic';
         head.append(eImg);
+      }else if(selTid===2003171){
+        const tImg=document.createElement('img');tImg.src='/login_override/icons/chill_ticket.png';tImg.alt=title;tImg.className='fvn-bag-detail-ic';
+        head.append(tImg);
       }else if((selTid>=5500002&&selTid<=5500008)||(selTid>=5500012&&selTid<=5500014)){
         const hImg=document.createElement('img');hImg.src=`/login_override/icons/halo_${selTid}.png`;hImg.alt=title;hImg.className='fvn-bag-detail-ic';
         head.append(hImg);

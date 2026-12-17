@@ -94,7 +94,7 @@ export const ITEM_VI_OVERRIDES = Object.freeze({
   2000097: ['Thẻ Tank Đặc Biệt', 'Sử dụng trong Túi đồ để nhận Tank vĩnh viễn.', '/html5/assets_fvn/items/suijiegg.webp'],
   2003129: ['Vé Cửa Hàng Thần Bí', 'Thu thập đủ vé để vào Cửa Hàng Thần Bí đổi quà hiếm.'],
   2003161: ['Huân Chương May Mắn', 'Dùng trong mục Đổi Thưởng để đổi phần quà giá trị.'],
-  2003171: ['Vé Vòng Quay May Mắn', 'Dùng tham gia vòng quay sự kiện nhận phần thưởng giá trị.', '/html5/assets_fvn/items/meirongquan.webp'],
+  2003171: ['Vé Quay 777', 'Vé đặc biệt dùng trong Sự Kiện Vòng Quay Ô Vuông (777). Rơi khi bắn Xếp Hạng hoặc điểm danh đăng nhập mỗi ngày!', '/login_override/icons/chill_ticket.png'],
   2003173: ['Mũ Công Nhân', 'Vật phẩm sự kiện dùng để đổi phần thưởng giá trị.', '/html5/assets_fvn/items/gift_day.webp'],
   2003201: ['Mảnh Minion', 'Thu thập đủ mảnh để đổi Tank Minion vĩnh viễn.'],
   2003211: ['Mảnh Bọt Biển', 'Thu thập đủ mảnh để đổi Tank Bọt Biển vĩnh viễn.'],

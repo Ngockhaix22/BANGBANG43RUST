@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bang Bang 43 — Nghe Thử SFX Vòng Quay 777</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 20%, #1c3b82 0%, #0b1636 72%, #060d22 100%);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #f4f8ff;
+      padding: 20px;
+    }
+    .panel {
+      width: min(680px, 100%);
+      background: linear-gradient(180deg, rgba(24, 48, 104, 0.96) 0%, rgba(12, 24, 58, 0.98) 100%);
+      border: 3px solid #ffe078;
+      border-radius: 22px;
+      padding: 24px 24px 22px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.7), inset 0 2px 0 rgba(255,250,210,0.45);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      color: #ffe378;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.7);
+    }
+    .sub {
+      margin: 0 0 18px;
+      font-size: 13.5px;
+      color: #b5d2f8;
+    }
+    .vol-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(154, 206, 255, 0.25);
+      margin-bottom: 16px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .vol-row input[type="range"] { flex: 1; accent-color: #ffd34a; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(8, 18, 48, 0.65);
+      border: 1.5px solid rgba(164, 212, 255, 0.28);
+      transition: border-color 0.15s, transform 0.12s;
+    }
+    .card.is-playing {
+      border-color: #ffe066;
+      box-shadow: 0 0 18px rgba(255, 212, 72, 0.45);
+      transform: scale(1.01);
+    }
+    .card b { display: block; font-size: 14px; color: #fff; }
+    .card span { display: block; font-size: 11.5px; color: #9fc0ee; margin-top: 2px; }
+    button.play-btn {
+      border: 2px solid #fff5c8;
+      border-radius: 10px;
+      padding: 8px 14px;
+      background: linear-gradient(180deg, #ffda5e 0%, #f09012 100%);
+      color: #fff;
+      font-weight: 900;
+      font-size: 12.5px;
+      text-shadow: 0 1px 2px rgba(90, 34, 0, 0.85);
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 3px 0 #944400;
+    }
+    button.play-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #944400; }
+    .sim-box {
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(6, 14, 38, 0.72);
+      border: 1.5px solid rgba(255, 216, 102, 0.45);
+    }
+    .sim-title {
+      font-size: 14px;
+      font-weight: 900;
+      color: #ffe378;
+      margin-bottom: 10px;
+    }
+    .sim-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    button.sim-btn {
+      flex: 1;
+      min-width: 170px;
+      border: 2px solid #d4f2ff;
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: linear-gradient(180deg, #52ccff 0%, #1d86dc 100%);
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #0c4482;
+    }
+    button.sim-btn.epic {
+      border-color: #f0d0ff;
+      background: linear-gradient(180deg, #c97dff 0%, #7d2ee0 100%);
+      box-shadow: 0 4px 0 #44138a;
+    }
+    button.sim-btn.leg {
+      border-color: #fff5c8;
+      background: linear-gradient(180deg, #ffe066 0%, #e8840a 100%);
+      box-shadow: 0 4px 0 #8c3d00;
+    }
+    button.sim-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .status {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #cfe4ff;
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h1>🔊 Bản Nghe Thử SFX — Vòng Quay Ô Vuông 777</h1>
+    <p class="sub">Bấm nghe từng hiệu ứng riêng hoặc chạy mô phỏng 1 lượt quay 777 hoàn chỉnh (chưa gắn vào game cho tới khi bạn duyệt).</p>
+
+    <div class="vol-row">
+      <span>Âm lượng:</span>
+      <input id="vol" type="range" min="0" max="100" value="80">
+      <span id="volVal">80%</span>
+    </div>
+
+    <div class="grid" id="list"></div>
+
+    <div class="sim-box">
+      <div class="sim-title">🎰 Mô phỏng 1 lượt quay 777 hoàn chỉnh (khởi động → nhảy ô nhanh/chậm → nổ quà)</div>
+      <div class="sim-row">
+        <button class="sim-btn" id="simNorm">Quay thử: Trúng Thường</button>
+        <button class="sim-btn epic" id="simEpic">Quay thử: Trúng Cực Hiếm</button>
+        <button class="sim-btn leg" id="simLeg">Quay thử: Nổ Hũ Siêu Hiếm!</button>
+      </div>
+      <div class="status" id="status">Sẵn sàng nghe thử...</div>
+    </div>
+  </div>
+
+  <script>
+    const BASE = '/login_override/chill_event/sfx/';
+    const SOUNDS = [
+      { id: 'spin_start', file: 'spin_start.wav', name: '1. Bắt Đầu Quay', desc: 'Nhấn nút quay + chuông vàng khởi động (0.48s)' },
+      { id: 'tick', file: 'tick.wav', name: '2. Nhảy Ô Vuông (Tick)', desc: 'Tiếng tạch gỗ + marimba khi đèn chạy từng ô (0.07s)' },
+      { id: 'win_normal', file: 'win_normal.wav', name: '3. Trúng Quà Thường / Hiếm', desc: 'Hợp âm chuông celesta vui tươi + lấp lánh (1.05s)' },
+      { id: 'win_epic', file: 'win_epic.wav', name: '4. Trúng Quà Cực Hiếm (Epic)', desc: 'Fanfare kèn + chuông pha lê bùng nổ (1.55s)' },
+      { id: 'win_legendary', file: 'win_legendary.wav', name: '5. Nổ Hũ Siêu Hiếm (777 Jackpot)', desc: 'Bass nổ + đại fanfare + mưa xu vàng (2.45s)' },
+    ];
+
+    let ctx = null;
+    const buffers = {};
+    const volEl = document.getElementById('vol');
+    const volVal = document.getElementById('volVal');
+    const statusEl = document.getElementById('status');
+    volEl.oninput = () => (volVal.textContent = volEl.value + '%');
+
+    async function ensureCtx() {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') await ctx.resume();
+    }
+
+    async function loadSound(id, file) {
+      if (buffers[id]) return buffers[id];
+      await ensureCtx();
+      const res = await fetch(BASE + file + '?v=1');
+      const arr = await res.arrayBuffer();
+      buffers[id] = await ctx.decodeAudioData(arr);
+      return buffers[id];
+    }
+
+    async function play(id, rate = 1.0, gainMul = 1.0) {
+      const s = SOUNDS.find(x => x.id === id);
+      const buf = await loadSound(id, s.file);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      const g = ctx.createGain();
+      g.gain.value = (Number(volEl.value) / 100) * gainMul;
+      src.connect(g).connect(ctx.destination);
+      src.start();
+      const card = document.querySelector(`[data-card="${id}"]`);
+      if (card) {
+        card.classList.add('is-playing');
+        setTimeout(() => card.classList.remove('is-playing'), Math.min(900, Math.round(buf.duration * 1000)));
+      }
+    }
+
+    const listEl = document.getElementById('list');
+    SOUNDS.forEach(s => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.dataset.card = s.id;
+      card.innerHTML = `<div><b>${s.name}</b><span>${s.desc}</span></div><button class="play-btn" type="button">▶ Nghe</button>`;
+      card.querySelector('button').onclick = () => {
+        statusEl.textContent = `Đang phát: ${s.name}`;
+        play(s.id);
+      };
+      listEl.appendChild(card);
+    });
+
+    let simRunning = false;
+    async function runSim(winId, label) {
+      if (simRunning) return;
+      simRunning = true;
+      document.querySelectorAll('.sim-btn').forEach(b => (b.disabled = true));
+      statusEl.textContent = `Đang mô phỏng lượt quay 777 → ${label}...`;
+      await Promise.all(SOUNDS.map(s => loadSound(s.id, s.file)));
+      await play('spin_start', 1.0, 0.95);
+      const totalSteps = 44;
+      let step = 0;
+      await new Promise(resolve => {
+        function tick() {
+          step++;
+          const remain = totalSteps - step;
+          // Gentle pitch rise as wheel approaches final winning tile!
+          const pitch = remain <= 10 ? 1.0 + (10 - remain) * 0.035 : 0.96 + (step % 4) * 0.02;
+          play('tick', pitch, 0.85);
+          if (step >= totalSteps) {
+            setTimeout(() => {
+              play(winId, 1.0, 1.0);
+              statusEl.textContent = `Hoàn tất mô phỏng: ${label}!`;
+              resolve();
+            }, 260);
+            return;
+          }
+          let delay;
+          if (step < 5) delay = 92 - step * 11;
+          else if (remain > 12) delay = 38;
+          else delay = 48 + Math.round(Math.pow(13 - remain, 1.55) * 7);
+          setTimeout(tick, delay);
+        }
+        setTimeout(tick, 140);
+      });
+      simRunning = false;
+      document.querySelectorAll('.sim-btn').forEach(b => (b.disabled = false));
+    }
+
+    document.getElementById('simNorm').onclick = () => runSim('win_normal', 'Trúng Quà Thường / Hiếm');
+    document.getElementById('simEpic').onclick = () => runSim('win_epic', 'Trúng Quà Cực Hiếm (Epic)');
+    document.getElementById('simLeg').onclick = () => runSim('win_legendary', 'Nổ Hũ Siêu Hiếm (777 Jackpot)');
+  </script>
+</body>
+</html>

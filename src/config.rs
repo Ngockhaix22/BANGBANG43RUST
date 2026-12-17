@@ -24,9 +24,9 @@ impl Default for ServerConfig {
         Self {
             bind_addr: "127.0.0.1:9001".to_string(),
             tick_hz: 50,
-            room_ttl_secs: 60,
+            room_ttl_secs: 600,
             cleanup_interval_secs: 5,
-            max_players_per_room: 4,
+            max_players_per_room: 10,
             max_rooms: 100,
             telemetry_log_interval_secs: 10,
         }

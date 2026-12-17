@@ -623,7 +623,7 @@ pub fn handle_mail_request(db: &DbStore, profile_id: u64, req: &serde_json::Valu
                         extra_frames.push(sixcube::encode_s1039_currency_updated(&cur));
                     }
                     if any_items {
-                        for cid in [2u32, 3u32, 5u32] {
+                        for cid in [2u32, 3u32, 4u32, 5u32, 6u32, 7u32, 9u32] {
                             let rows = db.load_bag_container(profile_id, cid);
                             extra_frames.push(sixcube::encode_s1100_container_rows(cid, &rows));
                         }

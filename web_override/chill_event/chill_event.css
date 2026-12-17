@@ -1,0 +1,970 @@
+/* Sự Kiện: Vòng Quay Ô Vuông (HD Studio-Remastered 777 Arcade Cabinet UI) */
+.bb-chill-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 14, 36, 0.82);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  padding: 10px;
+  box-sizing: border-box;
+  animation: bbSqFadeIn 0.18s ease-out;
+}
+@keyframes bbSqFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Crisp 16:9 HD stage locked 1:1 to remastered 1344x756 artwork */
+.bb-chill-stage {
+  position: relative;
+  width: min(1120px, 96vw, calc(93vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  border-radius: 22px;
+  overflow: hidden;
+  background: url('/login_override/chill_event/chill_bg_hd.webp?v=6') center center / 100% 100% no-repeat;
+  box-shadow:
+    0 28px 72px rgba(3, 10, 30, 0.85),
+    0 0 0 3px rgba(255, 224, 128, 0.92);
+  container-type: size;
+  user-select: none;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+/* Close X button (3D glossy red orb with crisp drop shadow) */
+.bb-chill-close {
+  position: absolute;
+  top: 2.2%;
+  right: 1.5%;
+  z-index: 30;
+  width: 4.5cqh;
+  min-width: 36px;
+  height: 4.5cqh;
+  min-height: 36px;
+  border-radius: 50%;
+  border: 2.5px solid #fff7d6 !important;
+  background: linear-gradient(180deg, #ff785c 0%, #d4261e 60%, #981210 100%) !important;
+  color: #fff !important;
+  font-size: clamp(18px, 3.6cqh, 26px);
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    0 4px 0 #660c08,
+    0 8px 18px rgba(0, 0, 0, 0.62),
+    inset 0 2px 0 rgba(255, 232, 210, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.bb-chill-close:hover {
+  background: linear-gradient(180deg, #ff8d73 0%, #e43026 60%, #a81814 100%) !important;
+  transform: translateY(-1px) scale(1.07);
+}
+.bb-chill-close:active {
+  transform: translateY(2px) scale(0.96);
+}
+
+/* Mute / Unmute SFX toggle button beside Close X */
+.bb-chill-sfx-btn {
+  position: absolute;
+  top: 2.2%;
+  right: 6.2%;
+  z-index: 30;
+  width: 4.5cqh;
+  min-width: 36px;
+  height: 4.5cqh;
+  min-height: 36px;
+  border-radius: 50%;
+  border: 2.5px solid #fff7d6 !important;
+  background: linear-gradient(180deg, #4dbdff 0%, #1c7cd4 60%, #124d96 100%) !important;
+  color: #fff !important;
+  font-size: clamp(15px, 2.8cqh, 21px);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    0 4px 0 #0a3366,
+    0 8px 18px rgba(0, 0, 0, 0.58),
+    inset 0 2px 0 rgba(210, 244, 255, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.bb-chill-sfx-btn.is-muted {
+  background: linear-gradient(180deg, #6e7f9e 0%, #46536e 60%, #2f384c 100%) !important;
+  box-shadow: 0 4px 0 #1c2230, 0 8px 18px rgba(0, 0, 0, 0.5);
+  opacity: 0.88;
+}
+.bb-chill-sfx-btn:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px) scale(1.07);
+}
+.bb-chill-sfx-btn:active {
+  transform: translateY(2px) scale(0.96);
+}
+
+/* Animated twinkle glow over the marquee light bulbs on left & right wooden pillars */
+.bb-sq-bulbs-col {
+  position: absolute;
+  top: 30.8%;
+  bottom: 5.8%;
+  width: 1.85%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+  z-index: 5;
+}
+.bb-sq-bulbs-col.is-left { left: 28.0%; }
+.bb-sq-bulbs-col.is-right { left: 70.15%; }
+.bb-sq-bulb {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 252, 210, 0.92) 0%, rgba(255, 200, 62, 0.52) 55%, rgba(255, 160, 0, 0) 100%);
+  animation: bbBulbBlink 1.2s ease-in-out infinite;
+}
+.bb-sq-bulb:nth-child(even) { animation-delay: 0.6s; }
+.bb-chill-stage.is-spinning .bb-sq-bulb { animation-duration: 0.26s; }
+@keyframes bbBulbBlink {
+  0%, 100% { opacity: 0.95; transform: scale(1.22); }
+  50% { opacity: 0.22; transform: scale(0.82); }
+}
+
+/* Exact 6x6 Grid pixel-aligned 1:1 over the 20 carved wooden sockets in chill_bg_hd.webp */
+.bb-sq-grid {
+  position: absolute;
+  left: 30.82%;
+  top: 28.55%;
+  width: 38.36%;
+  height: 65.40%;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 0.72cqh;
+  z-index: 6;
+  box-sizing: border-box;
+}
+
+/* Real Sculpted 3D Jewel Tile Frames (256x256 studio PNGs + deep cast drop shadow) */
+.bb-sq-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8% 7% 7%;
+  border-radius: 1.6cqh;
+  border: none;
+  background-color: transparent;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  text-align: center;
+  overflow: visible;
+  filter: drop-shadow(0 0.45cqh 0.65cqh rgba(6, 4, 20, 0.82));
+  transition: transform 0.09s ease, filter 0.09s ease;
+}
+.bb-sq-cell.rar-legendary {
+  background-image: url('/login_override/chill_event/tile_legendary.png?v=6');
+  filter: drop-shadow(0 0.45cqh 0.65cqh rgba(6, 4, 20, 0.82)) drop-shadow(0 0 0.7cqh rgba(255, 206, 52, 0.5));
+}
+.bb-sq-cell.rar-epic {
+  background-image: url('/login_override/chill_event/tile_epic.png?v=6');
+  filter: drop-shadow(0 0.45cqh 0.65cqh rgba(6, 4, 20, 0.82)) drop-shadow(0 0 0.6cqh rgba(196, 112, 255, 0.42));
+}
+.bb-sq-cell.rar-rare {
+  background-image: url('/login_override/chill_event/tile_rare.png?v=6');
+}
+.bb-sq-cell.rar-common {
+  background-image: url('/login_override/chill_event/tile_common.png?v=6');
+}
+
+/* Active 777 glowing spotlight + crisp golden ring + 3D golden pointer arrow */
+.bb-sq-cell.is-active {
+  transform: scale(1.1);
+  filter:
+    brightness(1.18)
+    drop-shadow(0 0 0.45cqh #ffffff)
+    drop-shadow(0 0 1.4cqh #ffe042)
+    drop-shadow(0 0 2.6cqh rgba(255, 152, 0, 0.95)) !important;
+  z-index: 12;
+}
+.bb-sq-cell.is-trail {
+  filter:
+    brightness(1.08)
+    drop-shadow(0 0 1.0cqh rgba(255, 214, 72, 0.85))
+    drop-shadow(0 0.45cqh 0.65cqh rgba(6, 4, 20, 0.75)) !important;
+  z-index: 9;
+}
+.bb-sq-cell.is-winner {
+  animation: bbSqWinPop 0.34s ease-in-out 4;
+  z-index: 14;
+}
+@keyframes bbSqWinPop {
+  0%, 100% {
+    transform: scale(1.1);
+    filter: brightness(1.18) drop-shadow(0 0 0.5cqh #fff) drop-shadow(0 0 1.8cqh #ffae00);
+  }
+  50% {
+    transform: scale(1.18);
+    filter: brightness(1.28) drop-shadow(0 0 0.7cqh #fff79e) drop-shadow(0 0 2.8cqh #ff5500);
+  }
+}
+
+/* 3D Golden Pointer Triangle attached to the active tile pointing inward */
+.bb-sq-pointer {
+  display: none;
+  position: absolute;
+  width: 2.8cqh;
+  height: 2.8cqh;
+  z-index: 18;
+  pointer-events: none;
+  filter: drop-shadow(0 0.35cqh 0.5cqh rgba(60, 18, 0, 0.92));
+}
+.bb-sq-cell.is-active .bb-sq-pointer { display: block; }
+.bb-sq-pointer.dir-down { left: 50%; bottom: -2.1cqh; transform: translateX(-50%); }
+.bb-sq-pointer.dir-up { left: 50%; top: -2.1cqh; transform: translateX(-50%) rotate(180deg); }
+.bb-sq-pointer.dir-left { top: 50%; left: -2.1cqh; transform: translateY(-50%) rotate(90deg); }
+.bb-sq-pointer.dir-right { top: 50%; right: -2.1cqh; transform: translateY(-50%) rotate(-90deg); }
+
+.bb-sq-cell img {
+  position: relative;
+  z-index: 2;
+  width: 56%;
+  height: 54%;
+  object-fit: contain;
+  filter: drop-shadow(0 0.38cqh 0.52cqh rgba(8, 12, 34, 0.72));
+}
+.bb-sq-cell-lbl {
+  position: relative;
+  z-index: 2;
+  margin-top: 2%;
+  font-size: clamp(6.5px, 1.15cqh, 9.5px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.1px;
+  color: #ffffff;
+  text-shadow:
+    0 1.5px 2px rgba(8, 10, 30, 0.98),
+    0 0 4px rgba(8, 10, 30, 0.9),
+    0 -0.5px 0 rgba(8, 10, 30, 0.6);
+  max-width: 96%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}
+.bb-sq-cell-crown {
+  position: absolute;
+  top: -0.6cqh;
+  right: -0.35cqh;
+  z-index: 4;
+  font-size: 1.85cqh;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.75));
+}
+
+/* Transparent interactive hotspot EXACTLY over the 3D golden "BẮT ĐẦU QUAY (1 VÉ)" button */
+.bb-sq-center-hotspot {
+  position: absolute;
+  left: 45.15%;
+  top: 47.4%;
+  width: 9.7%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none;
+  cursor: pointer;
+  z-index: 12;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.bb-sq-center-hotspot:hover:not(:disabled),
+.bb-sq-center-hotspot:focus-visible:not(:disabled) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  transform: scale(1.05);
+  box-shadow:
+    0 0 2.8cqh rgba(255, 226, 98, 0.95),
+    0 0 0 0.35cqh rgba(255, 246, 185, 0.88) !important;
+}
+.bb-sq-center-hotspot:active:not(:disabled) {
+  background: transparent !important;
+  transform: scale(0.95);
+}
+.bb-sq-center-hotspot:disabled {
+  background: transparent !important;
+  cursor: not-allowed;
+}
+
+/* Lower Controls cleanly nested inside the deep starry royal-navy center screen */
+.bb-sq-controls {
+  position: absolute;
+  left: 38.6%;
+  top: 66.2%;
+  width: 22.8%;
+  height: 15.6%;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.15cqh 0.35cqh;
+  box-sizing: border-box;
+  color: #fff;
+}
+
+.bb-sq-ticket-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75cqh;
+  width: 100%;
+}
+.bb-sq-ticket-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55cqh;
+  padding: 0.25cqh 1.4cqh;
+  border-radius: 999px;
+  background: rgba(10, 20, 52, 0.72);
+  border: 0.2cqh solid rgba(255, 224, 128, 0.6);
+  box-shadow: 0 0.35cqh 0.85cqh rgba(2, 8, 28, 0.65);
+  font-size: clamp(9px, 1.75cqh, 13px);
+  font-weight: 900;
+  color: #f4f8ff;
+  text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.75);
+}
+.bb-sq-ticket-pill b {
+  color: #ffde4d;
+  font-size: clamp(10px, 2.15cqh, 15.5px);
+}
+.bb-sq-pity-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25cqh 0.9cqh;
+  border-radius: 999px;
+  background: rgba(255, 136, 0, 0.28);
+  border: 0.2cqh solid rgba(255, 202, 72, 0.75);
+  box-shadow: 0 0.35cqh 0.85cqh rgba(2, 8, 28, 0.55);
+  font-size: clamp(8px, 1.45cqh, 10.5px);
+  font-weight: 800;
+  color: #ffe280;
+  white-space: nowrap;
+}
+
+/* Sculpted 3D Glossy Spin Buttons (Real studio-painted 3D PNGs + heavy cast drop shadow!) */
+.bb-sq-spin-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.0cqh;
+}
+.bb-sq-btn {
+  position: relative;
+  border: none !important;
+  outline: none !important;
+  background-color: transparent !important;
+  background-position: center !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  padding: 0.82cqh 0.45cqh 1.0cqh;
+  color: #fff !important;
+  cursor: pointer;
+  text-align: center;
+  filter: drop-shadow(0 0.6cqh 0.85cqh rgba(2, 8, 28, 0.9));
+  transition: transform 0.11s ease, filter 0.11s ease;
+}
+.bb-sq-btn.is-blue {
+  background-image: url('/login_override/chill_event/btn_blue_3d.png?v=6') !important;
+}
+.bb-sq-btn.is-gold {
+  background-image: url('/login_override/chill_event/btn_gold_3d.png?v=6') !important;
+}
+.bb-sq-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.03);
+  filter: brightness(1.09) drop-shadow(0 0.8cqh 1.1cqh rgba(2, 8, 28, 0.92)) drop-shadow(0 0 0.9cqh rgba(255, 224, 128, 0.45));
+}
+.bb-sq-btn.is-blue:hover:not(:disabled) {
+  background-image: url('/login_override/chill_event/btn_blue_3d.png?v=6') !important;
+  filter: brightness(1.09) drop-shadow(0 0.8cqh 1.1cqh rgba(2, 8, 28, 0.92)) drop-shadow(0 0 0.9cqh rgba(88, 212, 255, 0.55));
+}
+.bb-sq-btn.is-gold:hover:not(:disabled) {
+  background-image: url('/login_override/chill_event/btn_gold_3d.png?v=6') !important;
+}
+.bb-sq-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+  filter: brightness(0.98) drop-shadow(0 0.25cqh 0.4cqh rgba(2, 8, 28, 0.85));
+}
+.bb-sq-btn:disabled {
+  opacity: 0.55;
+  filter: grayscale(0.35) drop-shadow(0 0.35cqh 0.5cqh rgba(2, 8, 28, 0.6));
+  cursor: not-allowed;
+}
+.bb-sq-btn strong {
+  display: block;
+  font-size: clamp(9px, 1.85cqh, 13.5px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.2px;
+  color: #ffffff;
+  text-shadow:
+    0 1.5px 0 rgba(12, 24, 58, 0.72),
+    0 2px 4px rgba(0, 0, 0, 0.55);
+}
+.bb-sq-btn.is-gold strong {
+  text-shadow:
+    0 1.5px 0 rgba(132, 52, 0, 0.88),
+    0 2px 4px rgba(68, 22, 0, 0.55);
+}
+.bb-sq-btn small {
+  display: block;
+  font-size: clamp(7.5px, 1.35cqh, 10.5px);
+  font-weight: 800;
+  color: #fff9df;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* Sculpted 3D Royal-Navy Pill Sub-Tabs (Real btn_navy_3d.png + drop shadow!) */
+.bb-sq-subtabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.24fr 0.92fr 0.92fr;
+  gap: 0.55cqh;
+}
+.bb-sq-subtab {
+  position: relative;
+  border: none !important;
+  outline: none !important;
+  background-color: transparent !important;
+  background-image: url('/login_override/chill_event/btn_navy_3d.png?v=6') !important;
+  background-position: center !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  color: #eef6ff !important;
+  font-size: clamp(6.5px, 1.15cqh, 9.2px);
+  font-weight: 900;
+  padding: 0.62cqh 0.4cqh 0.7cqh;
+  cursor: pointer;
+  white-space: nowrap;
+  text-shadow: 0 1.5px 2px rgba(4, 10, 32, 0.9);
+  filter: drop-shadow(0 0.45cqh 0.65cqh rgba(2, 8, 28, 0.85));
+  transition: transform 0.11s ease, filter 0.11s ease;
+}
+.bb-sq-subtab:hover {
+  background-image: url('/login_override/chill_event/btn_navy_3d.png?v=6') !important;
+  color: #fff6c8 !important;
+  transform: translateY(-1px) scale(1.03);
+  filter: brightness(1.16) drop-shadow(0 0.55cqh 0.85cqh rgba(2, 8, 28, 0.9)) drop-shadow(0 0 0.6cqh rgba(132, 198, 255, 0.5));
+}
+.bb-sq-subtab:active {
+  transform: translateY(1.5px) scale(0.97);
+}
+.bb-sq-dot {
+  position: absolute;
+  top: -0.25cqh;
+  right: 0.15cqh;
+  width: 1.15cqh;
+  height: 1.15cqh;
+  border-radius: 50%;
+  background: #ff2e44;
+  border: 0.2cqh solid #fff;
+  box-shadow: 0 0 6px rgba(255, 46, 68, 0.9);
+}
+
+/* Floating toast right above bottom cabinet rail */
+.bb-sq-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 1.2%;
+  transform: translateX(-50%);
+  z-index: 22;
+  padding: 0.55cqh 2.2cqh;
+  border-radius: 999px;
+  background: rgba(10, 22, 54, 0.94);
+  border: 0.25cqh solid #ffd864;
+  color: #fff3b8;
+  font-size: clamp(10px, 1.9cqh, 13.5px);
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+.bb-sq-toast.is-err { border-color: #ff6677; color: #ffb3bc; }
+
+/* In-Center Drawer covering the exact 4x4 painted navy screen */
+.bb-sq-drawer {
+  position: absolute;
+  left: 37.9%;
+  top: 40.3%;
+  width: 24.2%;
+  height: 41.7%;
+  z-index: 18;
+  border-radius: 1.6cqh;
+  background: linear-gradient(180deg, rgba(22, 46, 104, 0.98) 0%, rgba(12, 26, 62, 0.99) 100%);
+  border: 0.34cqh solid #ffe078;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), inset 0 2px 0 rgba(255, 250, 210, 0.35);
+  padding: 1.3cqh 1.3cqh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85cqh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: #fff;
+}
+.bb-sq-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 224, 130, 0.35);
+  padding-bottom: 0.65cqh;
+}
+.bb-sq-drawer-head strong { font-size: clamp(10px, 1.95cqh, 13.5px); color: #ffe27a; }
+.bb-sq-back-btn {
+  border: none !important;
+  background-color: transparent !important;
+  background-image: url('/login_override/chill_event/btn_navy_3d.png?v=6') !important;
+  background-size: 100% 100% !important;
+  color: #fff !important;
+  padding: 0.45cqh 1.4cqh 0.55cqh;
+  font-size: clamp(8.5px, 1.5cqh, 11px);
+  font-weight: 900;
+  cursor: pointer;
+  filter: drop-shadow(0 0.3cqh 0.5cqh rgba(0, 0, 0, 0.7));
+}
+.bb-sq-back-btn:hover {
+  background-image: url('/login_override/chill_event/btn_navy_3d.png?v=6') !important;
+  filter: brightness(1.16) drop-shadow(0 0.35cqh 0.6cqh rgba(0, 0, 0, 0.75));
+}
+.bb-sq-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9cqh;
+  padding: 0.8cqh 0.95cqh;
+  border-radius: 1.1cqh;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(164, 210, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.bb-sq-row img {
+  width: 4.4cqh;
+  height: 4.4cqh;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+.bb-sq-row-info { flex: 1; min-width: 0; }
+.bb-sq-row-info b { display: block; font-size: clamp(9.5px, 1.7cqh, 12px); color: #fff; }
+.bb-sq-row-info span { display: block; font-size: clamp(8px, 1.4cqh, 10px); color: #bfd6f8; }
+.bb-sq-row-btn {
+  border: none !important;
+  background-color: transparent !important;
+  background-image: url('/login_override/chill_event/btn_gold_3d.png?v=6') !important;
+  background-size: 100% 100% !important;
+  padding: 0.7cqh 1.45cqh 0.85cqh;
+  color: #fff !important;
+  font-size: clamp(8.5px, 1.55cqh, 11px);
+  font-weight: 900;
+  text-shadow: 0 1.5px 0 rgba(126, 48, 0, 0.9);
+  cursor: pointer;
+  white-space: nowrap;
+  filter: drop-shadow(0 0.4cqh 0.6cqh rgba(0, 0, 0, 0.72));
+  transition: transform 0.11s ease, filter 0.11s ease;
+}
+.bb-sq-row-btn:hover:not(:disabled) {
+  background-image: url('/login_override/chill_event/btn_gold_3d.png?v=6') !important;
+  filter: brightness(1.09) drop-shadow(0 0.5cqh 0.75cqh rgba(0, 0, 0, 0.78));
+  transform: translateY(-1px);
+}
+.bb-sq-row-btn:disabled {
+  background-image: url('/login_override/chill_event/btn_navy_3d.png?v=6') !important;
+  opacity: 0.6;
+  color: #c2d0e6 !important;
+  text-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   AAA 3D Arcade Spin Result Celebration Modal (Matches Bang Bang 43 Cabinet)
+   ========================================================================== */
+.bb-chill-result-pop {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 48%, rgba(20, 42, 104, 0.74) 0%, rgba(4, 10, 28, 0.92) 100%);
+  padding: 16px;
+  overflow: hidden;
+  animation: bbSqFadeIn 0.18s ease-out;
+}
+
+.bb-res-sunburst {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 98cqh;
+  height: 98cqh;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.75;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 224, 112, 0.26) 0deg 10deg,
+    rgba(255, 224, 112, 0) 10deg 24deg
+  );
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 12%, rgba(0, 0, 0, 0.55) 42%, rgba(0, 0, 0, 0) 70%);
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 12%, rgba(0, 0, 0, 0.55) 42%, rgba(0, 0, 0, 0) 70%);
+  animation: bbResSpinRays 16s linear infinite;
+}
+.bb-chill-result-pop.tier-epic .bb-res-sunburst {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(216, 140, 255, 0.3) 0deg 10deg,
+    rgba(216, 140, 255, 0) 10deg 24deg
+  );
+}
+.bb-chill-result-pop.tier-legendary .bb-res-sunburst {
+  opacity: 0.95;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 214, 72, 0.38) 0deg 9deg,
+    rgba(255, 146, 30, 0) 9deg 22deg
+  );
+}
+@keyframes bbResSpinRays {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.bb-chill-result-box {
+  position: relative;
+  z-index: 2;
+  width: min(440px, 88%);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(74, 138, 255, 0.36) 0%, rgba(20, 42, 98, 0) 62%),
+    linear-gradient(180deg, #1d3980 0%, #122458 55%, #0c183d 100%);
+  border: 3px solid #ffe27a;
+  border-radius: 24px;
+  padding: 36px 22px 22px;
+  text-align: center;
+  box-shadow:
+    0 0 0 3px #9e560c,
+    0 0 0 5px rgba(255, 224, 128, 0.35),
+    0 26px 64px rgba(2, 8, 28, 0.88),
+    inset 0 2px 0 rgba(255, 250, 215, 0.55),
+    inset 0 -10px 26px rgba(4, 10, 32, 0.72);
+  animation: bbResPopIn 0.24s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+.bb-chill-result-box.is-multi {
+  width: min(560px, 94%);
+  padding: 34px 18px 20px;
+}
+.bb-chill-result-box.tier-legendary {
+  border-color: #fff099;
+  box-shadow:
+    0 0 0 3px #b85d00,
+    0 0 42px rgba(255, 198, 42, 0.65),
+    0 26px 64px rgba(2, 8, 28, 0.9),
+    inset 0 2px 0 rgba(255, 252, 220, 0.7),
+    inset 0 -10px 26px rgba(4, 10, 32, 0.72);
+}
+.bb-chill-result-box.tier-epic {
+  border-color: #e9baff;
+  box-shadow:
+    0 0 0 3px #6d28b8,
+    0 0 36px rgba(188, 102, 255, 0.55),
+    0 26px 64px rgba(2, 8, 28, 0.9),
+    inset 0 2px 0 rgba(246, 226, 255, 0.62),
+    inset 0 -10px 26px rgba(4, 10, 32, 0.72);
+}
+@keyframes bbResPopIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.bb-res-ribbon {
+  position: absolute;
+  left: 50%;
+  top: -22px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 26px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff5b47 0%, #c81e1b 58%, #8f0f10 100%);
+  border: 2.5px solid #ffe485;
+  box-shadow:
+    0 4px 0 #661306,
+    0 10px 22px rgba(0, 0, 0, 0.62),
+    inset 0 2px 0 rgba(255, 224, 180, 0.65);
+  white-space: nowrap;
+}
+.bb-res-ribbon-text {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: #fff9db;
+  text-shadow:
+    0 2px 0 #6e0e08,
+    0 0 10px rgba(255, 226, 110, 0.55);
+}
+.bb-res-star-svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(90, 14, 0, 0.75));
+}
+
+.bb-res-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 3px 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  border: 1.5px solid rgba(154, 212, 255, 0.65);
+  background: rgba(34, 88, 178, 0.52);
+  color: #c8ebff;
+}
+.bb-res-tier-pill.rar-legendary {
+  border-color: #ffe878;
+  background: linear-gradient(180deg, rgba(255, 196, 36, 0.38) 0%, rgba(186, 92, 0, 0.56) 100%);
+  color: #fff2a8;
+  box-shadow: 0 0 14px rgba(255, 200, 42, 0.45);
+}
+.bb-res-tier-pill.rar-epic {
+  border-color: #e4adff;
+  background: linear-gradient(180deg, rgba(176, 86, 255, 0.4) 0%, rgba(92, 28, 166, 0.56) 100%);
+  color: #f4dcff;
+  box-shadow: 0 0 14px rgba(188, 98, 255, 0.45);
+}
+.bb-res-tier-pill.rar-rare {
+  border-color: #ffd578;
+  background: linear-gradient(180deg, rgba(242, 168, 42, 0.35) 0%, rgba(154, 84, 12, 0.52) 100%);
+  color: #ffeaad;
+}
+
+/* Single-Spin Hero Showcase Pedestal using real 256x256 sculpted 3D jewel frame */
+.bb-res-hero-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 14px;
+}
+.bb-res-hero-card {
+  position: relative;
+  width: 156px;
+  height: 156px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-image: url('/login_override/chill_event/tile_common.png?v=6');
+  filter: drop-shadow(0 12px 22px rgba(2, 8, 28, 0.85)) drop-shadow(0 0 20px rgba(96, 188, 255, 0.42));
+  margin-bottom: 14px;
+}
+.bb-res-hero-card.rar-legendary {
+  background-image: url('/login_override/chill_event/tile_legendary.png?v=6');
+  filter: drop-shadow(0 12px 24px rgba(2, 8, 28, 0.88)) drop-shadow(0 0 28px rgba(255, 204, 48, 0.72));
+}
+.bb-res-hero-card.rar-epic {
+  background-image: url('/login_override/chill_event/tile_epic.png?v=6');
+  filter: drop-shadow(0 12px 24px rgba(2, 8, 28, 0.88)) drop-shadow(0 0 26px rgba(196, 112, 255, 0.65));
+}
+.bb-res-hero-card.rar-rare {
+  background-image: url('/login_override/chill_event/tile_rare.png?v=6');
+  filter: drop-shadow(0 12px 22px rgba(2, 8, 28, 0.85)) drop-shadow(0 0 22px rgba(255, 188, 66, 0.52));
+}
+.bb-res-hero-card img {
+  position: relative;
+  z-index: 2;
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(6, 10, 32, 0.75));
+  animation: bbResItemFloat 2.4s ease-in-out infinite;
+}
+@keyframes bbResItemFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.bb-res-qty-tag {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 5;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffde59 0%, #ea8208 100%);
+  border: 2px solid #fff8d4;
+  color: #461c00;
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.1;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+}
+.bb-res-hero-name {
+  font-size: 18.5px;
+  font-weight: 900;
+  color: #fffef4;
+  text-shadow: 0 2px 5px rgba(4, 10, 32, 0.9);
+  margin-bottom: 4px;
+}
+.bb-res-hero-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #a9c8f5;
+}
+
+/* 10-Spin 5x2 Glossy Treasure Grid using real 256x256 sculpted 3D jewel frames */
+.bb-chill-result-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  max-height: 276px;
+  overflow-y: auto;
+  padding: 4px 2px 8px;
+  margin-bottom: 14px;
+}
+.bb-chill-result-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 10px 6px 8px;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-image: url('/login_override/chill_event/tile_common.png?v=6');
+  filter: drop-shadow(0 6px 10px rgba(2, 8, 28, 0.8));
+  font-size: 10px;
+  font-weight: 900;
+  color: #fffef5;
+  text-shadow: 0 1.5px 2px rgba(8, 12, 34, 0.98), 0 0 4px rgba(8, 12, 34, 0.85);
+  animation: bbResCardPop 0.28s cubic-bezier(0.22, 1.25, 0.36, 1) backwards;
+}
+@keyframes bbResCardPop {
+  from { opacity: 0; transform: scale(0.76) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.bb-chill-result-item.rar-legendary {
+  background-image: url('/login_override/chill_event/tile_legendary.png?v=6');
+  filter: drop-shadow(0 6px 10px rgba(2, 8, 28, 0.8)) drop-shadow(0 0 10px rgba(255, 200, 46, 0.65));
+}
+.bb-chill-result-item.rar-epic {
+  background-image: url('/login_override/chill_event/tile_epic.png?v=6');
+  filter: drop-shadow(0 6px 10px rgba(2, 8, 28, 0.8)) drop-shadow(0 0 9px rgba(196, 112, 255, 0.55));
+}
+.bb-chill-result-item.rar-rare {
+  background-image: url('/login_override/chill_event/tile_rare.png?v=6');
+}
+.bb-chill-result-item img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  margin-bottom: 3px;
+  filter: drop-shadow(0 3px 5px rgba(8, 12, 34, 0.7));
+}
+.bb-chill-result-item span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.1;
+}
+.bb-res-mini-qty {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(10, 20, 52, 0.88);
+  border: 1px solid rgba(255, 224, 120, 0.82);
+  color: #ffe378;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+/* Dual Sculpted 3D Action Buttons (Real btn_blue_3d.png & btn_gold_3d.png + cast drop shadows!) */
+.bb-res-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.bb-res-cta {
+  min-width: 162px;
+  padding: 13px 22px 15px;
+  border: none !important;
+  outline: none !important;
+  background-color: transparent !important;
+  background-position: center !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  color: #fff !important;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  filter: drop-shadow(0 8px 14px rgba(2, 8, 28, 0.88));
+  transition: transform 0.11s ease, filter 0.11s ease;
+}
+.bb-res-cta.is-gold {
+  background-image: url('/login_override/chill_event/btn_gold_3d.png?v=6') !important;
+  text-shadow: 0 2px 0 rgba(132, 52, 0, 0.9), 0 2px 5px rgba(68, 22, 0, 0.55);
+}
+.bb-res-cta.is-gold:hover:not(:disabled) {
+  background-image: url('/login_override/chill_event/btn_gold_3d.png?v=6') !important;
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.09) drop-shadow(0 10px 18px rgba(2, 8, 28, 0.92)) drop-shadow(0 0 12px rgba(255, 214, 72, 0.45));
+}
+.bb-res-cta.is-gold:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+  filter: brightness(0.98) drop-shadow(0 3px 6px rgba(2, 8, 28, 0.8));
+}
+.bb-res-cta.is-blue {
+  background-image: url('/login_override/chill_event/btn_blue_3d.png?v=6') !important;
+  text-shadow: 0 2px 0 rgba(8, 42, 98, 0.85), 0 2px 5px rgba(4, 18, 48, 0.55);
+}
+.bb-res-cta.is-blue:hover:not(:disabled) {
+  background-image: url('/login_override/chill_event/btn_blue_3d.png?v=6') !important;
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.09) drop-shadow(0 10px 18px rgba(2, 8, 28, 0.92)) drop-shadow(0 0 12px rgba(84, 206, 255, 0.5));
+}
+.bb-res-cta.is-blue:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+  filter: brightness(0.98) drop-shadow(0 3px 6px rgba(2, 8, 28, 0.8));
+}
+.bb-res-cta:disabled {
+  opacity: 0.48;
+  filter: grayscale(0.4) drop-shadow(0 4px 8px rgba(2, 8, 28, 0.6));
+  cursor: not-allowed;
+}

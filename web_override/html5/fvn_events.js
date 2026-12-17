@@ -2454,6 +2454,7 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
     }
 
     const topActs = [
+      { id: 'chill', title: 'Sự Kiện: Vòng Quay Ô Vuông (777)', icon: '/login_override/chill_event/btn_chill_event.png?v=2', isXmasHero: true, label: 'VÒNG QUAY', testId: 'fvn-chill-event-btn', onClick: () => { closeDailyTray(); window.bbOpenChillEvent?.(); } },
       { id: 'christmas', title: 'Sự Kiện Giáng Sinh · Đổi Quà', icon: `${XMAS}/xmas_event_btn_notified.png?v=1`, isXmasHero: true, testId: 'fvn-xmas-event-btn', onClick: () => window.fvnOpenEvents('christmas') },
       { id: 'growth', title: 'Quà Trưởng Thành', icon: `${H}/main_growth_gift.png`, word: `${H}/main_word_growth_gift_t.png`, tall: true, onClick: () => window.fvnOpenEvents('growth') },
       { id: 'sign',   title: 'Quà Mỗi Ngày',     icon: `${H}/main_daily_reward.png`, word: `${H}/main_word_daily_reward_t.png`, onClick: (e) => { e?.stopPropagation?.(); dailyTrayEl.hidden = !dailyTrayEl.hidden; } },

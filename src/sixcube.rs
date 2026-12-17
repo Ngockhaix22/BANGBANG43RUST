@@ -1571,53 +1571,23 @@ pub fn encode_s60007_rooms_reply_with_visuals(
     let default_vis = PlayerVisual::default();
     let room_json = room.map(|r| {
         let mut seats = Vec::with_capacity(10);
-        let mut camp1_idx = 0usize;
-        let mut camp2_idx = 5usize;
         let mut occupied: [Option<serde_json::Value>; 10] = Default::default();
+        let mut used_ids: std::collections::HashSet<u64> = std::collections::HashSet::new();
+        let mut actual_humans = 0usize;
+        let mut actual_bots = 0usize;
 
-        for b in &r.bots {
-            if b.slot < 10 {
-                occupied[b.slot] = Some(serde_json::json!({
-                    "slot": b.slot,
-                    "camp": b.camp,
-                    "kind": "bot",
-                    "account_id": b.bot_id,
-                    "name": b.name,
-                    "level": b.tank_level.max(1) * 5,
-                    "avatar_id": 0,
-                    "tank_id": b.tank_id,
-                    "tank_level": b.tank_level,
-                    "external_id": b.external_id,
-                    "ready": true,
-                    "connected": true
-                }));
+        // Place humans FIRST (owner first so validRoom's owner-in-seats invariant always holds).
+        let mut ordered_players: Vec<_> = r.players.iter().collect();
+        ordered_players.sort_by_key(|p| if p.player_id == r.host_id { 0u8 } else { 1u8 });
+        for p in ordered_players {
+            if p.player_id == 0 || !used_ids.insert(p.player_id) {
+                continue;
             }
-        }
-
-        for p in &r.players {
-            let slot_opt = if p.camp == 1 {
-                while camp1_idx < 5 && occupied[camp1_idx].is_some() {
-                    camp1_idx += 1;
-                }
-                if camp1_idx < 5 {
-                    let s = camp1_idx;
-                    camp1_idx += 1;
-                    Some(s)
-                } else {
-                    None
-                }
-            } else {
-                while camp2_idx < 10 && occupied[camp2_idx].is_some() {
-                    camp2_idx += 1;
-                }
-                if camp2_idx < 10 {
-                    let s = camp2_idx;
-                    camp2_idx += 1;
-                    Some(s)
-                } else {
-                    None
-                }
-            };
+            let pref_range = if p.camp == 2 { 5..10 } else { 0..5 };
+            let slot_opt = pref_range
+                .clone()
+                .find(|&s| occupied[s].is_none())
+                .or_else(|| (0..10).find(|&s| occupied[s].is_none()));
             let Some(slot) = slot_opt else { continue };
             let camp = if slot < 5 { 1 } else { 2 };
             let vis = visuals.get(&p.player_id).unwrap_or(&default_vis);
@@ -1627,14 +1597,48 @@ pub fn encode_s60007_rooms_reply_with_visuals(
                 "kind": "human",
                 "account_id": p.player_id,
                 "name": p.player_name,
-                "level": vis.level,
+                "level": vis.level.min(255),
                 "avatar_id": vis.avatar_id,
                 "tank_id": vis.tank_id,
-                "tank_level": vis.tank_level,
+                "tank_level": vis.tank_level.min(255),
                 "external_id": vis.external_id,
                 "ready": p.ready,
                 "connected": true
             }));
+            actual_humans += 1;
+        }
+
+        // Place bots into remaining free slots of their camp (never colliding with humans or each other).
+        for b in &r.bots {
+            if b.bot_id == 0 || !used_ids.insert(b.bot_id) {
+                continue;
+            }
+            let pref_range = if b.camp == 2 { 5..10 } else { 0..5 };
+            let slot_opt = if b.slot < 10
+                && pref_range.contains(&b.slot)
+                && occupied[b.slot].is_none()
+            {
+                Some(b.slot)
+            } else {
+                pref_range.clone().find(|&s| occupied[s].is_none())
+            };
+            let Some(slot) = slot_opt else { continue };
+            let camp = if slot < 5 { 1 } else { 2 };
+            occupied[slot] = Some(serde_json::json!({
+                "slot": slot,
+                "camp": camp,
+                "kind": "bot",
+                "account_id": b.bot_id,
+                "name": b.name,
+                "level": (b.tank_level.max(1) as u32 * 5).min(255),
+                "avatar_id": 0,
+                "tank_id": b.tank_id,
+                "tank_level": (b.tank_level as u32).min(255),
+                "external_id": b.external_id,
+                "ready": true,
+                "connected": true
+            }));
+            actual_bots += 1;
         }
 
         for (slot, entry) in occupied.into_iter().enumerate() {
@@ -1662,7 +1666,7 @@ pub fn encode_s60007_rooms_reply_with_visuals(
             DEFAULT_MAP_ID
         };
         let is_ranked = r.mode == 9;
-        let is_ranked_team = is_ranked && r.status == RoomStatus::Waiting && r.bots.is_empty();
+        let is_ranked_team = is_ranked && r.status == RoomStatus::Waiting && actual_bots == 0;
         serde_json::json!({
             "room_id": r.room_id,
             "code": code,
@@ -1679,19 +1683,22 @@ pub fn encode_s60007_rooms_reply_with_visuals(
             "name": r.name,
             "bot_ai_camps": { "1": "legacy", "2": "legacy" },
             "seats": seats,
-            "human_count": r.players.len().min(10),
-            "bot_count": r.bots.len().min(10)
+            "human_count": actual_humans,
+            "bot_count": actual_bots
         })
     });
 
+    let mut seen_online: std::collections::HashSet<u64> = std::collections::HashSet::new();
     let online_json: Vec<serde_json::Value> = online
         .iter()
+        .filter(|o| o.account_id > 0 && seen_online.insert(o.account_id))
+        .take(100)
         .map(|o| {
             serde_json::json!({
                 "account_id": o.account_id,
                 "name": o.name,
                 "avatar_id": o.avatar_id,
-                "level": o.level,
+                "level": o.level.min(255),
                 "status": o.status,
                 "can_invite": o.can_invite
             })

@@ -3191,8 +3191,16 @@
           <table class="ac-table">
             <thead><tr><th>Người nhận</th><th>Tiêu đề</th><th>Quà đính kèm</th><th>Ngày gửi</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>
-              ${mRes.mails.map(m => {
-                const rText = (m.rewards || []).map(r => r.kind === 'currency' ? `${r.id === 'cash' ? 'Xu' : r.id === 'gift' ? 'Xu Khóa' : 'Bạc'} x${fmtNum(r.quantity)}` : `${r.kind} #${r.id} x${r.quantity}`).join(', ');
+              ${(() => {
+                const itemNameById = new Map((catRes.items || []).map(i => [String(i.id), i.name]));
+                const tankNameById = new Map((catRes.tanks || []).map(t => [String(t.id), t.name]));
+                return mRes.mails.map(m => {
+                const rText = (m.rewards || []).map(r => {
+                  if (r.kind === 'currency') return `${r.id === 'cash' ? 'Xu' : r.id === 'gift' ? 'Xu Khóa' : 'Bạc'} x${fmtNum(r.quantity)}`;
+                  if (r.kind === 'tank') return `${tankNameById.get(String(r.id)) || `Tank #${r.id}`} x${r.quantity}`;
+                  const iname = itemNameById.get(String(r.id));
+                  return iname ? `${iname} (#${r.id}) x${fmtNum(r.quantity)}` : `${r.kind} #${r.id} x${fmtNum(r.quantity)}`;
+                }).join(', ');
                 return `
                   <tr>
                     <td><strong>${esc(m.recipient)}</strong> <span class="ac-muted">(${esc(m.username)})</span></td>
@@ -3203,7 +3211,8 @@
                     <td><button class="ac-btn is-danger is-sm" data-m-del="${esc(m.id)}">Xóa</button></td>
                   </tr>
                 `;
-              }).join('') || '<tr><td colspan="6" class="ac-muted">Hòm thư hệ thống đang trống.</td></tr>'}
+              }).join('');
+              })() || '<tr><td colspan="6" class="ac-muted">Hòm thư hệ thống đang trống.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -4292,6 +4301,7 @@
     { itemId: 5500002, name: 'Hào Quang Thiên Sứ', category: 'featured', categoryLabel: 'Vé Skin / Hot', iconUrl: '/login_override/icons/halo_5500002.png' },
     { itemId: 5500003, name: 'Hào Quang Lửa Địa Ngục', category: 'featured', categoryLabel: 'Vé Skin / Hot', iconUrl: '/login_override/icons/halo_5500003.png' },
     { itemId: 5500008, name: 'Hào Quang Hoàng Kim', category: 'featured', categoryLabel: 'Vé Skin / Hot', iconUrl: '/login_override/icons/halo_5500008.png' },
+    { itemId: 2003171, name: 'Vé Quay 777', category: 'featured', categoryLabel: 'Vé Skin / Hot', iconUrl: '/login_override/icons/chill_ticket.png' },
     { itemId: 5500012, name: 'Vòng Sáng Pha Lê', category: 'decoration', categoryLabel: '🖼️ Trang trí', iconUrl: '/login_override/icons/halo_5500012.png' },
     { itemId: 5500013, name: 'Vòng Sáng Thiên Dực', category: 'decoration', categoryLabel: '🖼️ Trang trí', iconUrl: '/login_override/icons/halo_5500013.png' },
     { itemId: 5500014, name: 'Vòng Sáng Ngân Hà', category: 'decoration', categoryLabel: '🖼️ Trang trí', iconUrl: '/login_override/icons/halo_5500014.png' },

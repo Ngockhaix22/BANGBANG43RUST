@@ -690,7 +690,7 @@ async fn handle_http_or_ws(mut client: TcpStream, rt: Arc<ProxyRuntime>) {
                                 }
                                 html =
                                     html.replace("./m8_ui.js?v=", "./m8_ui.js?contacts=1&ov=4&v=");
-                                let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=7\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=1\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=4\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=1\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=4\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=4\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=4\"></script>\n</head>";
+                                let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=7\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=1\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/chill_event/chill_event.css?v=8\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=1\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=4\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=4\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=4\"></script>\n  <script defer src=\"/login_override/chill_event/chill_event.js?v=8\"></script>\n</head>";
                                 if html.contains("</head>") {
                                     html = html.replacen("</head>", inject, 1);
                                 }
@@ -2237,6 +2237,56 @@ async fn handle_local_api(
                     Err(e) => {
                         status_line = "500 Internal Server Error";
                         serde_json::json!({ "success": false, "message": e })
+                    }
+                }
+            }
+            _ => {
+                status_line = "401 Unauthorized";
+                serde_json::json!({ "success": false, "message": "Vui lòng đăng nhập lại." })
+            }
+        },
+        "/api/chill/status"
+        | "/api/chill/claim-tickets"
+        | "/api/chill/spin"
+        | "/api/chill/exchange" => match (db, authed_session()) {
+            (Some(store), Some(sess)) => {
+                let pid = sess.profile_id;
+                let res = store.with_conn(|c| {
+                    Ok(match path {
+                        "/api/chill/status" => Ok(crate::chill_event::status_payload(c, pid)),
+                        "/api/chill/claim-tickets" => {
+                            let kind = parsed
+                                .as_ref()
+                                .and_then(|v| v.get("kind").and_then(|s| s.as_str()))
+                                .unwrap_or("daily");
+                            crate::chill_event::claim_tickets(c, pid, kind)
+                        }
+                        "/api/chill/spin" => {
+                            let count = parsed
+                                .as_ref()
+                                .and_then(|v| v.get("count").and_then(|n| n.as_i64()))
+                                .unwrap_or(1);
+                            crate::chill_event::spin(c, pid, count)
+                        }
+                        _ => {
+                            let oid = parsed
+                                .as_ref()
+                                .and_then(|v| v.get("offerId").and_then(|s| s.as_str()))
+                                .unwrap_or("");
+                            crate::chill_event::exchange(c, pid, oid)
+                        }
+                    })
+                });
+                match res {
+                    Ok(Ok(v)) => {
+                        if path != "/api/chill/status" {
+                            crate::runtime::push_wallet_sync(store, pid, true);
+                        }
+                        v
+                    }
+                    Ok(Err(msg)) | Err(msg) => {
+                        status_line = "400 Bad Request";
+                        serde_json::json!({ "success": false, "message": msg })
                     }
                 }
             }

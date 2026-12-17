@@ -4,6 +4,7 @@ pub mod boosters;
 pub mod bot_setup;
 pub mod characters;
 pub mod chat;
+pub mod chill_event;
 pub mod config;
 pub mod crystals;
 pub mod db;

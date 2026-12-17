@@ -905,6 +905,8 @@ pub fn grant_item(conn: &Connection, pid: u64, item_id: u64, qty: i64) -> Result
     let (cont, stack): (String, i64) =
         if crate::player_loadout::CUSTOM_HALOS.contains(&(item_id as u32)) {
             ("9".into(), 1)
+        } else if item_id == crate::chill_event::CHILL_TICKET_ITEM_ID {
+            ("2".into(), 9999)
         } else {
             conn.query_row(
                 "SELECT nContType, iStackMax FROM client_ItemTemplate_table WHERE nItemId=?1",

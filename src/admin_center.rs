@@ -815,6 +815,7 @@ fn localized_item_names() -> &'static HashMap<u64, String> {
                 crate::gacha::MYSTERY_TANK_EGG_ID as u64,
                 "Trứng Tank Ngẫu Nhiên",
             ),
+            (2003171, "Vé Quay 777"),
             (5500012, "Vòng Sáng Pha Lê"),
             (5500013, "Vòng Sáng Thiên Dực"),
             (5500014, "Vòng Sáng Ngân Hà"),
@@ -2985,6 +2986,49 @@ pub fn handle(
                 }));
             }
 
+            // 0a. Vé Quay 777 & Phiếu Đổi Skin
+            for (sid, sname, sdesc, scont, sicon) in [
+                (
+                    crate::chill_event::CHILL_TICKET_ITEM_ID,
+                    "Vé Quay 777",
+                    "Vé dùng để quay Sự Kiện Vòng Quay Ô Vuông 777 (100% trúng quà).",
+                    2u64,
+                    "/login_override/icons/chill_ticket.png",
+                ),
+                (
+                    3000151u64,
+                    "Phiếu Đổi Skin Tank",
+                    "Dùng để đổi Skin Tank hạng A / S / SS trong Gara.",
+                    3u64,
+                    "/login_override/icons/skin_ticket_ss.png",
+                ),
+                (
+                    3000952u64,
+                    "Phiếu Đổi Skin Cao Cấp (SSS)",
+                    "Dùng để đổi Skin Tank hạng SSS trong Gara.",
+                    3u64,
+                    "/login_override/icons/skin_ticket_sss.png",
+                ),
+            ] {
+                seen_items.insert(sid);
+                *counts.entry("material").or_insert(0) += 1;
+                items_out.push(json!({
+                    "key": format!("item:{}", sid),
+                    "grantKind": "item",
+                    "itemId": sid,
+                    "category": "material",
+                    "categoryLabel": "🎟️ Vé / Sự kiện",
+                    "name": sname,
+                    "description": sdesc,
+                    "defaultTab": 2,
+                    "unique": false,
+                    "maxQuantity": 9999,
+                    "container": scont,
+                    "iconUrl": sicon,
+                    "inShop": in_shop.contains(&format!("item:{}", sid)),
+                }));
+            }
+
             // 0b. Custom halos
             for (hid, hname, hdesc) in [
                 (
@@ -4006,6 +4050,25 @@ pub fn handle(
             let mut items_list: Vec<Value> = Vec::new();
             if seen.insert(crate::gacha::MYSTERY_TANK_EGG_ID as u64) {
                 items_list.push(json!({"id": crate::gacha::MYSTERY_TANK_EGG_ID, "name": "Trứng Tank Ngẫu Nhiên", "category": "egg"}));
+            }
+            for (cid, cname, ccat) in [
+                (crate::chill_event::CHILL_TICKET_ITEM_ID, "Vé Quay 777", "material"),
+                (3000151u64, "Phiếu Đổi Skin Tank", "material"),
+                (3000952u64, "Phiếu Đổi Skin Cao Cấp (SSS)", "material"),
+                (5500012u64, "Vòng Sáng Pha Lê", "decoration"),
+                (5500013u64, "Vòng Sáng Thiên Dực", "decoration"),
+                (5500014u64, "Vòng Sáng Ngân Hà", "decoration"),
+                (2000377u64, "Kẹo Giáng Sinh", "material"),
+                (2000378u64, "Bông Tuyết", "material"),
+                (2600004u64, "Bóng Thần Bí", "material"),
+                (8000006u64, "Vé Quét Phó Bản", "material"),
+                (3000006u64, "Volfram (NL LV.6)", "material"),
+                (3000147u64, "Thủy Tinh Moonlight", "material"),
+                (3000148u64, "Thạch Anh Mặt Trời", "material"),
+            ] {
+                if seen.insert(cid) {
+                    items_list.push(json!({"id": cid, "name": cname, "category": ccat}));
+                }
             }
             for o in &ShopCatalog::shared().offers {
                 if o.grant_kind != "tank" && seen.insert(o.item_id) {

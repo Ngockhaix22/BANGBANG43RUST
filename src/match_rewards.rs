@@ -43,6 +43,7 @@ fn vi_name(item_id: u64) -> Option<&'static str> {
         3700005 => "Chip Siêu Dẫn No.5",
         3800003 => "Tinh Thể Siêu Năng Lv3",
         3900003 => "Nano Đông Lạnh No.3",
+        2003171 => "Vé Quay 777",
         _ => return None,
     })
 }
@@ -926,10 +927,22 @@ pub fn award_match_completion_with_duration(
             });
         }
     }
+    let mut chill_ticket_drop: i64 = 0;
+    if norm == "ranked" && !no_rewards {
+        // Ranked match drop rate for Vé Quay 777 (2003171): flat 10% per valid ranked match -> 1 ticket
+        chill_ticket_drop = if rng.gen_range(0..100) < 10 { 1 } else { 0 };
+        if chill_ticket_drop > 0 {
+            add_inventory_items(
+                conn,
+                pid,
+                &[(crate::chill_event::CHILL_TICKET_ITEM_ID, chill_ticket_drop)],
+            )?;
+        }
+    }
     let notice = json!({
         "id": uid_key, "matchUuid": match_uuid, "at": now_ms(), "mode": mode, "outcome": outcome,
         "candy": candy, "snowflake": snowflake, "rankedGold": r_gold, "rankedBoundGold": r_bound,
-        "rankedSilver": r_silver, "lv6Drop": lv6_drop, "tankLevel": actual_level,
+        "rankedSilver": r_silver, "lv6Drop": lv6_drop, "chillTicketDrop": chill_ticket_drop, "tankLevel": actual_level,
         "expGained": exp_info["expGained"], "oldLevel": exp_info["oldLevel"], "newLevel": exp_info["newLevel"],
         "newExp": exp_info["newExp"], "nextLevelExp": exp_info["nextLevelExp"], "leveledUp": exp_info["leveledUp"],
     });
@@ -992,6 +1005,16 @@ pub fn match_reward_payload(conn: &Connection, pid: u64, match_uuid: &str) -> Va
             items.push(json!({"kind": "ranked_bound_gold", "name": "Xu Khóa (Thưởng Xếp Hạng)", "count": g("rankedBoundGold"), "icon": "/html5/assets_fvn/panels/nb_coin3.png", "highlight": true}));
         }
         // Silver is already shown in the native NHẬN BẠC bar below — omit duplicate silver coin from item grid.
+        if g("chillTicketDrop") > 0 {
+            items.push(json!({
+                "kind": "chill_ticket",
+                "templateId": crate::chill_event::CHILL_TICKET_ITEM_ID,
+                "name": "Vé Quay 777",
+                "count": g("chillTicketDrop"),
+                "icon": "/login_override/icons/chill_ticket.png",
+                "highlight": true,
+            }));
+        }
         if let Some(d) = f
             .get("lv6Drop")
             .filter(|d| d.get("qty").and_then(|q| q.as_i64()).unwrap_or(0) > 0)
