@@ -1,0 +1,158 @@
+#!/bin/bash
+# Fast incremental VPS deploy for Bang Bang 43 Rust Server.
+# - Compares local D:\BANGBANG_RUST vs VPS by SHA-256 and uploads ONLY changed files
+#   (preserving untouched .rs mtimes so Cargo incremental release cache stays warm!).
+# - If only web_override/ changed: finishes in ~2-3 seconds with ZERO Rust rebuild & ZERO downtime.
+# - If Rust/Cargo files changed: hot-backups VPS DB, runs fast incremental release build,
+#   restarts bangbang.service, and verifies live HTTP 200 health.
+#
+# Usage (Git Bash):
+#   tools/deploy_vps.sh [--force-build]
+set -euo pipefail
+
+MAIN=/d/BANGBANG_RUST
+VPS_HOST="${VPS_HOST:-root@160.250.180.219}"
+VPS_DIR="${VPS_DIR:-/home/bb43srv/bangbang_rust}"
+FORCE_BUILD=0
+for arg in "$@"; do
+  case "$arg" in
+    --force-build) FORCE_BUILD=1 ;;
+  esac
+done
+
+T0=$(date +%s)
+cd "$MAIN"
+
+# 1. Fetch remote SHA-256 manifest in 1 fast SSH call
+REMOTE_MANIFEST=$(ssh -o BatchMode=yes "$VPS_HOST" "python3 - '$VPS_DIR'" <<'PY'
+import os, sys, hashlib, json
+base = sys.argv[1]
+roots = ["src", "web_override"]
+top = ["Cargo.toml", "Cargo.lock", "build.rs"]
+res = {}
+def hash_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+for tf in top:
+    p = os.path.join(base, tf)
+    if os.path.isfile(p):
+        res[tf] = hash_file(p)
+for r in roots:
+    rp = os.path.join(base, r)
+    if not os.path.isdir(rp):
+        continue
+    for dp, dns, fns in os.walk(rp):
+        dns[:] = [d for d in dns if d not in ("downloads", "out", "__pycache__")]
+        for fn in fns:
+            if fn.endswith(".bak"):
+                continue
+            full = os.path.join(dp, fn)
+            rel = os.path.relpath(full, base).replace("\\", "/")
+            res[rel] = hash_file(full)
+print(json.dumps(res))
+PY
+)
+
+# 2. Compute exact changed file list locally
+CHANGED_LIST_FILE="/tmp/bb_vps_changed_$$.txt"
+trap 'rm -f "$CHANGED_LIST_FILE"' EXIT
+
+DIFF_INFO=$(REMOTE_MANIFEST="$REMOTE_MANIFEST" python - "$MAIN" "$CHANGED_LIST_FILE" <<'PY'
+import os, sys, hashlib, json
+base, out_path = sys.argv[1], sys.argv[2]
+remote = json.loads(os.environ["REMOTE_MANIFEST"])
+roots = ["src", "web_override"]
+top = ["Cargo.toml", "Cargo.lock", "build.rs"]
+
+def hash_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+changed = []
+rust_changed = False
+for tf in top:
+    p = os.path.join(base, tf)
+    if os.path.isfile(p) and remote.get(tf) != hash_file(p):
+        changed.append(tf)
+        rust_changed = True
+for r in roots:
+    rp = os.path.join(base, r)
+    if not os.path.isdir(rp):
+        continue
+    for dp, dns, fns in os.walk(rp):
+        dns[:] = [d for d in dns if d not in ("downloads", "out", "__pycache__")]
+        for fn in fns:
+            if fn.endswith(".bak"):
+                continue
+            full = os.path.join(dp, fn)
+            rel = os.path.relpath(full, base).replace("\\", "/")
+            if remote.get(rel) != hash_file(full):
+                changed.append(rel)
+                if rel.endswith(".rs"):
+                    rust_changed = True
+
+with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+    for rel in changed:
+        f.write(rel + "\n")
+
+print(f"UPLOAD_COUNT={len(changed)}")
+print(f"RUST_CHANGED={1 if rust_changed else 0}")
+PY
+)
+eval "$DIFF_INFO"
+echo "[deploy] changed_files=$UPLOAD_COUNT rust_changed=$RUST_CHANGED force_build=$FORCE_BUILD"
+
+# 3. Upload ONLY changed files (no untouched mtimes dirtied!)
+if [ "$UPLOAD_COUNT" -gt 0 ]; then
+  echo "[deploy] uploading $UPLOAD_COUNT changed file(s)..."
+  tar -czf - -T "$CHANGED_LIST_FILE" | ssh -o BatchMode=yes "$VPS_HOST" \
+    "tar -xzfm - -C '$VPS_DIR' && chown -R bb43srv:bb43srv '$VPS_DIR/src' '$VPS_DIR/web_override' '$VPS_DIR/Cargo.toml' '$VPS_DIR/Cargo.lock' '$VPS_DIR/build.rs'"
+  echo "[deploy] upload done"
+fi
+
+# 4. Build & restart ONLY when Rust/Cargo changed (or --force-build)
+if [ "$RUST_CHANGED" = "1" ] || [ "$FORCE_BUILD" = "1" ]; then
+  echo "[deploy] backing up VPS DB & running incremental release build..."
+  ssh -o BatchMode=yes "$VPS_HOST" "bash -s" <<'REMOTE'
+set -euo pipefail
+VPS_DIR=/home/bb43srv/bangbang_rust
+mkdir -p "$VPS_DIR/backups"
+TS=$(date +%Y%m%d_%H%M%S)
+python3 - "$VPS_DIR" "$TS" <<'PY'
+import sqlite3, sys
+d, ts = sys.argv[1], sys.argv[2]
+src = sqlite3.connect(f'{d}/data/bangbang.sqlite3')
+dst = sqlite3.connect(f'{d}/backups/bangbang_pre_deploy_{ts}.sqlite3')
+src.backup(dst)
+dst.close()
+src.close()
+print(f"DB_BACKUP_OK: bangbang_pre_deploy_{ts}.sqlite3")
+PY
+# Keep only the 5 most recent pre_deploy backups to save VPS disk space
+ls -1t "$VPS_DIR"/backups/bangbang_pre_deploy_*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm -f
+cd "$VPS_DIR"
+export PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:$PATH"
+cargo build --release --bin bangbang_server
+chown -R bb43srv:bb43srv "$VPS_DIR/target" "$VPS_DIR/backups"
+systemctl restart bangbang.service
+sleep 2
+systemctl is-active bangbang.service
+python3 - <<'PY'
+import urllib.request
+for path in ['/html5/', '/login_override/admin/panel.js']:
+    with urllib.request.urlopen('http://127.0.0.1:18083' + path, timeout=5) as r:
+        print(f'HEALTH_OK {r.status} {path}')
+PY
+REMOTE
+else
+  echo "[deploy] assets-only sync: ZERO Rust rebuild, ZERO server restart!"
+fi
+
+T1=$(date +%s)
+echo "[deploy] DONE in $((T1 - T0))s"

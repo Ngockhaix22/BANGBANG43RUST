@@ -252,3 +252,14 @@
 - `web_override/admin/panel.js`:
   - Hiển thị tên tiếng Việt của vật phẩm/tank trong bảng lịch sử `Thư Đang Có Trong Hệ Thống`.
 - Kiểm chứng: `merge_from_ag.sh --apply` PASS (toàn bộ 138 unit/integration tests + 3 diff `identical`).
+
+## 2026-12-17 — Build & Merge Speed Optimization (13x–38x faster)
+- `Cargo.toml` (`[profile.release]`): đổi từ `opt-level = 3, lto = "thin", codegen-units = 1` sang `opt-level = 2, lto = false, codegen-units = 16, incremental = true, strip = "symbols"`.
+  - Đo thực tế build `--release` gia tăng trên VPS (`touch src/admin_center.rs`): **445s (7m 25s) → 11.7s** (**nhanh hơn ~38x**).
+- `tools/parallel/merge_from_ag.sh`:
+  - Cache snapshot bền vững + đồng bộ gia tăng (chỉ copy file đổi giữa AG ↔ SNAP ↔ MAIN để giữ nóng cache Cargo).
+  - Chạy `cargo test --offline` **1 lần** duy nhất thay vì 2 lần.
+  - Tự động bỏ qua vòng lặp byte-diff 40+ tank khi không sửa `src/engine/` (và chạy song song `xargs -P 4` với `TMPDIR` tách biệt khi sửa core engine / `--full`; khi chỉ sửa 1 kit thì chỉ diff đúng kit đó).
+  - Đo thực tế: **452s (7m 32s) → 34.2s** (có sửa Rust, chạy đủ 138 test) và **0.8s** (chỉ sửa UI/script).
+- `tools/deploy_vps.sh`:
+  - Script deploy gia tăng lên VPS: so SHA-256 chỉ tải file thay đổi (`tar -xzfm` giữ nguyên mtime các file `.rs` chưa sửa); nếu chỉ sửa `web_override/` thì xong trong ~2–3s không cần build lại Rust hay restart server; tự động backup DB VPS và giữ 5 bản gần nhất.
