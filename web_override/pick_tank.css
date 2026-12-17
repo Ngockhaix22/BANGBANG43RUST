@@ -1,0 +1,235 @@
+/* sky.png is the supplied 1774 x 887 artwork. Keep all controls in its
+   coordinate space; only the virtual list has its own 102px row pitch. */
+.bb-pt-root {
+  --sky:url("pick_tank/sky.png");
+  isolation:isolate; color:white; font:italic 700 19px/1.2 "Segoe UI",Arial,sans-serif;
+  background:transparent!important; box-shadow:none!important;
+}
+.bb-pt-root * {box-sizing:border-box}
+.bb-pt-root button {color:inherit;font:inherit;border:none;background:transparent;padding:0;cursor:pointer}
+.bb-pt-root button:disabled {cursor:default}
+.bb-pt-root button:enabled:hover {filter:brightness(1.18)}
+.bb-pt-root button:focus-visible {outline:3px solid cyan;outline-offset:-3px}
+.bb-pt-root > :is(.m8-selection-bg,.m8-sel-map,.m8-sel-map-cover,.m8-sel-attrs,.m81-selection-team-label,img,.m8-note,.m8-sel-cat-btn,.sr-only),
+.bb-pt-root>.m8-selection-clock:has(~ .m8-selection-clock),
+.bb-pt-root>.m8-selection-roster-right,
+.m8-shell[data-screen="selecting"] .m8-content.bb-pt-root::before {display:none!important}
+/* Keep the scenery outside the scaled game stage so it always fills the screen. */
+.m8-shell:has(.bb-pt-root),body:has(> [data-pick-preview]) {
+  isolation:isolate;overflow:hidden!important;background:#1159bb!important;
+}
+.m8-shell:has(.bb-pt-root)::before,body:has(> [data-pick-preview])::before {
+  content:"";position:fixed;inset:-18px;pointer-events:none;z-index:-1;
+  background:linear-gradient(180deg,#006afe45,#1658d54d 55%,#012993a6),
+    url("sky_bg.jpg") center/cover no-repeat;
+  filter:blur(6px) saturate(1.35);
+}
+.m8-shell:has(.bb-pt-root) :is(.m8-stage,.m8-viewport) {
+  overflow:visible!important;background:transparent!important;box-shadow:none!important
+}
+.m8-content.bb-pt-root {
+  width:1774px!important;height:887px!important;left:50%!important;top:50%!important;
+  transform:translate(-50%,-50%) scale(var(--pt-fit, .56))!important;transform-origin:center!important;
+  image-rendering:auto;overflow:hidden!important
+}
+.bb-pt-root>.pt-frame {position:absolute;inset:0;pointer-events:none;z-index:-1!important;background:var(--sky) 0 0/100% 100% no-repeat;
+  mask-image:linear-gradient(to right,transparent,#000 19px,#000 calc(100% - 19px),transparent),
+    linear-gradient(transparent,#000 17px,#000 calc(100% - 22px),transparent);
+  mask-composite:intersect
+}
+.bb-pt-root .pt-panels {position:absolute;inset:0;pointer-events:none;z-index:3!important}
+.pt-panels>* {position:absolute;pointer-events:auto}
+.bb-pt-root>.m8-selection-clock {
+  position:absolute;left:1200px!important;top:38px!important;width:83px!important;height:55px!important;
+  border:2px solid #69efff;border-radius:28px;background:linear-gradient(#0353bb,#00134b);
+  color:#ffed87;text-shadow:0 2px 3px #531a03;font:900 italic 34px/50px Arial;text-align:center;z-index:5
+}
+.pt-tabs {left:366px;top:138px;display:flex;gap:8px}
+.bb-pt-root .pt-tabs button {width:136px;height:54px;border-radius:14px}
+.pt-tabs button:first-child:not([aria-pressed=true]) {backdrop-filter:hue-rotate(173deg) brightness(.8)}
+.pt-tabs button:not(:first-child)[aria-pressed=true] {box-shadow:0 0 13px gold,inset 0 0 18px #ffac00;outline:3px solid #ffdc50;outline-offset:-3px}
+.pt-tabs button:hover,.pt-pages button:enabled:hover,.pt-skins .arrow:enabled:hover {backdrop-filter:brightness(1.4)}
+.bb-pt-root>.m8-sel-search {
+  position:absolute;left:979px!important;top:148px!important;width:220px!important;height:35px!important;
+  border:none!important;background:#00154b!important;color:white!important;font:italic 600 22px "Segoe UI";
+  padding:0 5px!important;box-shadow:none!important;outline:none
+}
+.bb-pt-root>.m8-sel-search::placeholder {color:#c5cbe6}
+.bb-pt-root>.m8-selection-grid {
+  position:absolute;left:359px!important;top:206px!important;width:510px!important;height:204px!important;
+  transform:scale(1.736,1.52);transform-origin:0 0;overflow:auto!important;padding:0!important;
+  scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-y;background:linear-gradient(#001144,#001f67)!important
+}
+.bb-pt-root .m8-selection-window {position:relative;width:510px}
+.bb-pt-root .m8-selection-grid .m8-select-tank {
+  --tile:#064aba;position:absolute;margin:4px 5px!important;width:92px!important;height:93px!important;overflow:visible;
+  background:radial-gradient(ellipse at 50% 120%,#87edff 0%,var(--tile) 44%,#001442 85%)!important;
+  border:1.5px solid #29baff!important;border-radius:11px!important;
+  box-shadow:inset 0 0 0 1px #1270fb,inset 0 0 8px #006cff,0 0 4px #008aff;
+}
+.bb-pt-root .m8-select-tank:is([data-cell="1"],[data-cell="3"],[data-cell="7"],[data-cell="8"]) {--tile:#6227b0}
+.bb-pt-root .m8-select-tank[data-cell="4"] {--tile:#ba189d}
+.bb-pt-root .m8-select-tank[data-cell="5"] {--tile:#00797e}
+.bb-pt-root .m8-selection-grid .m8-select-tank.selected,.bb-pt-root .pt-skin[aria-pressed=true],.bb-pt-root .pt-guild .chosen {
+  border:2px solid #fffec6!important;box-shadow:0 0 3px 2px #ffd000,0 0 9px 2px orange,inset 0 0 12px #ffcc00
+}
+.bb-pt-root .m8-selection-grid .m8-select-tank.is-ban-target {outline:3px solid #ff435a!important}
+.bb-pt-root .m8-select-tank.selected::after,.pt-skin[aria-pressed=true]::after {
+  content:"";position:absolute;right:-4px;top:-4px;width:22px;height:24px;z-index:4;
+  background:var(--sky) -282px -136px/1014px 572px;clip-path:circle(48%)
+}
+.bb-pt-root .m8-select-tank>.m8135-selection-level {display:none}
+.bb-pt-root .m8-select-tank>.m8-portrait,.pt-tank {position:absolute!important;left:-3px!important;top:-3px!important;width:96px;height:96px;object-fit:contain;transform:scale(.88,1);pointer-events:none}
+.pt-pages {left:686px;top:531px;width:254px;height:48px;display:flex;justify-content:space-between}
+.pt-pages button {width:61px}
+.pt-pages span {background:#001443;width:129px;text-align:center;font:italic bold 26px/44px Arial;text-shadow:0 2px 3px black}
+.bb-pt-root>.m8-selection-roster-left {position:absolute;top:199px!important;left:29px!important;width:305px!important;height:381px!important;display:flex;flex-direction:column;gap:5px;background:#001245;counter-reset:ally}
+.bb-pt-root .m8-selection-roster .m8-selection-player {
+  position:relative;flex:1;counter-increment:ally;max-height:72px;min-height:0;width:100%!important;margin:0!important;
+  background:linear-gradient(110deg,#023c9b,#001952 48%,#003a99)!important;border:1px solid #078afa!important;
+  border-radius:14px;box-shadow:inset 0 0 13px #0057ce;overflow:hidden
+}
+.bb-pt-root .m8-selection-roster .m8-selection-player.is-self {background:linear-gradient(110deg,#a95308,#032263 45%,#0048ad)!important;border-color:#ffcc45!important}
+.bb-pt-root .m8-selection-player::before {content:counter(ally);position:absolute;left:11px;top:50%;transform:translateY(-50%);width:35px;text-align:center;font:900 22px/35px Arial;border-radius:50%;background:linear-gradient(#ffbe00,#ff6400);border:2px solid #fff28a;text-shadow:0 1px 3px #631809;box-shadow:0 2px 5px #000}
+.bb-pt-root .m8-selection-player.is-self::before {background:linear-gradient(#ff4820,#c50000)}
+.bb-pt-root .m8-selection-player>.m8-selection-head-slot {position:absolute;left:4px;top:50%;width:178px;height:74px;transform:translateY(-50%) scale(.72);overflow:hidden}
+.pt-head {position:absolute;left:51px;top:0;width:81px;height:100%;object-fit:contain}
+.bb-pt-root .m8-selection-roster .m8-selection-player>strong {position:absolute;left:137px!important;top:12%!important;width:162px!important;height:26px!important;text-align:left!important;font:italic bold 18px/26px "Segoe UI"!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 2px #001238}
+.bb-pt-root .m8-selection-roster-left article:not(.is-ban-phase)::after {content:"Đang chọn…";position:absolute;left:137px;top:51%;font:italic bold 17px/22px "Segoe UI";color:#ceff00;background:none}
+.bb-pt-root .m8-selection-roster-left article.is-locked:not(.is-ban-phase)::after {content:"Sẵn sàng"}
+.bb-pt-root .m8-selection-lock-badge,.bb-pt-root .bb-mastery-badge {display:none!important}
+.pt-show {left:1286px;top:139px;width:447px;height:459px;pointer-events:none}
+.pt-show::before {
+  content:"";position:absolute;inset:0 0 auto;height:242px;z-index:-1;
+  background:radial-gradient(ellipse at 50% 100%,#19dfff 0%,#025bd5 30%,#012b91 50%,#00154e 83%);
+  mask-image:linear-gradient(90deg,transparent,black 6% 94%,transparent);
+}
+.pt-show h2 {height:48px;margin:0;text-align:center;color:#ffe655;font:italic 900 33px/48px "Segoe UI";text-shadow:0 3px #ab2500,0 0 5px #19091f;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pt-show h2::before {content:"★ ";color:#ffdf19}
+.pt-show small {display:block;text-align:center;color:#ffdf2e;font:italic 800 23px/30px "Segoe UI"}
+.pt-hero {height:180px;text-align:center;position:relative}
+.pt-hero::before {content:"";position:absolute;left:45px;right:45px;bottom:11px;height:31px;border:4px solid #d6ffff;border-radius:50%;background:#027cf0;box-shadow:0 0 15px #53faff,inset 0 0 14px #62ffff}
+.pt-hero>img {position:relative;width:222px;height:191px;object-fit:contain;filter:drop-shadow(0 0 10px #7eeaff)}
+.pt-model {position:relative;display:block;height:100%;width:100%;overflow:hidden}
+.pt-model>.m8-portrait {position:absolute!important;left:50%;top:50%;transform:translate(-50%,-50%) scale(.44);transform-origin:center}
+.pt-hero .pt-model {overflow:visible}
+.pt-hero .pt-model>.m8-portrait {transform:translate(-50%,-50%) scale(.91);filter:drop-shadow(0 0 9px #7aeaff)}
+.pt-bars {position:absolute;left:162px;top:270px;display:grid;gap:10px;pointer-events:auto}
+.pt-stat {width:244px;height:24px;background:#001447;border-radius:20px;border:2px solid #0b91da;box-shadow:0 0 5px 2px #001045}
+.pt-stat b {display:block;background:linear-gradient(#ffec39,#ffac00,#ffdf00);box-shadow:0 0 7px #ff9000,inset 0 0 4px 2px #fff686;height:100%;border-radius:12px}
+.pt-skills {position:absolute;left:55px;top:401px;width:340px;height:58px;display:flex;align-items:center;gap:23px;justify-content:center;background:#001750}
+.pt-skills img {width:60px;height:55px;object-fit:cover;border:2px solid #48d5ff;border-radius:10px;box-shadow:0 0 5px #007cff}
+.pt-show:empty {background:#001651;border-radius:16px}
+.pt-show:empty::after {content:"Chọn tank để xem thông tin";display:block;margin:240px auto;text-align:center}
+.pt-guild {left:126px;top:657px;width:448px;height:87px;display:flex;justify-content:space-around;background:#00164e}
+.pt-guild button {position:relative;width:84px;font-size:13px}
+.pt-guild img {width:59px;height:59px;object-fit:contain;display:block;margin:auto}
+.pt-live-info {left:236px;top:676px;width:331px;height:52px;pointer-events:none!important;display:grid;place-items:center;background:#001749;font-size:18px}
+.pt-live-info span:not(:first-child) {display:none}
+.pt-skins {left:1207px;top:656px;width:501px;height:107px;display:flex;align-items:center;justify-content:space-between}
+.pt-skin-list {display:flex;gap:20px;width:404px;justify-content:safe center;padding:6px 17px;overflow:hidden;scrollbar-width:none;background:#061643;scroll-snap-type:x mandatory;scroll-padding-inline:17px}
+.pt-skins .arrow {width:48px;height:70px;color:transparent!important}
+.pt-skin {position:relative;flex:0 0 110px;height:96px;border:2px solid #578acd!important;border-radius:12px;background:radial-gradient(#1952a2,#041339)!important;scroll-snap-align:start}
+.pt-skin>img {width:100%;height:100%;object-fit:contain}
+.pt-skin .pt-name {position:absolute;bottom:0;left:0;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;background:#001135cf;border-radius:6px;display:none}
+.pt-skin:is(:hover,:focus-visible) .pt-name {display:block}
+.pt-skin[aria-pressed=true]::after {transform:scale(1.45)}
+.pt-skin[data-owned=false] {
+  filter:grayscale(1) brightness(.26) contrast(1.08);
+  opacity:.78;
+  cursor:not-allowed!important;
+  border-color:#26395c!important;
+  background:radial-gradient(#0a1a36,#020816)!important;
+}
+.pt-skin[data-owned=false]::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:10px;
+  background:rgba(2,8,24,.45);
+  pointer-events:none;
+  z-index:2;
+}
+.pt-skin[data-owned=false]:hover {
+  filter:grayscale(1) brightness(.26) contrast(1.08)!important;
+}
+.bb-pt-root>.m8-confirm-btn {
+  position:absolute!important;left:684px!important;top:776px!important;width:412px!important;height:99px!important;
+  background:var(--sky) -684px -776px/1774px 887px no-repeat!important;z-index:6!important;
+  display:block!important;visibility:visible!important;opacity:1!important;transform:none!important;border:none!important;box-shadow:none!important
+}
+.bb-pt-root>.m8-confirm-btn>* {visibility:hidden}
+.bb-pt-root>.m8-confirm-btn:is(.is-locked,.is-ban-mode)::after {
+  content:"ĐÃ KHÓA";position:absolute;inset:17px 65px;background:linear-gradient(#ffde3b,#ff9900);color:white;
+  text-shadow:0 2px 3px #9b3500;font:italic 900 33px/65px "Segoe UI"
+}
+.bb-pt-root>.m8-confirm-btn.is-ban-mode::after {content:"CẤM TANK";background:#c63912}
+.bb-pt-root>.bb-banpick-bar {left:571px!important;top:32px!important;z-index:7!important}
+.bb-pt-root>.bb-skip-ban-btn {top:807px!important;left:1120px!important;z-index:7!important;background:#133868}
+.bb-pt-root>.m82-selection-extras {position:absolute;inset:0;z-index:4!important;pointer-events:none}
+.bb-pt-root .m82-selection-extras>img,.bb-pt-root .m82-selection-crystal-label {display:none}
+.bb-pt-root .m82-selection-extras select {
+  position:absolute;left:894px!important;top:616px!important;width:211px!important;height:33px!important;
+  appearance:none;background:linear-gradient(90deg,#00308b,#002064 79%,transparent 80%);color:white;font:italic 700 19px "Segoe UI";border:none;pointer-events:auto
+}
+.bb-pt-root .m82-selection-extras option {background:#012165}
+.bb-pt-root .m82-selection-guild-icon {left:146px!important;top:660px!important;width:78px!important;height:77px!important;background:#052355;pointer-events:auto}
+.bb-pt-root .m82-selection-guild-icon img {width:100%;height:100%;left:0!important;top:0!important}
+.bb-pt-root .m82-selection-guild-switch {left:531px!important;top:612px!important;width:40px!important;height:40px!important;pointer-events:auto}
+.bb-pt-root .m82-selection-guild-switch>* {visibility:hidden}
+.bb-pt-root .m82-selection-guild-popup {top:471px!important;left:170px!important;pointer-events:auto}
+.bb-pt-root .m82-selection-extra-status {top:758px!important;left:165px!important}
+/* Reuse the beveled rim of the blue card from the original sprite sheet.
+   The inner window stays open for the player's actual tank and skin. */
+.bb-pt-root .m8-selection-grid .m8-select-tank:not(.selected)::before {
+  content:"";position:absolute;inset:-2px;pointer-events:none;z-index:2;
+  background:var(--sky) -409px -141px/1011px 589px no-repeat;
+  clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,4% 9%,4% 91%,9% 96%,91% 96%,96% 91%,96% 9%,91% 4%,9% 4%,4% 9%)
+}
+.bb-pt-root .m8-selection-roster-left article:nth-child(-n+5)::before {
+  content:"";left:10px;width:44px;height:44px;background:var(--sky) -40px var(--badge-y)/1774px 887px;
+  border:0;box-shadow:none;clip-path:circle(49%)
+}
+.m8-selection-roster-left article:nth-child(1) {--badge-y:-210px}
+.m8-selection-roster-left article:nth-child(2) {--badge-y:-290px}
+.m8-selection-roster-left article:nth-child(3) {--badge-y:-367px}
+.m8-selection-roster-left article:nth-child(4) {--badge-y:-441px}
+.m8-selection-roster-left article:nth-child(5) {--badge-y:-518px}
+.pt-show::before {
+  background:repeating-conic-gradient(from -23deg at 50% 94%,#8deeff0a 0deg 5deg,transparent 6deg 12deg),
+    radial-gradient(ellipse at 50% 100%,#b1ffff 0%,#00aaff 23%,#0042b4 47%,#00154e 78%);
+  mask-image:radial-gradient(ellipse 58% 78% at 50% 94%,black 69%,transparent 99%),linear-gradient(#000 0 35%,transparent 56%)
+}
+.pt-hero::before {
+  left:58px;right:58px;bottom:17px;height:36px;
+  border:3px solid white;box-shadow:0 0 4px 2px cyan,0 0 0 7px #146ffe,0 0 0 9px #85ffff,0 0 26px 11px #04abff,inset 0 0 12px 4px #9bffff;
+  background:repeating-radial-gradient(ellipse 52% 61%,#0075ec 60%,#69eaff 63%,#0363e4 66%,#0086fd 76%)
+}
+.pt-hero>img,.pt-hero .pt-model {top:-6px}
+.bb-pt-root .m82-selection-guild-icon:disabled {opacity:0!important}
+.bb-pt-root .pt-live-info {background:linear-gradient(90deg,transparent,#00164d 13% 87%,transparent)}
+body:has(.m8-content.bb-pt-root) .bb-yt-host {visibility:hidden!important}
+.bb-pt-root .pt-live-info:has(span:empty) {display:none}
+.bb-pt-root:has(.m8-confirm-btn.is-ban-mode) .m8-selection-clock {left:1250px!important}
+/* Keep the native details away from the grid. A tap must not leave the
+   desktop tooltip covering the next selection. */
+.bb-pt-root .m81-selection-info {
+  left:66px;top:111px;transform-origin:top center;transform:scale(.9);
+  animation:pt-info-in .12s .45s both
+}
+@keyframes pt-info-in { from {opacity:0} to {opacity:1} }
+.bb-pt-root:not(:has(.m8-select-tank:hover,.m8-select-tank:focus-visible)) .m81-selection-info {visibility:hidden}
+@media (hover:none) {
+  .bb-pt-root .m81-selection-info {display:none!important}
+}
+.bb-pt-root .pt-skins:empty {background:#041747}
+.bb-pt-root .m8-selection-window:empty::before {
+  content:"Không tìm thấy tank";position:absolute;inset:0;display:grid;place-items:center;font-size:14px
+}
+.bb-pt-root .pt-show h2::before {
+  content:"";display:inline-block;background:var(--sky) -1363px -144px/1774px 887px;
+  width:39px;height:39px;margin-right:6px;vertical-align:middle;clip-path:circle(49%)
+}
+.bb-pt-root .pt-show small::before {content:none}
+.bb-pt-root .pt-find {left:1200px;top:140px;width:50px;height:50px}
+.bb-pt-root .pt-board {left:1118px;top:610px;width:52px;height:46px}

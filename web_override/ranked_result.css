@@ -1,0 +1,164 @@
+/* BangBang 43 — Ranked RP Gain/Loss Animated End-Screen Banner */
+.bb-rank-rp-toast {
+  position: fixed;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%) scale(0.86);
+  min-width: 390px;
+  max-width: 92vw;
+  padding: 14px 24px 16px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  z-index: 99999;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: auto;
+  animation: bbRankRpPop 0.45s cubic-bezier(0.22, 1.28, 0.36, 1) forwards;
+}
+
+.bb-rank-rp-toast.is-win {
+  background: linear-gradient(135deg, rgba(12, 68, 42, 0.96) 0%, rgba(20, 128, 72, 0.96) 52%, rgba(28, 168, 92, 0.96) 100%);
+  border: 3px solid #ffe46b;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 28px rgba(70, 255, 140, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.45);
+}
+
+.bb-rank-rp-toast.is-loss {
+  background: linear-gradient(135deg, rgba(84, 14, 24, 0.96) 0%, rgba(148, 26, 44, 0.96) 52%, rgba(188, 38, 58, 0.96) 100%);
+  border: 3px solid #ff9ca8;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.58), 0 0 24px rgba(255, 65, 85, 0.42), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+}
+
+.bb-rank-rp-toast.is-draw {
+  background: linear-gradient(135deg, rgba(22, 54, 108, 0.96) 0%, rgba(36, 98, 184, 0.96) 100%);
+  border: 3px solid #9be2ff;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 22px rgba(90, 195, 255, 0.42);
+}
+
+.bb-rank-rp-crest {
+  width: 62px;
+  height: 62px;
+  flex: 0 0 62px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #fff7b2 0%, #ffb700 58%, #b35900 100%);
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 2px 5px rgba(255, 255, 255, 0.7);
+  position: relative;
+}
+
+.bb-rank-rp-toast.is-loss .bb-rank-rp-crest {
+  background: radial-gradient(circle at 35% 30%, #ffd0d6 0%, #d9364e 58%, #7a1020 100%);
+}
+
+.bb-rank-rp-crest svg {
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+
+.bb-rank-rp-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.bb-rank-rp-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bb-rank-rp-delta {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  line-height: 1.05;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 255, 255, 0.45);
+}
+
+.bb-rank-rp-toast.is-win .bb-rank-rp-delta {
+  color: #fff07a;
+}
+
+.bb-rank-rp-toast.is-loss .bb-rank-rp-delta {
+  color: #ffd3d8;
+}
+
+.bb-rank-rp-tier {
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.bb-rank-rp-sub {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.94);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bb-rank-rp-streak {
+  background: linear-gradient(90deg, #ff9900, #ff4d00);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.bb-rank-rp-bar {
+  margin-top: 8px;
+  height: 9px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+
+.bb-rank-rp-bar-fill {
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ffe45e, #66ff88);
+  transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bb-rank-rp-toast.is-loss .bb-rank-rp-bar-fill {
+  background: linear-gradient(90deg, #ff6b7d, #ffb3bd);
+}
+
+.bb-rank-rp-close {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.32);
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 14px;
+  cursor: pointer;
+  line-height: 24px;
+  text-align: center;
+}
+.bb-rank-rp-close:hover {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+@keyframes bbRankRpPop {
+  from { opacity: 0; transform: translateX(-50%) translateY(-18px) scale(0.86); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}

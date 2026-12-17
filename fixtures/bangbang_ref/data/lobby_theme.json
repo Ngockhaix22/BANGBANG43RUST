@@ -1,0 +1,11 @@
+{
+  "activeTheme": "noel",
+  "particles": "auto",
+  "updatedAt": 1796357526416,
+  "customThemes": [],
+  "imageOverrides": {
+    "halloween": "/html5/assets_fvn/themes/theme_halloween_hd_1796261257.png",
+    "noel": "/html5/assets_fvn/themes/theme_noel_hd_1796261262.png",
+    "tet": "/html5/assets_fvn/themes/theme_tet_hd_1796261264.png"
+  }
+}

@@ -1,0 +1,25 @@
+# Build artifacts & diff scratch
+/target/
+/target_ag_snapshot/
+/.diff_tmp/
+**/*.rs.bk
+
+# Local databases, VPS backups & secrets (never commit player data or keys)
+/backups/
+/data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.key
+.env
+.env.local
+/fixtures/bangbang_ref/config.json
+
+# Large desktop installer binaries
+/web_override/downloads/*.exe
+/web_override/downloads/*.msi
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini

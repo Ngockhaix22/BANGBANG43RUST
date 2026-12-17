@@ -1,0 +1,63 @@
+{
+  "itemId": 5500014,
+  "buffId": 15014,
+  "slug": "halo_galaxy",
+  "name": "Vòng Sáng Ngân Hà",
+  "fps": 24,
+  "portraitBottom": {
+    "url": "/login_override/halos/halo_galaxy/halo_galaxy_bottom_atlas.png",
+    "width": 502,
+    "height": 1994,
+    "bytes": 659601,
+    "sha256": "a3dabc9bf3dc72a07fed9c549caab69b042b6bd30f716d380352b71a2cfd6e13",
+    "frameWidth": 248,
+    "frameHeight": 164,
+    "frames": 24,
+    "cols": 2,
+    "pad": 2,
+    "anchor": [
+      100,
+      146
+    ],
+    "offset": [
+      -124,
+      -89
+    ]
+  },
+  "portraitSurface": {
+    "url": "/login_override/halos/halo_galaxy/halo_galaxy_surface_atlas.png",
+    "width": 502,
+    "height": 2378,
+    "bytes": 519698,
+    "sha256": "e60c7c836b1d9afe4a9b067687c3304ff57de7b0e20970438f635a70b766ec6a",
+    "frameWidth": 248,
+    "frameHeight": 196,
+    "frames": 24,
+    "cols": 2,
+    "pad": 2,
+    "anchor": [
+      100,
+      146
+    ],
+    "offset": [
+      -124,
+      -125
+    ]
+  },
+  "battleTopDown": {
+    "url": "/login_override/halos/halo_galaxy/halo_galaxy_battle_atlas.png",
+    "width": 974,
+    "height": 974,
+    "bytes": 1105137,
+    "sha256": "2bccd12ebe6cf107ad00223ef8bf3aa2aa5b4471984b1ea83976962d1577ffc1",
+    "frameWidth": 160,
+    "frameHeight": 160,
+    "frames": 36,
+    "cols": 6,
+    "pad": 2,
+    "offset": [
+      -80,
+      -80
+    ]
+  }
+}

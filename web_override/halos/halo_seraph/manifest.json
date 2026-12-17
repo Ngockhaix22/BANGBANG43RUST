@@ -1,0 +1,63 @@
+{
+  "itemId": 5500013,
+  "buffId": 15013,
+  "slug": "halo_seraph",
+  "name": "Vòng Sáng Thiên Dực",
+  "fps": 24,
+  "portraitBottom": {
+    "url": "/login_override/halos/halo_seraph/halo_seraph_bottom_atlas.png",
+    "width": 502,
+    "height": 1994,
+    "bytes": 716283,
+    "sha256": "50a1a809e97497068b1fccc1ab240839c4827c24af8d23870ebc253cfdaca93f",
+    "frameWidth": 248,
+    "frameHeight": 164,
+    "frames": 24,
+    "cols": 2,
+    "pad": 2,
+    "anchor": [
+      100,
+      146
+    ],
+    "offset": [
+      -124,
+      -89
+    ]
+  },
+  "portraitSurface": {
+    "url": "/login_override/halos/halo_seraph/halo_seraph_surface_atlas.png",
+    "width": 502,
+    "height": 2378,
+    "bytes": 517430,
+    "sha256": "c104d324bc95144e7082e7948c231823abbd63e1f32752ff022ea06a8f24652d",
+    "frameWidth": 248,
+    "frameHeight": 196,
+    "frames": 24,
+    "cols": 2,
+    "pad": 2,
+    "anchor": [
+      100,
+      146
+    ],
+    "offset": [
+      -124,
+      -125
+    ]
+  },
+  "battleTopDown": {
+    "url": "/login_override/halos/halo_seraph/halo_seraph_battle_atlas.png",
+    "width": 974,
+    "height": 974,
+    "bytes": 1045248,
+    "sha256": "c4483cb6be12ac3934f28bf80874f78c6c6997bcf2e59cd461cfcf24411d12b6",
+    "frameWidth": 160,
+    "frameHeight": 160,
+    "frames": 36,
+    "cols": 6,
+    "pad": 2,
+    "offset": [
+      -80,
+      -80
+    ]
+  }
+}

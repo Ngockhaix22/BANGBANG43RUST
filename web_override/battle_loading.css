@@ -1,0 +1,609 @@
+/* BangBang 43 — Sky Kingdom Battle Loading Redesign (non-invasive override for .m86-loading) */
+
+.m86-loading.bb-ld-enhanced {
+  background: transparent !important;
+  overflow: visible !important;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important;
+}
+
+/* Seamless 2-layer HD 3D Island Background mounted INSIDE .m86-loading:
+ * - Outer layer (.bb-ld-fullbg-outer): soft blurred ambient extension of the exact same map sky/clouds (2200x1418)
+ * - Inner layer (.bb-ld-fullbg-core): razor-sharp 1:1 native HD floating island (1120x630) with feathered left/right mask
+ *   so it blends seamlessly into the outer backdrop with ZERO hard seam and 100% native sharpness! */
+.bb-ld-fullbg {
+  position: absolute !important;
+  left: -600px !important;
+  top: -400px !important;
+  width: 2200px !important;
+  height: 1418px !important;
+  background-color: #1a66d1;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+}
+.bb-ld-fullbg-outer {
+  position: absolute !important;
+  inset: -40px !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  filter: blur(22px) brightness(0.96) saturate(1.12) !important;
+  transform: scale(1.06) !important;
+}
+.bb-ld-fullbg-core {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 1120px !important;
+  height: 630px !important;
+  transform: translate(-50%, -50%) !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.92) 7%, #000 14%, #000 86%, rgba(0,0,0,0.92) 93%, transparent 100%) !important;
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.92) 7%, #000 14%, #000 86%, rgba(0,0,0,0.92) 93%, transparent 100%) !important;
+}
+
+/* Hide legacy dark loading background, shadow, and old VS image */
+.m86-loading.bb-ld-enhanced > .m8-art {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* PvP Map 3D Floating Island Backgrounds */
+.m86-loading.bb-ld-enhanced[data-bb-theme="meadow"] {
+  background-image: url('/login_override/battle_loading/pvp_bg_meadow.jpg') !important;
+}
+.m86-loading.bb-ld-enhanced[data-bb-theme="mine"] {
+  background-image: url('/login_override/battle_loading/pvp_bg_mine.jpg') !important;
+}
+.m86-loading.bb-ld-enhanced[data-bb-theme="scifi"] {
+  background-image: url('/login_override/battle_loading/pvp_bg_scifi.jpg') !important;
+}
+.m86-loading.bb-ld-enhanced[data-bb-theme="snow"] {
+  background-image: url('/login_override/battle_loading/pvp_bg_snow.jpg') !important;
+}
+.m86-loading.bb-ld-enhanced[data-bb-theme="desert"] {
+  background-image: url('/login_override/battle_loading/pvp_bg_desert.jpg') !important;
+}
+.m86-loading.bb-ld-enhanced[data-bb-theme="ruin"] {
+  background-image: url('/login_override/battle_loading/pvp_bg_ruin.jpg') !important;
+}
+
+/* Hide original map title & hub (synced into our custom header & lightning bar) */
+.m86-loading.bb-ld-enhanced > .m86-loading-map-title,
+.m86-loading.bb-ld-enhanced > .m86-loading-hub {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Position real minimap thumbnail tilted cleanly on the left of the top banner */
+.m86-loading.bb-ld-enhanced > .m81-loading-map {
+  position: absolute !important;
+  left: 308px !important;
+  top: 10px !important;
+  width: 78px !important;
+  height: 78px !important;
+  border-radius: 12px !important;
+  border: 3.5px solid #ffffff !important;
+  box-shadow: 0 5px 14px rgba(10, 35, 90, 0.55), 0 0 0 2px #1976d2 !important;
+  transform: rotate(-8deg) !important;
+  object-fit: cover !important;
+  z-index: 25 !important;
+  background: #10325a !important;
+}
+
+/* Top Glass Header Banner */
+.bb-ld-header {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  width: 344px;
+  height: 54px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, #4cc3ff 0%, #1682eb 48%, #0c5cc4 100%);
+  border: 3px solid #e8f8ff;
+  box-shadow:
+    0 6px 18px rgba(8, 42, 102, 0.55),
+    inset 0 3px 6px rgba(255, 255, 255, 0.65),
+    inset 0 -4px 8px rgba(6, 44, 110, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-left: 34px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.bb-ld-header-title {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  text-shadow: 0 2px 0 #0a3c85, 0 3px 8px rgba(0, 20, 60, 0.55);
+  line-height: 1.05;
+}
+
+.bb-ld-header-map {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #1b65b8 0%, #0d4082 100%);
+  border: 2px solid #8ad8ff;
+  border-radius: 14px;
+  padding: 2px 18px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  max-width: 310px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 10px rgba(6, 30, 75, 0.5);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.bb-ld-star-deco {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 35% 35%, #fff6a8 0%, #ffcc22 55%, #f58a00 100%);
+  clip-path: polygon(50% 0%, 63% 35%, 100% 38%, 72% 62%, 82% 98%, 50% 78%, 18% 98%, 28% 62%, 0% 38%, 37% 35%);
+  filter: drop-shadow(0 2px 4px rgba(140, 65, 0, 0.6));
+}
+.bb-ld-star-deco.is-left { left: -46px; }
+.bb-ld-star-deco.is-right { right: -30px; }
+
+/* Center VS Emblem with Blue/Red Energy Clash */
+.bb-ld-vs-wrap {
+  position: absolute;
+  left: 50%;
+  top: 348px;
+  transform: translate(-50%, -50%);
+  width: 220px;
+  height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 18;
+  pointer-events: none;
+}
+
+.bb-ld-vs-wrap::before,
+.bb-ld-vs-wrap::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 150px;
+  height: 54px;
+  transform: translateY(-50%);
+  filter: blur(8px);
+  opacity: 0.85;
+  animation: bbVsPulse 1.8s ease-in-out infinite alternate;
+}
+
+.bb-ld-vs-wrap::before {
+  right: 52%;
+  background: radial-gradient(ellipse at right, rgba(64, 224, 255, 0.95) 0%, rgba(20, 140, 255, 0.45) 55%, transparent 80%);
+}
+.bb-ld-vs-wrap::after {
+  left: 52%;
+  background: radial-gradient(ellipse at left, rgba(255, 110, 80, 0.95) 0%, rgba(255, 45, 75, 0.45) 55%, transparent 80%);
+}
+
+.bb-ld-vs-img {
+  position: relative;
+  width: 156px;
+  height: auto;
+  z-index: 2;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  animation: bbVsFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes bbVsPulse {
+  from { opacity: 0.65; transform: translateY(-50%) scaleX(0.92); }
+  to { opacity: 1; transform: translateY(-50%) scaleX(1.12); }
+}
+@keyframes bbVsFloat {
+  0%, 100% { transform: scale(1) rotate(-1deg); }
+  50% { transform: scale(1.06) rotate(1deg); }
+}
+
+/* 5v5 Horizontal Sleek Player Bars (Left = Blue Team, Right = Red Team) */
+.m86-loading.bb-ld-enhanced .m86-loading-roster {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+  z-index: 15 !important;
+}
+
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player {
+  position: absolute !important;
+  width: 244px !important;
+  height: 62px !important;
+  border-radius: 16px !important;
+  overflow: visible !important;
+  pointer-events: auto !important;
+  transition: transform 0.2s ease;
+}
+
+/* Hide legacy hexagon frames & old track art inside player cards */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player > .m8-art {
+  display: none !important;
+}
+
+/* Blue Team (Camp 1 - Left Side) */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="1"] {
+  left: 24px !important;
+  background: linear-gradient(90deg, rgba(16, 78, 168, 0.92) 0%, rgba(34, 138, 232, 0.90) 68%, rgba(74, 192, 255, 0.85) 100%) !important;
+  border: 2.5px solid #bfeaff !important;
+  box-shadow: 0 5px 14px rgba(8, 35, 88, 0.55), inset 0 2px 5px rgba(255, 255, 255, 0.45) !important;
+}
+
+/* Red Team (Camp 2 - Right Side) */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="2"] {
+  left: 732px !important;
+  background: linear-gradient(270deg, rgba(168, 22, 54, 0.92) 0%, rgba(226, 52, 86, 0.90) 68%, rgba(255, 114, 126, 0.85) 100%) !important;
+  border: 2.5px solid #ffd2d8 !important;
+  box-shadow: 0 5px 14px rgba(96, 12, 30, 0.55), inset 0 2px 5px rgba(255, 255, 255, 0.45) !important;
+}
+
+/* Highlight Self Player Card */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-self="true"] {
+  border-color: #ffe45e !important;
+  box-shadow: 0 0 0 2px #ff9d00, 0 6px 18px rgba(255, 195, 30, 0.65), inset 0 2px 6px rgba(255, 255, 255, 0.6) !important;
+}
+
+/* 5 Vertical Slot Positions */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="0"] { top: 108px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="1"] { top: 180px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="2"] { top: 252px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="3"] { top: 324px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="4"] { top: 396px !important; }
+
+/* Real Tank Portrait — keep native 160x160 coordinate space so ALL tank skins render unclipped,
+ * and scale cleanly via CSS transform! */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .bb-ld-tank-slot {
+  position: absolute !important;
+  top: -49px !important;
+  width: 160px !important;
+  height: 160px !important;
+  z-index: 7 !important;
+  overflow: visible !important;
+  transform-origin: center center !important;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5)) !important;
+  pointer-events: none !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="1"] .bb-ld-tank-slot {
+  left: 134px !important;
+  transform: scale(0.45) !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="2"] .bb-ld-tank-slot {
+  left: -50px !important;
+  transform: scaleX(-0.45) scaleY(0.45) !important;
+}
+
+/* Reposition TOP 1 Mastery Badge cleanly on the top rim so it NEVER covers player names */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .bb-mastery-badge {
+  position: absolute !important;
+  top: -12px !important;
+  z-index: 12 !important;
+  transform: scale(0.72) !important;
+  pointer-events: none !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="1"] .bb-mastery-badge {
+  left: 54px !important;
+  right: auto !important;
+  transform-origin: left center !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="2"] .bb-mastery-badge {
+  right: 54px !important;
+  left: auto !important;
+  transform-origin: right center !important;
+}
+
+/* Cute Circular Avatar Badge on Outer Edge */
+.bb-ld-avatar {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  background: radial-gradient(circle at 35% 30%, #7ad0ff 0%, #1c5ba8 100%);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+}
+.bb-ld-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bb-ld-avatar-fallback {
+  width: 24px;
+  height: 24px;
+  fill: rgba(255, 255, 255, 0.9);
+}
+.m86-loading-player[data-camp="1"] .bb-ld-avatar { left: 8px; }
+.m86-loading-player[data-camp="2"] .bb-ld-avatar { right: 8px; background: radial-gradient(circle at 35% 30%, #ff9ea8 0%, #a81c36 100%); }
+
+/* Player Name inside Bar */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .m86-loading-name {
+  position: absolute !important;
+  top: 8px !important;
+  width: 118px !important;
+  height: 22px !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  color: #ffffff !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  -webkit-text-fill-color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  padding: 0 !important;
+  z-index: 5 !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="1"] .m86-loading-name {
+  left: 60px !important;
+  text-align: left !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="2"] .m86-loading-name {
+  left: 66px !important;
+  text-align: right !important;
+}
+
+/* Individual Player Green Loading Bar */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .m81-loading-progress {
+  position: absolute !important;
+  top: 34px !important;
+  height: 12px !important;
+  max-width: 116px !important;
+  border-radius: 6px !important;
+  background: linear-gradient(180deg, #8eff6a 0%, #27d637 55%, #129b25 100%) !important;
+  box-shadow: 0 0 8px rgba(72, 255, 100, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.7) !important;
+  z-index: 5 !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .m81-loading-progress > * {
+  display: none !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="1"] .m81-loading-progress {
+  left: 60px !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="2"] .m81-loading-progress {
+  left: 68px !important;
+}
+
+/* Track background behind player progress bar */
+.bb-ld-ptrack {
+  position: absolute;
+  top: 34px;
+  width: 116px;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(6, 20, 48, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  z-index: 4;
+}
+.m86-loading-player[data-camp="1"] .bb-ld-ptrack { left: 60px; }
+.m86-loading-player[data-camp="2"] .bb-ld-ptrack { left: 68px; }
+
+/* Player % text */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .m8-load-percent {
+  position: absolute !important;
+  top: 31px !important;
+  width: 116px !important;
+  height: 18px !important;
+  font-size: 10.5px !important;
+  font-weight: 900 !important;
+  line-height: 18px !important;
+  color: #ffffff !important;
+  text-align: center !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9) !important;
+  z-index: 6 !important;
+}
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="1"] .m8-load-percent { left: 60px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-camp="2"] .m8-load-percent { left: 68px !important; }
+
+/* Ping pill for self (tucked neatly inside top-right of name row) */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .m86-loading-ping {
+  position: absolute !important;
+  top: 9px !important;
+  left: 134px !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  color: #9dff9d !important;
+  background: rgba(8, 28, 56, 0.85) !important;
+  border-radius: 7px !important;
+  padding: 0 5px !important;
+  height: 15px !important;
+  line-height: 15px !important;
+  width: auto !important;
+  z-index: 8 !important;
+}
+
+/* Hide extra clutter badges inside compact horizontal bars */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player .m86-loading-guild {
+  display: none !important;
+}
+
+/* ── Bottom Sleek Blue-Bezel Loading Bar + Subtle Outer Yellow Lightning + Smooth Running Mini Tank ── */
+.bb-ld-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  width: 590px;
+  height: 92px;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.bb-ld-track-outer {
+  position: absolute;
+  left: 22px;
+  right: 44px;
+  bottom: 24px;
+  height: 30px;
+  border-radius: 17px;
+  padding: 3px;
+  background: linear-gradient(180deg, #9ce4ff 0%, #3b96f2 45%, #1655b5 100%);
+  border: 2px solid #0b2c68;
+  box-shadow:
+    0 5px 14px rgba(6, 26, 70, 0.55),
+    inset 0 2px 3px rgba(255, 255, 255, 0.75);
+  overflow: visible;
+}
+
+.bb-ld-track-clip {
+  position: absolute;
+  inset: 3px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #102a62 0%, #1c4796 55%, #133475 100%);
+  border: 1.5px solid #091d48;
+  overflow: hidden;
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.55);
+}
+
+.bb-ld-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #fff275 0%, #ffc814 38%, #ff9900 78%, #ff7300 100%);
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.85), 0 0 12px rgba(255, 200, 40, 0.85);
+  will-change: width;
+}
+
+/* Soft glossy diagonal shimmer (subtle & silky smooth) */
+.bb-ld-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -52deg,
+    rgba(255, 255, 255, 0.16) 0px,
+    rgba(255, 255, 255, 0.16) 14px,
+    transparent 14px,
+    transparent 30px
+  );
+  background-size: 46px 46px;
+  animation: bbBarStripes 1.3s linear infinite;
+}
+
+@keyframes bbBarStripes {
+  from { background-position: 0 0; }
+  to { background-position: 46px 0; }
+}
+
+.bb-ld-pct-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+  color: #ffffff;
+  -webkit-text-stroke: 1.2px #10254a;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85);
+  z-index: 12;
+}
+
+/* Subtle Outer Yellow Lightning Canvas (only arcs ABOVE and BELOW the bar border, never inside!) */
+.bb-ld-lightning-canvas {
+  position: absolute;
+  left: -16px;
+  top: -30px;
+  width: 556px;
+  height: 90px;
+  z-index: 8;
+  pointer-events: none;
+}
+
+/* Cute Chibi Mini Tank Running Smoothly Right On Top Edge of the Bar */
+.bb-ld-tank-runner {
+  position: absolute;
+  bottom: 24px;
+  left: 0%;
+  width: 72px;
+  height: 44px;
+  transform: translateX(-56%);
+  z-index: 10;
+  will-change: left;
+  pointer-events: none;
+}
+
+.bb-ld-tank-runner img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+  animation: bbTankBounce 0.34s ease-in-out infinite alternate;
+}
+
+@keyframes bbTankBounce {
+  from { transform: translateY(0px) rotate(-0.8deg); }
+  to { transform: translateY(-2px) rotate(0.8deg); }
+}
+
+/* Glowing Smiling Star Mascot on Right End */
+.bb-ld-star-mascot {
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  transform: translateY(-52%);
+  width: 58px;
+  height: 58px;
+  z-index: 13;
+  filter: drop-shadow(0 3px 10px rgba(255, 195, 30, 0.9));
+  animation: bbStarSpin 2.6s ease-in-out infinite;
+}
+
+@keyframes bbStarSpin {
+  0%, 100% { transform: translateY(-52%) scale(1) rotate(-4deg); }
+  50% { transform: translateY(-55%) scale(1.07) rotate(4deg); }
+}
+
+/* Clean Outlined Tip Text below Loading Bar (matching reference screenshot) */
+.bb-ld-tip {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  background: transparent;
+  border: none;
+  padding: 0 8px;
+  text-shadow:
+    -1.2px -1.2px 0 #103a82,
+     1.2px -1.2px 0 #103a82,
+    -1.2px  1.2px 0 #103a82,
+     1.2px  1.2px 0 #103a82,
+     0px    2px   4px rgba(0, 15, 45, 0.75);
+}
+
+/* Keep Team Chat Bar Neatly Tucked at Very Bottom */
+.m86-loading.bb-ld-enhanced > .m86-loading-chat {
+  top: 582px !important;
+  height: 32px !important;
+  opacity: 0.92 !important;
+  z-index: 30 !important;
+}

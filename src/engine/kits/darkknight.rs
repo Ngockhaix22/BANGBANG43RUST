@@ -1,0 +1,400 @@
+//! Port of `server/darkknight_actions.py` (ending-based stealth cooldown, five darts and versioned poison).
+//! kit: 10000030 DarkKnight
+
+use super::super::arena::{Actor, Arena, Dmg, Flight, Shot};
+use super::super::data::{buff, Row, RowExt};
+use super::super::geometry::{dist, P, TANK_CONTACT_RADIUS};
+use super::super::melee::{aimed, in_cone, piercing_step, prepare_displacement};
+use super::super::num::{dl, ds, Dec, HitResult, School};
+use super::super::protocol::{move_event, props, Packet, Packets, Scene, W};
+use super::Kit;
+use serde_json::{json, Value};
+use std::any::Any;
+use std::collections::HashMap;
+
+const SLOTS: [(u8, u32); 4] = [(0, 305100), (1, 305201), (2, 305301), (10, 305401)];
+
+fn slot_id(slot: u8) -> u32 {
+    SLOTS.iter().find(|s| s.0 == slot).map(|s| s.1).unwrap_or(0)
+}
+
+fn pow_dec(base: Dec, exp: usize) -> Dec {
+    let mut r = Dec::ONE;
+    for _ in 0..exp {
+        r *= base;
+    }
+    r
+}
+
+struct Channel {
+    serial: u64,
+    vector: P,
+    power: Dec,
+    pen: Dec,
+}
+
+struct Dot {
+    serial: u64,
+    end: i64,
+    count: i64,
+    buff_id: i64,
+    version: i64,
+    pen: Dec,
+}
+
+#[derive(Default)]
+struct State {
+    channel: Option<Channel>,
+    poisons: HashMap<(u32, u32), Dot>,
+    impact_pen: Option<Dec>,
+    serial: u64,
+}
+
+fn st(ar: &Arena, id: u32) -> &State {
+    ar.a(id).st::<State>()
+}
+fn stm(ar: &mut Arena, id: u32) -> &mut State {
+    ar.am(id).st_mut::<State>()
+}
+
+pub struct DarkKnight;
+
+impl DarkKnight {
+    fn deal(ar: &mut Arena, id: u32, raw: Dec, target: u32, now: i64, pen: Dec, opt: Dmg) -> Packets {
+        stm(ar, id).impact_pen = Some(pen);
+        let packets = ar.damage(id, raw, now, Dmg { target: Some(target), ..opt }).0;
+        stm(ar, id).impact_pen = None;
+        packets
+    }
+
+    fn poison(ar: &mut Arena, id: u32, target: u32, now: i64, pen: Dec) -> Packets {
+        let row = Row::new(HashMap::from([("nEffectType".into(), "60".into())]));
+        if !ar.a(target).alive() || ar.a(target).kit.reject_buff(ar, target, &row, id, now) {
+            return vec![];
+        }
+        let tg = ar.a(target).generation;
+        let key = (target, tg);
+        let (valid, count) = {
+            if let Some(dot) = st(ar, id).poisons.get(&key) {
+                let v = dot.end > now && ar.a(target).buff_versions.get(&dot.buff_id).copied() == Some(dot.version);
+                (v, if v { (dot.count + 1).min(3) } else { 1 })
+            } else {
+                (false, 1)
+            }
+        };
+        let mut packets = Vec::new();
+        for t in [305100, 305101, 305102] {
+            if ar.a(target).buff_sources.get(&t) == Some(&id) {
+                packets.extend(ar.remove_buff(target, t, now, false));
+            }
+        }
+        let template = 305099 + count;
+        packets.extend(ar.b(id, template, now, Some(target)));
+        if !ar.has_buff(target, template, now) {
+            return packets;
+        }
+        let version = ar.a(target).buff_versions.get(&template).copied().unwrap_or(0);
+        if !valid {
+            let serial = {
+                let s = stm(ar, id);
+                s.serial += 1;
+                s.poisons.insert(key, Dot { serial: s.serial, end: now + 3000, count, buff_id: template, version, pen });
+                s.serial
+            };
+            ar.qc(id, now + 1000, "dark_poison", json!({"dot": serial, "target": target, "tg": tg}));
+        } else if let Some(dot) = stm(ar, id).poisons.get_mut(&key) {
+            dot.end = now + 3000;
+            dot.count = count;
+            dot.buff_id = template;
+            dot.version = version;
+            dot.pen = pen;
+        }
+        packets.extend(ar.b(id, 305112, now, Some(target)));
+        packets
+    }
+
+    fn dart_hit(ar: &mut Arena, id: u32, f: &Flight, target: u32, now: i64) -> Packets {
+        let raw = f.raw * pow_dec(dl(".5"), f.hits.len().saturating_sub(1));
+        let pen = ds(f.context["pen"].as_str().unwrap_or("0"));
+        let mut packets = Self::deal(ar, id, raw, target, now, pen, Dmg { basic: true, ..Default::default() });
+        packets.extend(Self::poison(ar, id, target, now, pen));
+        packets
+    }
+}
+
+impl Kit for DarkKnight {
+    fn bot_has_channel_or_ready(&self, ar: &Arena, id: u32) -> bool {
+        st(ar, id).channel.is_some()
+    }
+    fn bot_is_channel(&self, ar: &Arena, id: u32) -> bool {
+        st(ar, id).channel.is_some()
+    }
+    fn name(&self) -> &'static str {
+        "DarkKnightActions"
+    }
+
+    fn new_state(&self, _a: &Actor) -> Box<dyn Any + Send> {
+        Box::<State>::default()
+    }
+
+    fn attr_bonus_adjust(&self, ar: &Arena, id: u32, attrs: &[i64], now: i64) -> Dec {
+        if attrs.contains(&34) {
+            if let Some(p) = st(ar, id).impact_pen {
+                p
+            } else if ar.has_buff(id, 305201, now) {
+                dl(".25")
+            } else {
+                Dec::ZERO
+            }
+        } else {
+            Dec::ZERO
+        }
+    }
+
+    fn cooldown(&self, ar: &Arena, id: u32, slot: u8, _changed: bool) -> Packet {
+        let mut b = props(slot_id(slot), slot, -1, ar.a(id).cooldowns.get(&slot).copied().unwrap_or(0).max(0) as u64, 0);
+        b.extend_from_slice(&id.to_le_bytes());
+        Packet::new(1572, b)
+    }
+
+    fn untargetable(&self, ar: &Arena, id: u32) -> bool {
+        let now = ar.now();
+        ar.has_buff(id, 305202, now) && !ar.buff_types(id, now).contains(&32)
+    }
+
+    fn after_remove_buff(&self, ar: &mut Arena, id: u32, template: i64, now: i64, _expired: bool, existed: bool) -> Packets {
+        if template == 305202 && existed {
+            let mut packets = Vec::new();
+            for other in [305201, 305203, 305204, 305205] {
+                packets.extend(ar.remove_buff_base(id, other, now, false));
+            }
+            let cd = ar.skill_cooldown(id, 8000, Some(1));
+            ar.am(id).cooldowns.insert(1, now + cd);
+            packets.push(self.cooldown(ar, id, 1, false));
+            packets
+        } else {
+            vec![]
+        }
+    }
+
+    fn on_damage(&self, ar: &mut Arena, id: u32, _source: u32, hit: &HitResult, now: i64, _school: School, _reflected: bool, _attacker_ap: Dec) -> Packets {
+        if hit.hp_loss > Dec::ZERO { ar.remove_buff(id, 305202, now, false) } else { vec![] }
+    }
+
+    fn interrupt(&self, ar: &mut Arena, id: u32, now: i64, _stun: bool) -> Packets {
+        let mut packets = Vec::new();
+        if stm(ar, id).channel.take().is_some() {
+            packets.push(Packet::new(1583, W::default().u32(id).u32(305401).done()));
+            for t in [305401, 305402, 305403, 305404] {
+                packets.extend(ar.remove_buff(id, t, now, false));
+            }
+        }
+        if !ar.a(id).alive() {
+            packets.extend(ar.remove_buff(id, 305202, now, false));
+        }
+        packets
+    }
+
+    fn on_control(&self, ar: &mut Arena, id: u32, _source: u32, template: i64, now: i64) -> Packets {
+        let kind = buff(template).map(|r| r.i("nEffectType")).unwrap_or(0);
+        if matches!(kind, 30 | 35 | 66) { self.interrupt(ar, id, now, false) } else { vec![] }
+    }
+
+    fn flight(&self, ar: &mut Arena, id: u32, f: Flight, now: i64) -> Option<Packets> {
+        if f.template == 305411 {
+            return Some(piercing_step(ar, id, f, now, &Self::dart_hit, true, TANK_CONTACT_RADIUS));
+        }
+        if f.template == 305100 {
+            return Some(piercing_step(ar, id, f, now, &Self::dart_hit, false, TANK_CONTACT_RADIUS));
+        }
+        None
+    }
+
+    fn event(&self, ar: &mut Arena, id: u32, now: i64, kind: &str, data: &Value) -> Packets {
+        match kind {
+            "dark_poison" => {
+                let serial = data["dot"].as_u64().unwrap_or(0);
+                let target = data["target"].as_u64().unwrap_or(0) as u32;
+                let tg = data["tg"].as_u64().unwrap_or(0) as u32;
+                let key = (target, tg);
+                let info = st(ar, id).poisons.get(&key).filter(|d| d.serial == serial).map(|d| (d.end, d.count, d.buff_id, d.version, d.pen));
+                let Some((end, count, buff_id, version, pen)) = info else { return vec![] };
+                let valid = ar.has(target)
+                    && ar.a(target).alive()
+                    && ar.a(target).generation == tg
+                    && ar.a(target).buff_versions.get(&buff_id).copied() == Some(version)
+                    && now <= end;
+                if !valid {
+                    if st(ar, id).poisons.get(&key).map(|d| d.serial) == Some(serial) {
+                        stm(ar, id).poisons.remove(&key);
+                    }
+                    return vec![];
+                }
+                let raw = ar.a(target).max_hp * dl(".01") * super::super::num::d(count);
+                let packets = Self::deal(ar, id, raw, target, now, pen, Dmg { periodic: true, ..Default::default() });
+                if now < end {
+                    ar.qc(id, now + 1000, kind, data.clone());
+                } else {
+                    stm(ar, id).poisons.remove(&key);
+                }
+                packets
+            }
+            "dark_space_tick" => {
+                let target = data["target"].as_u64().unwrap_or(0) as u32;
+                let tg = data["tg"].as_u64().unwrap_or(0) as u32;
+                let version = data["version"].as_i64().unwrap_or(0);
+                let index = data["index"].as_i64().unwrap_or(0);
+                if !ar.has(target) || !ar.a(target).alive() || ar.a(target).generation != tg || ar.a(target).buff_versions.get(&305301).copied() != Some(version) {
+                    return vec![];
+                }
+                let power = ds(data["power"].as_str().unwrap_or("0"));
+                let pen = ds(data["pen"].as_str().unwrap_or("0"));
+                let packets = Self::deal(ar, id, power * dl(".9"), target, now, pen, Dmg { periodic: true, ..Default::default() });
+                if index < 5 {
+                    let mut next = data.clone();
+                    next["index"] = json!(index + 1);
+                    ar.qc(id, now + 1000, kind, next);
+                }
+                packets
+            }
+            "dark_dart" => {
+                let serial = data["cast"].as_u64().unwrap_or(0);
+                let index = data["index"].as_i64().unwrap_or(0);
+                let ok = st(ar, id).channel.as_ref().map(|c| c.serial) == Some(serial);
+                if !ok || !ar.a(id).alive() {
+                    return vec![];
+                }
+                let (vector, power, pen) = {
+                    let c = st(ar, id).channel.as_ref().unwrap();
+                    (c.vector, c.power, c.pen)
+                };
+                let pos = ar.a(id).position_at(now);
+                let dest = (pos.0 + vector.0, pos.1 + vector.1);
+                let packets = ar.shoot(
+                    id,
+                    305411,
+                    pos,
+                    dest,
+                    now,
+                    power,
+                    Shot { basic: true, through_walls: true, context: json!({"pen": pen.to_string()}), ..Default::default() },
+                );
+                if index < 5 {
+                    ar.qc(id, now + 200, kind, json!({"cast": serial, "index": index + 1}));
+                }
+                packets
+            }
+            "dark_channel_end" => {
+                if st(ar, id).channel.as_ref().map(|c| c.serial) == data["cast"].as_u64() {
+                    self.interrupt(ar, id, now, false)
+                } else {
+                    vec![]
+                }
+            }
+            "dark_warning" => {
+                let gen = data[0].as_u64().unwrap_or(0) as u32;
+                let index = data[1].as_i64().unwrap_or(0);
+                if ar.a(id).generation != gen || !ar.has_buff(id, 305202, now) {
+                    return vec![];
+                }
+                let pos = ar.a(id).position_at(now);
+                let mut packets = vec![Scene { skills: vec![ar.skill_ev(id, 305221, pos, pos, 0, 0)], ..Default::default() }.packet()];
+                for t in ar.enemies(id, false) {
+                    if dist(ar.a(id).position_at(now), ar.a(t).position_at(now)) <= 480.0 {
+                        packets.extend(ar.b(id, 305221, now, Some(t)));
+                    }
+                }
+                if index < 4 {
+                    ar.qc(id, now + 1000, kind, json!([gen, index + 1]));
+                }
+                packets
+            }
+            _ => vec![],
+        }
+    }
+
+    fn cast(&self, ar: &mut Arena, id: u32, slot: u8, start: P, dest: P, _target: u32, now: i64) -> Packets {
+        if slot_id(slot) == 0 || ar.blocked(id, "attack", now) || ar.skill_sealed(id, slot, now) || ar.a(id).cooldowns.get(&slot).copied().unwrap_or(0) > now {
+            return vec![];
+        }
+        if (st(ar, id).channel.is_some() && matches!(slot, 0 | 2 | 10)) || (matches!(slot, 0 | 2 | 10) && start == dest) {
+            return vec![];
+        }
+        let pen = if ar.has_buff(id, 305201, now) { dl(".25") } else { Dec::ZERO };
+        let mut packets = if slot != 1 { ar.remove_buff(id, 305202, now, false) } else { vec![] };
+        let power = ar.combat_stat(id, "iAttack", now);
+        if slot == 1 {
+            ar.am(id).cooldowns.insert(1, i64::MAX);
+            for t in [305201, 305202, 305203, 305204, 305205] {
+                packets.extend(ar.b(id, t, now, None));
+            }
+            let gen = ar.a(id).generation;
+            ar.qc(id, now + 1000, "dark_warning", json!([gen, 1]));
+        } else {
+            let base = match slot {
+                0 => ar.fire_interval(id, now),
+                2 => 25000,
+                _ => 6000,
+            };
+            let cd = ar.skill_cooldown(id, base, Some(slot));
+            ar.am(id).cooldowns.insert(slot, now + cd);
+        }
+        if slot == 0 {
+            packets.extend(ar.shoot(
+                id,
+                305100,
+                start,
+                dest,
+                now,
+                power * dl("1.5"),
+                Shot { basic: true, speed_multiplier: 1.5, context: json!({"pen": pen.to_string()}), ..Default::default() },
+            ));
+        } else if slot == 10 {
+            let serial = {
+                let s = stm(ar, id);
+                s.serial += 1;
+                s.channel = Some(Channel { serial: s.serial, vector: (dest.0 - start.0, dest.1 - start.1), power, pen });
+                s.serial
+            };
+            for t in [305401, 305402, 305403, 305404] {
+                packets.extend(ar.b(id, t, now, None));
+            }
+            ar.qc(id, now + 50, "dark_dart", json!({"cast": serial, "index": 1}));
+            ar.qc(id, now + 1000, "dark_channel_end", json!({"cast": serial}));
+        } else if slot == 2 {
+            for t in ar.enemies(id, true) {
+                if !ar.has(t) {
+                    continue;
+                }
+                let npc = ar.a(t).info.int("npc_template");
+                if matches!(npc, 20006 | 20017) || !in_cone(ar.a(t).position_at(now), start, dest, 240.0, 90.0) {
+                    continue;
+                }
+                packets.extend(ar.b(id, 305301, now, Some(t)));
+                if !ar.has_buff(t, 305301, now) {
+                    continue;
+                }
+                for b in [305313, 305314] {
+                    packets.extend(ar.b(id, b, now, Some(t)));
+                }
+                let tg = ar.a(t).generation;
+                let ver = ar.a(t).buff_versions.get(&305301).copied().unwrap_or(0);
+                ar.qc(id, now + 1000, "dark_space_tick", json!({"target": t, "tg": tg, "power": power.to_string(), "pen": pen.to_string(), "version": ver, "index": 1}));
+                packets.extend(Self::poison(ar, id, t, now, pen));
+            }
+            let end = aimed(start, (2.0 * start.0 - dest.0, 2.0 * start.1 - dest.1), 192.0, true);
+            let (origin, stopped) = prepare_displacement(ar, id, now, false, false);
+            let origin = if !stopped.is_empty() { origin } else { start };
+            let duration = ar.set_motion(id, origin, end, 960, now, 4, false);
+            ar.am(id).forced_until = now + duration;
+            let m1 = ar.a(id).motion.unwrap().1;
+            packets.extend(stopped);
+            packets.push(Scene { moves: vec![move_event(m1, 960, 4, id)], ..Default::default() }.packet());
+        }
+        if slot != 0 {
+            packets.push(Scene { skills: vec![ar.skill_ev(id, slot_id(slot), start, dest, 0, 0)], ..Default::default() }.packet());
+        }
+        packets.push(self.cooldown(ar, id, slot, false));
+        packets
+    }
+}

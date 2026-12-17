@@ -1,0 +1,962 @@
+/* Bang Bang 43 Sky Kingdom Login — 100% Mockup CSS + C:\Users\Admin\Pictures\out RGBA assets */
+
+.m8-shell[data-screen="login"] .fvn-login-root {
+  background: #4897f7 !important;
+  font-family: 'FvnNunito', 'Nunito', 'Segoe UI', Tahoma, sans-serif !important;
+  overflow: hidden !important;
+}
+
+.m8-shell[data-screen="login"] .fvn-login-bg {
+  position: absolute !important;
+  inset: 0 !important;
+  background: url('/login_override/sky_bg.jpg') center center / cover no-repeat !important;
+  filter: saturate(1.05) brightness(1.01) !important;
+  transform: scale(1.02);
+  animation: bbSkyDrift 28s ease-in-out infinite alternate;
+}
+
+@keyframes bbSkyDrift {
+  0% { transform: scale(1.02) translate3d(0, 0, 0); }
+  100% { transform: scale(1.05) translate3d(-0.8%, -0.6%, 0); }
+}
+
+.m8-shell[data-screen="login"] .fvn-login-overlay {
+  position: absolute !important;
+  inset: 0 !important;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 255, 255, 0.08) 0%, rgba(28, 78, 168, 0.14) 100%) !important;
+  pointer-events: none !important;
+}
+
+/* Floating accent sprites from /out/ */
+.bb-sky-decor {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 10px 18px rgba(18, 52, 120, 0.32));
+}
+.bb-sky-decor.is-chick {
+  left: clamp(24px, 7vw, 140px);
+  top: clamp(70px, 14vh, 140px);
+  width: clamp(86px, 8.5vw, 128px);
+  animation: bbDecorFloatA 4.8s ease-in-out infinite;
+}
+.bb-sky-decor.is-rocket {
+  right: clamp(28px, 8vw, 150px);
+  top: clamp(90px, 16vh, 160px);
+  width: clamp(64px, 6vw, 92px);
+  animation: bbDecorFloatB 5.2s ease-in-out infinite;
+}
+@keyframes bbDecorFloatA {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-12px) rotate(3deg); }
+}
+@keyframes bbDecorFloatB {
+  0%, 100% { transform: translateY(0) rotate(4deg); }
+  50% { transform: translateY(-10px) rotate(-4deg); }
+}
+@media (max-width: 900px) {
+  .bb-sky-decor { display: none; }
+}
+
+/* Crisp Chibi Tank Heroes left & right (Login + Boot Loading) */
+.bb-sky-hero {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 18px 28px rgba(15, 50, 118, 0.42));
+}
+.bb-sky-hero.is-boy {
+  left: clamp(16px, 4vw, 90px);
+  bottom: clamp(56px, 8vh, 96px);
+  width: clamp(210px, 23vw, 360px);
+  animation: bbHeroBoy 4.6s ease-in-out infinite;
+}
+.bb-sky-hero.is-girl {
+  right: clamp(16px, 4vw, 90px);
+  bottom: clamp(54px, 7.5vh, 92px);
+  width: clamp(210px, 23vw, 360px);
+  animation: bbHeroGirl 5.0s ease-in-out infinite;
+}
+@keyframes bbHeroBoy {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+@keyframes bbHeroGirl {
+  0%, 100% { transform: translateY(0) rotate(1deg); }
+  50% { transform: translateY(-12px) rotate(-1deg); }
+}
+@media (max-width: 1020px) {
+  .bb-sky-hero { display: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Boot Loading Screen (data-screen="boot") — Sky Kingdom Theme
+   ═══════════════════════════════════════════════════════════════════════════ */
+.m8-shell[data-screen="boot"] .fvn-boot-root {
+  background: #4897f7 !important;
+  font-family: 'FvnNunito', 'Nunito', 'Segoe UI', Tahoma, sans-serif !important;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-bg {
+  background: url('/login_override/sky_bg.jpg') center center / cover no-repeat !important;
+  filter: saturate(1.06) brightness(1.02) !important;
+  transform: scale(1.02);
+  animation: bbSkyDrift 28s ease-in-out infinite alternate;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-logo {
+  width: clamp(280px, 34vw, 440px) !important;
+  max-height: 200px !important;
+  margin-top: clamp(12px, 3vh, 36px) !important;
+  filter: drop-shadow(0 14px 28px rgba(15, 48, 118, 0.46)) !important;
+  z-index: 7 !important;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-footer {
+  z-index: 8 !important;
+  width: min(540px, 88vw) !important;
+  margin-bottom: clamp(14px, 3vh, 34px) !important;
+  gap: 12px !important;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-label {
+  font-size: clamp(16px, 1.9vw, 20px) !important;
+  font-weight: 900 !important;
+  color: #1c448a !important;
+  text-shadow:
+    -2px -2px 0 rgba(255, 255, 255, 0.96),
+     2px -2px 0 rgba(255, 255, 255, 0.96),
+    -2px  2px 0 rgba(255, 255, 255, 0.96),
+     2px  2px 0 rgba(255, 255, 255, 0.96),
+     0 4px 14px rgba(20, 62, 145, 0.38) !important;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-track {
+  height: 28px !important;
+  padding: 3.5px !important;
+  border-radius: 999px !important;
+  background: rgba(25, 76, 165, 0.52) !important;
+  border: 2.5px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 10px 24px rgba(17, 56, 130, 0.36),
+    0 0 0 4px rgba(135, 206, 255, 0.30),
+    inset 0 2px 6px rgba(12, 34, 82, 0.38) !important;
+  backdrop-filter: blur(6px) !important;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-fill {
+  background: linear-gradient(90deg, #ff8d1a 0%, #ffbe3b 52%, #ffe77a 100%) !important;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.78),
+    0 0 14px rgba(255, 174, 43, 0.78) !important;
+  position: relative;
+  overflow: hidden;
+}
+.m8-shell[data-screen="boot"] .fvn-boot-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  animation: bbBarShine 1.8s linear infinite;
+}
+@keyframes bbBarShine {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.m8-shell[data-screen="boot"] .fvn-boot-tip {
+  padding: 8px 22px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 2px solid rgba(255, 255, 255, 0.98) !important;
+  color: #1c448a !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 8px 20px rgba(20, 60, 136, 0.26) !important;
+}
+
+/* Center portal layout */
+.m8-shell[data-screen="login"] .fvn-portal-canvas {
+  position: relative !important;
+  z-index: 6 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: min(94vw, 620px) !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 10px 12px 64px !important;
+  margin: 0 !important;
+  gap: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Crisp 4K Cosmic Game Logo from /out/ */
+.m8-shell[data-screen="login"] .fvn-portal-logo {
+  width: clamp(270px, 31vw, 390px) !important;
+  height: auto !important;
+  max-height: 168px !important;
+  object-fit: contain !important;
+  margin: 0 0 -10px !important;
+  padding: 0 !important;
+  filter: drop-shadow(0 12px 24px rgba(15, 48, 118, 0.42)) !important;
+  z-index: 8;
+  pointer-events: none;
+}
+
+/* Floating "Máy chủ sẵn sàng" pill overlapping top edge of card */
+.m8-shell[data-screen="login"] .fvn-portal-status {
+  position: relative !important;
+  z-index: 10 !important;
+  margin: 0 0 -15px !important;
+  padding: 4px 16px !important;
+  height: 28px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.97) !important;
+  border: 1.5px solid rgba(173, 214, 255, 0.85) !important;
+  box-shadow: 0 5px 14px rgba(28, 72, 148, 0.18) !important;
+  color: #254b87 !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+.m8-shell[data-screen="login"] .fvn-status-dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: #22c55e !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.24) !important;
+}
+
+/* 100% Mockup Pure CSS Login Card */
+.m8-shell[data-screen="login"] .fvn-portal-card {
+  position: relative !important;
+  width: min(92vw, 392px) !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 26px 28px 20px !important;
+  margin: 0 !important;
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.93) 0%, rgba(236, 245, 255, 0.91) 100%) !important;
+  border: 2px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 18px 42px rgba(21, 61, 134, 0.28),
+    0 0 0 5px rgba(154, 210, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  box-sizing: border-box !important;
+}
+
+.m8-shell[data-screen="login"] .fvn-portal-form:not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+.m8-shell[data-screen="login"] .fvn-portal-form[hidden] {
+  display: none !important;
+}
+
+/* Hide legacy cyber elements */
+.m8-shell[data-screen="login"] .fvn-cyber-frame,
+.m8-shell[data-screen="login"] .fvn-eyebrow,
+.m8-shell[data-screen="login"] .fvn-card-sub,
+.m8-shell[data-screen="login"] .fvn-divider,
+.m8-shell[data-screen="login"] .fvn-social-divider,
+.m8-shell[data-screen="login"] .fvn-social-row {
+  display: none !important;
+}
+
+/* "★ ĐĂNG NHẬP ★" Title */
+.m8-shell[data-screen="login"] .fvn-card-title {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  margin: 2px 0 16px !important;
+  padding: 0 !important;
+  font-size: 22px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.03em !important;
+  color: #1c448a !important;
+  -webkit-text-fill-color: #1c448a !important;
+  background: none !important;
+  line-height: 1.2 !important;
+}
+.bb-title-star {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(245, 158, 11, 0.4));
+}
+
+/* Clean Rounded Inputs — ZERO icon overlap */
+.m8-shell[data-screen="login"] .fvn-input-group {
+  margin: 0 0 11px !important;
+  padding: 0 !important;
+}
+.m8-shell[data-screen="login"] .fvn-input-label {
+  display: none !important;
+}
+.m8-shell[data-screen="login"] .fvn-input-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  height: 44px !important;
+  padding: 0 12px !important;
+  gap: 10px !important;
+  border-radius: 12px !important;
+  background: #edf4fc !important;
+  border: 1.5px solid #c9ddf5 !important;
+  box-shadow: inset 0 1px 3px rgba(28, 70, 140, 0.07) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease !important;
+  box-sizing: border-box !important;
+}
+.m8-shell[data-screen="login"] .fvn-input-wrap:focus-within {
+  background: #ffffff !important;
+  border-color: #3b93ff !important;
+  box-shadow: 0 0 0 3.5px rgba(59, 147, 255, 0.18) !important;
+}
+/* Override absolute positioning from fvn_login.css completely */
+.m8-shell[data-screen="login"] .fvn-input-icon {
+  position: static !important;
+  transform: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #6b88b4 !important;
+  background: none !important;
+  opacity: 1 !important;
+}
+.m8-shell[data-screen="login"] .fvn-input-icon::before,
+.m8-shell[data-screen="login"] .fvn-input-icon::after {
+  display: none !important;
+  content: none !important;
+}
+.m8-shell[data-screen="login"] .fvn-input-wrap input {
+  position: static !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #1c3d75 !important;
+  font-family: inherit !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+}
+.m8-shell[data-screen="login"] .fvn-input-wrap input::placeholder {
+  color: #8aa3c7 !important;
+  font-weight: 600 !important;
+}
+.m8-shell[data-screen="login"] .fvn-pw-toggle {
+  position: static !important;
+  transform: none !important;
+  flex-shrink: 0 !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #6b88b4 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  border-radius: 6px !important;
+  transition: color 0.15s ease, background 0.15s ease !important;
+}
+.m8-shell[data-screen="login"] .fvn-pw-toggle:hover {
+  color: #1d4ed8 !important;
+  background: rgba(59, 130, 246, 0.1) !important;
+}
+
+/* Remember Checkbox + Forgot Password Row */
+.m8-shell[data-screen="login"] .fvn-remember-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  margin: 2px 0 15px !important;
+  padding: 0 2px !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #32548a !important;
+  box-sizing: border-box !important;
+}
+.bb-remember-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.bb-remember-left input[type="checkbox"] {
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  accent-color: #2563eb !important;
+  border-radius: 4px !important;
+  cursor: pointer !important;
+}
+.bb-forgot-link {
+  color: #3b82f6;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.bb-forgot-link:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+/* Pure CSS Glossy Orange-Gold Login Pill Button */
+.m8-shell[data-screen="login"] .fvn-btn-primary {
+  width: 100% !important;
+  height: 46px !important;
+  margin: 0 !important;
+  padding: 0 20px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid #ffe08a !important;
+  background: linear-gradient(180deg, #ffcf48 0%, #ff9b17 54%, #f47608 100%) !important;
+  box-shadow:
+    0 8px 18px rgba(244, 118, 8, 0.38),
+    inset 0 2px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 6px rgba(186, 68, 0, 0.30) !important;
+  color: #ffffff !important;
+  font-family: inherit !important;
+  font-size: 16.5px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em !important;
+  text-shadow: 0 1.5px 3px rgba(154, 52, 0, 0.42) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease !important;
+}
+.m8-shell[data-screen="login"] .fvn-btn-primary:hover {
+  transform: translateY(-1.5px) !important;
+  filter: brightness(1.05) !important;
+  box-shadow: 0 11px 22px rgba(244, 118, 8, 0.48), inset 0 2px 2px rgba(255, 255, 255, 0.78) !important;
+}
+.m8-shell[data-screen="login"] .fvn-btn-primary:active {
+  transform: translateY(1px) !important;
+}
+
+/* Error message */
+.m8-shell[data-screen="login"] .fvn-form-msg {
+  margin: 8px 0 0 !important;
+  min-height: 0 !important;
+  text-align: center !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  color: #dc2626 !important;
+}
+.m8-shell[data-screen="login"] .fvn-form-msg:empty {
+  display: none !important;
+}
+
+/* Clean "Đăng ký tài khoản ›" link (NO underline bar) */
+.m8-shell[data-screen="login"] .fvn-btn-secondary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  width: auto !important;
+  margin: 12px auto 0 !important;
+  padding: 4px 10px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #1c55b8 !important;
+  font-family: inherit !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  transition: color 0.14s ease, transform 0.14s ease !important;
+}
+.m8-shell[data-screen="login"] .fvn-btn-secondary::after,
+.m8-shell[data-screen="login"] .fvn-btn-secondary::before {
+  display: none !important;
+  content: none !important;
+}
+.m8-shell[data-screen="login"] .fvn-btn-secondary:hover {
+  color: #0e3a8a !important;
+  transform: translateX(2px) !important;
+}
+
+/* 3 Asset Image CTA Buttons under the card (from /out/) */
+.bb-sky-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 16px;
+  z-index: 7;
+}
+.bb-sky-img-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.16s ease, filter 0.16s ease;
+  filter: drop-shadow(0 10px 18px rgba(17, 54, 118, 0.34));
+}
+.bb-sky-img-btn img {
+  display: block;
+  height: 54px;
+  width: auto;
+  object-fit: contain;
+  pointer-events: none;
+}
+.bb-sky-img-btn:hover {
+  transform: translateY(-3px) scale(1.03);
+  filter: drop-shadow(0 14px 22px rgba(17, 54, 118, 0.46)) brightness(1.06);
+}
+.bb-sky-img-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Bottom HUD Bar with /out/ assets */
+.bb-sky-bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  pointer-events: none;
+}
+.bb-sky-bottom > * {
+  pointer-events: auto;
+}
+.bb-sky-notice-img {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 6px 14px rgba(17, 50, 114, 0.35));
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.bb-sky-notice-img img {
+  display: block;
+  height: 44px;
+  width: auto;
+}
+.bb-sky-notice-img:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: drop-shadow(0 10px 18px rgba(17, 50, 114, 0.48)) brightness(1.06);
+}
+
+.bb-sky-tagline-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  user-select: none;
+}
+.bb-sky-tagline {
+  color: #ffffff;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 13.5px;
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 10px rgba(16, 48, 112, 0.72);
+}
+.bb-sky-tagline-star {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  opacity: 0.95;
+}
+@media (max-width: 720px) {
+  .bb-sky-tagline-wrap { display: none; }
+}
+
+.bb-sky-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bb-sky-icon-img {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 6px 12px rgba(17, 50, 114, 0.35));
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.bb-sky-icon-img img {
+  display: block;
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.bb-sky-icon-img:hover {
+  transform: translateY(-2px) scale(1.06);
+  filter: drop-shadow(0 10px 16px rgba(17, 50, 114, 0.48)) brightness(1.08);
+}
+.bb-sky-icon-img.is-muted img {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+
+/* Modal */
+.bb-sky-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 36, 82, 0.52);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bb-sky-modal {
+  position: relative;
+  width: min(90vw, 430px);
+  background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%);
+  border: 2.5px solid #fff;
+  border-radius: 22px;
+  padding: 22px 24px 20px;
+  color: #1c3f7a;
+  box-shadow: 0 22px 48px rgba(15, 45, 108, 0.42);
+}
+.bb-sky-modal-x {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.bb-sky-modal-x img {
+  width: 36px;
+  height: 36px;
+  display: block;
+}
+.bb-sky-modal h3 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 900;
+}
+.bb-sky-modal p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.bb-sky-modal-close {
+  width: 100%;
+  height: 42px;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(180deg, #4cb4ff, #1d7cf2);
+  color: #fff;
+  font-weight: 800;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+/* ── Leaderboard UI Polish + Animated Glowing Tank Halo Ring (XH TANK / X.HẠNG / GUILD) ── */
+.bb-tm-card {
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
+}
+.bb-tm-card:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 16px rgba(10, 80, 180, 0.45), inset 0 1px 6px rgba(255, 255, 255, 0.55) !important;
+}
+.bb-tm-card.is-selected {
+  border-color: #ffe45e !important;
+  box-shadow: 0 0 0 2px #ff9d00, 0 6px 20px rgba(255, 196, 40, 0.55), inset 0 2px 8px rgba(255, 255, 255, 0.65) !important;
+}
+
+/* Keep native absolute tab coordinates intact — only nudge TANK label cleanly off the arrow */
+.bb-mastery-tab-label {
+  padding-left: 14px !important;
+  letter-spacing: 0.2px !important;
+}
+
+/* BangBang 3D Tank Halo Pedestal (glowing disc + spinning energy + rising light streaks like Garage LV.6 halo) */
+.bb-tm-ring {
+  position: absolute !important;
+  bottom: 2px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: 96px !important;
+  height: 30px !important;
+  border-radius: 50% !important;
+  border: 2.5px solid rgba(155, 244, 255, 0.96) !important;
+  background: radial-gradient(ellipse at center, rgba(190, 248, 255, 0.85) 0%, rgba(36, 175, 255, 0.52) 55%, rgba(14, 116, 144, 0.08) 78%) !important;
+  box-shadow:
+    0 0 14px rgba(72, 235, 255, 0.92),
+    0 0 26px rgba(24, 160, 255, 0.55),
+    inset 0 0 12px rgba(220, 254, 255, 0.85) !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+  z-index: 1 !important;
+  animation: bbTmRingPulse 2.0s ease-in-out infinite !important;
+}
+.bb-tm-ring::before {
+  content: '' !important;
+  position: absolute !important;
+  inset: -4px !important;
+  border-radius: 50% !important;
+  border: 2px dashed rgba(210, 252, 255, 0.9) !important;
+  box-shadow: 0 0 10px rgba(100, 238, 255, 0.8) !important;
+  animation: bbTmRingOrbit 2.4s linear infinite !important;
+  pointer-events: none !important;
+}
+/* Rising vertical light rays like Screenshot 2 */
+.bb-tm-ring::after {
+  content: '' !important;
+  position: absolute !important;
+  left: 8px !important;
+  right: 8px !important;
+  bottom: 8px !important;
+  height: 44px !important;
+  background:
+    linear-gradient(to top, rgba(225, 252, 255, 0.95), transparent) 8% 100% / 2px 34px no-repeat,
+    linear-gradient(to top, rgba(165, 242, 255, 0.9), transparent) 24% 100% / 2px 24px no-repeat,
+    linear-gradient(to top, rgba(235, 254, 255, 0.95), transparent) 78% 100% / 2px 38px no-repeat,
+    linear-gradient(to top, rgba(165, 242, 255, 0.85), transparent) 92% 100% / 2px 26px no-repeat !important;
+  filter: drop-shadow(0 0 4px rgba(120, 240, 255, 0.95)) !important;
+  animation: bbTmRaysRise 1.6s ease-in-out infinite !important;
+  pointer-events: none !important;
+}
+.bb-tm-card.is-selected .bb-tm-ring {
+  border-color: #ffe875 !important;
+  background: radial-gradient(ellipse at center, rgba(255, 244, 155, 0.88) 0%, rgba(255, 170, 0, 0.5) 56%, rgba(255, 110, 0, 0.08) 78%) !important;
+  box-shadow:
+    0 0 18px rgba(255, 215, 55, 0.98),
+    0 0 30px rgba(255, 140, 0, 0.62),
+    inset 0 0 12px rgba(255, 250, 200, 0.9) !important;
+}
+.bb-tm-card.is-selected .bb-tm-ring::before {
+  border-color: rgba(255, 246, 175, 0.98) !important;
+  box-shadow: 0 0 12px rgba(255, 215, 65, 0.92) !important;
+}
+.bb-tm-card.is-selected .bb-tm-ring::after {
+  background:
+    linear-gradient(to top, rgba(255, 250, 205, 0.98), transparent) 8% 100% / 2px 36px no-repeat,
+    linear-gradient(to top, rgba(255, 224, 95, 0.92), transparent) 24% 100% / 2px 26px no-repeat,
+    linear-gradient(to top, rgba(255, 250, 205, 0.98), transparent) 78% 100% / 2px 40px no-repeat,
+    linear-gradient(to top, rgba(255, 224, 95, 0.9), transparent) 92% 100% / 2px 28px no-repeat !important;
+  filter: drop-shadow(0 0 5px rgba(255, 210, 45, 0.95)) !important;
+}
+
+@keyframes bbTmRingOrbit {
+  0%   { opacity: 0.55; transform: scale(0.96); }
+  50%  { opacity: 1;    transform: scale(1.06); }
+  100% { opacity: 0.55; transform: scale(0.96); }
+}
+@keyframes bbTmRaysRise {
+  0%   { opacity: 0.35; transform: translateY(4px) scaleY(0.85); }
+  50%  { opacity: 1;    transform: translateY(-4px) scaleY(1.12); }
+  100% { opacity: 0.35; transform: translateY(4px) scaleY(0.85); }
+}
+
+@keyframes bbTmRingSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes bbTmRingPulse {
+  0%, 100% { opacity: 0.88; filter: brightness(1); }
+  50% { opacity: 1; filter: brightness(1.22); }
+}
+
+.bb-tm-right-panel {
+  border-radius: 12px !important;
+  border: 2px solid rgba(135, 215, 255, 0.55) !important;
+  box-shadow: inset 0 2px 12px rgba(0, 15, 45, 0.45) !important;
+}
+.bb-tm-row {
+  border-radius: 8px !important;
+  transition: background 0.15s ease !important;
+}
+.bb-tm-row:hover {
+  background: rgba(95, 200, 255, 0.16) !important;
+}
+.bb-tm-row.is-top-1 {
+  background: linear-gradient(90deg, rgba(255, 205, 40, 0.24) 0%, rgba(255, 155, 0, 0.08) 100%) !important;
+  border: 1px solid rgba(255, 220, 90, 0.45) !important;
+}
+
+/* Required registration contacts */
+.m8-shell[data-screen="login"] .is-register .fvn-input-icon.is-email {
+  background: currentColor !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2 4h20v16H2zM3 6l9 7 9-7v2l-9 7-9-7z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.m8-shell[data-screen="login"] .is-register .fvn-input-icon.is-phone {
+  background: currentColor !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 2h4l1 6-3 2a16 16 0 0 0 6 6l2-3 6 1v4a4 4 0 0 1-4 4A20 20 0 0 1 2 6a4 4 0 0 1 4-4'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.m8-shell[data-screen="login"] .is-register .fvn-form-msg {
+  margin: 2px 0 10px !important; line-height: 1.3 !important;
+}
+.m8-shell[data-screen="login"] .is-register .fvn-form-msg.is-hint { color: #42659d !important; }
+@media (max-height: 750px) {
+  .m8-shell[data-screen="login"] .fvn-login-root:has(.is-register) {
+    overflow-y: auto !important; align-items: safe center !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-canvas:has(.is-register) {
+    margin-block: auto !important; padding-block: 20px !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-canvas:has(.is-register) .fvn-portal-logo {
+    width: 210px !important; margin-bottom: 0 !important;
+  }
+  .m8-shell[data-screen="login"] .is-register .fvn-input-group { margin-bottom: 8px !important; }
+}
+@media (max-height: 620px) {
+  .m8-shell[data-screen="login"] .fvn-portal-canvas:has(.is-register) :is(.fvn-portal-logo,.bb-sky-cta-row) { display:none !important; }
+  .m8-shell[data-screen="login"] .fvn-portal-card.is-register { padding-block: 16px 10px !important; }
+}
+.fvn-portal-canvas:has(.is-register) .bb-sky-cta-row {
+  flex-wrap: nowrap; gap: min(2vw,12px);
+}
+.fvn-portal-canvas:has(.is-register) .bb-sky-img-btn img { height: min(7.7vw,48px); }
+@media (max-height: 620px) {
+  .fvn-login-root:has(.is-register) .bb-sky-bottom { display:none !important; }
+}
+@media (min-width:560px) and (max-height:500px) {
+  .m8-shell[data-screen="login"] .fvn-portal-card.is-register {
+    width: min(94vw,640px) !important; padding: 17px 18px 6px !important;
+  }
+  .m8-shell[data-screen="login"] .is-register .fvn-portal-form:not([hidden]) {
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:10px !important;
+  }
+  .is-register .fvn-portal-form > :not(.fvn-input-group),
+  .is-register .fvn-input-group:has([data-testid="m8-reg-username"]) { grid-column:1/-1; }
+  .m8-shell[data-screen="login"] .is-register .fvn-card-title { margin:0 0 6px !important; }
+  .m8-shell[data-screen="login"] .is-register .fvn-input-wrap { height:39px !important; }
+  .m8-shell[data-screen="login"] .is-register .fvn-input-wrap input { font-size:13px !important; }
+  .m8-shell[data-screen="login"] .is-register .fvn-btn-secondary { margin-top:3px !important; }
+}
+
+/* Mobile-first polish for Login & Lobby on narrow / landscape phones */
+@media (max-width: 900px), (max-height: 520px) {
+  .m8-shell[data-screen="login"] .bb-sky-hero,
+  .m8-shell[data-screen="login"] .bb-sky-decor { display: none !important; }
+  .m8-shell[data-screen="login"] .fvn-login-root {
+    overflow-y: auto !important;
+    padding: 8px 10px env(safe-area-inset-bottom, 10px) !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-canvas {
+    padding: 6px 0 12px !important;
+    gap: 8px !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-logo {
+    width: clamp(145px, 34vw, 225px) !important;
+    margin-bottom: 2px !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-card {
+    width: min(92vw, 370px) !important;
+    padding: 16px 18px 14px !important;
+    border-radius: 18px !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-input-wrap {
+    height: 40px !important;
+  }
+  .m8-shell[data-screen="login"] .bb-sky-cta-row {
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    width: min(96vw, 480px) !important;
+  }
+  .m8-shell[data-screen="login"] .bb-sky-img-btn img {
+    height: clamp(32px, 8.2vw, 46px) !important;
+    width: auto !important;
+  }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .m8-shell[data-screen="login"] .fvn-portal-logo {
+    width: 135px !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-card {
+    padding: 10px 16px 10px !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-card-title { margin-bottom: 6px !important; font-size: 13px !important; }
+  .m8-shell[data-screen="login"] .fvn-input-group { margin-bottom: 7px !important; }
+  .m8-shell[data-screen="login"] .fvn-input-wrap { height: 34px !important; }
+  .m8-shell[data-screen="login"] .fvn-btn-primary { height: 36px !important; font-size: 14px !important; }
+  .m8-shell[data-screen="login"] .bb-sky-bottom { display: none !important; }
+  .m8-shell[data-screen="login"] .bb-sky-img-btn img { height: 34px !important; }
+}
+
+/* Keep the artwork independent of form scrolling and mobile browser chrome. */
+html.bb-is-mobile .m8-shell[data-screen="login"] .fvn-login-root,
+html.bb-is-mobile .m8-shell[data-screen="boot"] .fvn-boot-root {
+  position: fixed !important;
+  inset: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overscroll-behavior: none !important;
+}
+html.bb-is-mobile .m8-shell:is([data-screen="login"], [data-screen="boot"])
+  :is(.fvn-login-bg, .fvn-boot-bg, .fvn-login-overlay) {
+  position: fixed !important;
+  inset: 0 !important;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+}
+html.bb-is-mobile .m8-shell:is([data-screen="login"], [data-screen="boot"])
+  :is(.fvn-login-bg, .fvn-boot-bg, .fvn-portal-logo, .fvn-boot-logo, .bb-sky-hero, .bb-sky-decor) {
+  animation: none !important;
+  filter: none !important;
+  will-change: auto !important;
+}
+html.bb-is-mobile .m8-shell:is([data-screen="login"], [data-screen="boot"])
+  :is(.fvn-login-bg, .fvn-boot-bg) {
+  transform: none !important;
+}
+html.bb-is-mobile .m8-shell:is([data-screen="login"], [data-screen="boot"])
+  :is(.fvn-portal-card, .fvn-boot-track) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+@media (max-width: 960px), (max-height: 540px) {
+  .m8-shell[data-screen="login"] .fvn-login-bg,
+  .m8-shell[data-screen="boot"] .fvn-boot-bg {
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-logo,
+  .m8-shell[data-screen="boot"] .fvn-boot-logo {
+    animation: none !important;
+    filter: none !important;
+  }
+  .m8-shell[data-screen="login"] .fvn-portal-card,
+  .m8-shell[data-screen="boot"] .fvn-boot-track {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .m8-shell[data-screen="boot"] .fvn-boot-fill::after {
+    animation: none !important;
+    display: none !important;
+  }
+}

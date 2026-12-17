@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Bang Bang 43 — Mobile Battle HUD (Exact User Assets)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #041022;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+
+    .phone-wrap {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #0c2648 0%, #030b18 100%);
+    }
+    .game-viewport {
+      position: relative;
+      width: min(100vw, 1280px);
+      height: min(100vh, 720px);
+      aspect-ratio: 16 / 9;
+      max-width: 100vw; max-height: 100vh;
+      overflow: hidden;
+      border-radius: 14px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.88), 0 0 0 2px rgba(95, 195, 255, 0.35);
+      background: #2f6c28;
+    }
+    @media (max-width: 960px) {
+      .game-viewport { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+    }
+
+    canvas#arena {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      display: block;
+    }
+
+    /* ── TOP-LEFT: Exact Minimap Frame + Wi-Fi Pill + Settings Gear ── */
+    .hud-top-left {
+      position: absolute; left: 10px; top: 8px;
+      display: flex; align-items: flex-start; gap: 8px;
+      z-index: 20;
+    }
+    .minimap-box {
+      position: relative;
+      width: 156px; height: 130px;
+    }
+    .minimap-box canvas {
+      position: absolute; left: 9px; top: 9px;
+      width: 136px; height: 108px;
+      border-radius: 12px;
+      display: block;
+    }
+    .minimap-frame-img {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%; object-fit: fill;
+      pointer-events: none;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+    }
+    .top-tools {
+      display: flex; align-items: center; gap: 6px; margin-top: 6px;
+    }
+    .wifi-pill {
+      position: relative; width: 92px; height: 36px;
+      display: flex; align-items: center;
+    }
+    .wifi-pill img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    .wifi-pill span {
+      position: relative; z-index: 2;
+      margin-left: 38px;
+      font-size: 13px; font-weight: 900; color: #7dff8a;
+      text-shadow: 0 1px 3px #000;
+    }
+    .gear-btn {
+      width: 38px; height: 36px; border: none; background: transparent; cursor: pointer;
+      padding: 0;
+    }
+    .gear-btn img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5)); }
+
+    /* ── TOP-CENTER: Exact User Score Bar (413x107) — Pixel-Perfect Alignment ── */
+    .hud-top-center {
+      position: absolute; left: 50%; top: 4px; transform: translateX(-50%);
+      z-index: 20; pointer-events: none;
+    }
+    .score-bar {
+      position: relative;
+      width: 310px; height: 80px;
+    }
+    .score-bar img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+    }
+    .score-blue, .score-red {
+      position: absolute; top: 8px; height: 36px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 900; letter-spacing: 0.3px;
+      color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.85);
+      z-index: 2;
+    }
+    .score-blue { left: 26px; width: 118px; }
+    .score-red  { right: 26px; width: 118px; }
+    .score-clock {
+      position: absolute; left: 136px; top: 49px; width: 68px; height: 22px;
+      display: flex; align-items: center; justify-content: flex-start;
+      font-size: 14px; font-weight: 900; color: #162b4d;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+      z-index: 2;
+    }
+
+    /* ── LEFT & RIGHT ROSTERS (5v5 using exact left_slot_1..5 & right_slot_1..5) ── */
+    .roster-col {
+      position: absolute; top: 146px;
+      display: flex; flex-direction: column; gap: 6px;
+      z-index: 18; pointer-events: none;
+    }
+    .roster-left { left: 10px; }
+    .roster-right { right: 10px; }
+    .r-card {
+      position: relative;
+      width: 64px; height: 60px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .r-card .slot-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.55));
+    }
+    .r-card .tank-ic {
+      position: relative; z-index: 2;
+      width: 40px; height: 40px; object-fit: contain;
+      margin-bottom: 10px;
+    }
+    .r-card span {
+      position: absolute; bottom: 3px; left: 5px; right: 5px; z-index: 3;
+      font-size: 9px; font-weight: 800; text-align: center;
+      color: #fff; text-shadow: 0 1px 2px #000;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* ── BOTTOM-LEFT: Exact User Joystick + Chat + Logo ── */
+    .joy-zone {
+      position: absolute; left: 26px; bottom: 72px;
+      width: 162px; height: 160px;
+      z-index: 25;
+      touch-action: none;
+      cursor: grab;
+    }
+    .joy-zone:active { cursor: grabbing; }
+    .joy-base {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.5));
+      pointer-events: none;
+    }
+    .joy-knob {
+      position: absolute; left: 50%; top: 50%;
+      width: 72px; height: 72px;
+      transform: translate(-50%, -50%);
+      object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0, 140, 255, 0.7));
+      pointer-events: none;
+      transition: transform 0.04s linear;
+    }
+    .hud-bottom-left {
+      position: absolute; left: 14px; bottom: 10px;
+      display: flex; align-items: center; gap: 10px;
+      z-index: 22;
+    }
+    .chat-btn {
+      width: 56px; height: 48px; border: none; background: transparent; cursor: pointer; padding: 0;
+    }
+    .chat-btn img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5)); }
+    .mini-logo {
+      height: 44px; width: auto; object-fit: contain;
+      filter: drop-shadow(0 3px 8px rgba(0,0,0,0.7));
+      pointer-events: none;
+    }
+
+    /* ── BOTTOM-CENTER: Exact User HP Bar + 4 Utility Slots ── */
+    .hud-bottom-center {
+      position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px;
+      z-index: 22;
+    }
+    .hp-box {
+      position: relative; width: 210px; height: 35px;
+    }
+    .hp-box img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+    }
+    .hp-text {
+      position: absolute; left: 54px; right: 10px; top: 0; bottom: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 900; color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+      z-index: 2;
+    }
+    .util-slots { display: flex; gap: 6px; }
+    .u-slot {
+      position: relative; width: 52px; height: 52px;
+      border: none; background: transparent; cursor: pointer; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .u-slot .u-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5)); }
+    .u-slot .u-ic { position: relative; z-index: 2; width: 32px; height: 32px; object-fit: contain; opacity: 0.92; }
+    .u-slot .key {
+      position: absolute; top: 4px; right: 5px; z-index: 3;
+      font-size: 9px; font-weight: 900; color: #fff;
+      background: rgba(8,24,48,0.85); padding: 0 3px; border-radius: 4px;
+    }
+
+    /* ── BOTTOM-RIGHT: Exact User MOBA Skill Wheel ── */
+    .combat-cluster {
+      position: absolute; right: 14px; bottom: 12px;
+      width: 295px; height: 260px;
+      z-index: 26;
+      pointer-events: none;
+    }
+    .combat-cluster > * { pointer-events: auto; }
+
+    .btn-fire {
+      position: absolute; right: 4px; bottom: 4px;
+      width: 124px; height: 124px;
+      border: none; background: transparent; cursor: pointer; padding: 0;
+      touch-action: none;
+      transition: transform 0.08s ease;
+    }
+    .btn-fire img {
+      width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(0 6px 18px rgba(255, 130, 0, 0.72));
+      pointer-events: none;
+    }
+    .btn-fire:active, .btn-fire.firing { transform: scale(0.92); filter: brightness(1.16); }
+
+    .btn-auto {
+      position: absolute; right: 10px; bottom: 144px;
+      width: 68px; height: 66px;
+      border: none; background: transparent; cursor: pointer; padding: 0;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+    .btn-auto img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.65)); pointer-events: none; }
+    .btn-auto.active img { filter: drop-shadow(0 0 14px #45ff7c) brightness(1.18); }
+
+    .skill-btn {
+      position: absolute;
+      width: 82px; height: 82px;
+      border: none; background: transparent; cursor: grab; padding: 0;
+      touch-action: none;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.08s ease;
+    }
+    .skill-btn:active, .skill-btn.aiming { transform: scale(1.08); cursor: grabbing; }
+    .skill-btn .s-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(0 5px 14px rgba(0,0,0,0.6));
+      pointer-events: none;
+    }
+    .skill-btn .cd-mask {
+      position: absolute; inset: 6px; border-radius: 50%;
+      background: rgba(4, 12, 26, 0.74);
+      display: none; align-items: center; justify-content: center;
+      font-size: 24px; font-weight: 900; color: #ffe875;
+      text-shadow: 0 2px 4px #000;
+      pointer-events: none; z-index: 3;
+    }
+    .skill-btn.on-cd .cd-mask { display: flex; }
+
+    /* Exact MOBA arc positions around Fire */
+    .skill-1 { right: 142px; bottom: 6px; }
+    .skill-2 { right: 132px; bottom: 96px; }
+    .skill-3 { right: 80px;  bottom: 170px; }
+
+    .cancel-zone {
+      position: absolute; right: 24px; top: 82px;
+      padding: 10px 18px; border-radius: 26px;
+      background: rgba(165, 22, 32, 0.9);
+      border: 2px solid #ff9999;
+      color: #fff; font-size: 13px; font-weight: 900;
+      box-shadow: 0 6px 20px rgba(255, 40, 40, 0.55);
+      z-index: 30;
+      opacity: 0; transform: scale(0.85); pointer-events: none;
+      transition: opacity 0.14s ease, transform 0.14s ease, background 0.12s ease;
+    }
+    .cancel-zone.show { opacity: 1; transform: scale(1); }
+    .cancel-zone.hot { background: #e61c2c; transform: scale(1.1); box-shadow: 0 0 24px #ff4040; }
+
+    /* ── CHIBI TUTORIAL BANNER (Exact user banner_stars.png + mascot) ── */
+    .chibi-tip {
+      position: absolute; right: 86px; top: 134px;
+      width: 280px; height: 96px;
+      z-index: 24; cursor: pointer;
+      display: flex; align-items: center;
+      animation: floatTip 2.6s ease-in-out infinite;
+    }
+    @keyframes floatTip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    .chibi-tip .banner-bg {
+      position: absolute; left: 0; top: 8px; width: 248px; height: 86px; object-fit: contain;
+      filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4));
+      pointer-events: none;
+    }
+    .chibi-tip .banner-txt {
+      position: relative; z-index: 2;
+      width: 196px; padding-left: 18px; padding-top: 6px;
+      font-size: 12.5px; font-weight: 800; line-height: 1.3; text-align: center;
+      color: #16325c;
+    }
+    .chibi-tip .mascot-img {
+      position: absolute; right: -8px; top: -4px; z-index: 3;
+      width: 92px; height: auto; object-fit: contain;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
+      pointer-events: none;
+    }
+    .chibi-tip.hidden { display: none; }
+
+    .live-toast {
+      position: absolute; left: 50%; top: 88px; transform: translateX(-50%);
+      padding: 4px 14px; border-radius: 14px;
+      background: rgba(6, 20, 42, 0.84);
+      border: 1.5px solid rgba(110, 215, 255, 0.5);
+      font-size: 12px; font-weight: 800; color: #ffe885;
+      z-index: 28; pointer-events: none; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="phone-wrap">
+    <div class="game-viewport" id="vp">
+      <canvas id="arena"></canvas>
+
+      <!-- Top-Left: Exact User Minimap Frame + Wi-Fi Pill + Settings -->
+      <div class="hud-top-left">
+        <div class="minimap-box">
+          <canvas id="minimap" width="136" height="108"></canvas>
+          <img class="minimap-frame-img" src="/login_override/mobile_hud/user/avatar_frame.png" alt="">
+        </div>
+        <div class="top-tools">
+          <div class="wifi-pill">
+            <img src="/login_override/mobile_hud/user/wifi_pill.png" alt="">
+            <span>16ms</span>
+          </div>
+          <button class="gear-btn" title="Cài đặt">
+            <img src="/login_override/mobile_hud/user/btn_settings.png" alt="Cài đặt">
+          </button>
+        </div>
+      </div>
+
+      <!-- Top-Center: Exact User Score Bar -->
+      <div class="hud-top-center">
+        <div class="score-bar">
+          <img src="/login_override/mobile_hud/user/top_score_bar.png" alt="">
+          <span class="score-blue" id="blue-pct">100%</span>
+          <span class="score-red" id="red-pct">100%</span>
+          <span class="score-clock" id="clock">14:58</span>
+        </div>
+      </div>
+
+      <div class="live-toast" id="toast">Kéo Joystick để lái · Bấm Bắn (tự ngắm) · Giữ & kéo 3 nút Skill để định hướng!</div>
+
+      <!-- Left & Right 5v5 Team Rosters -->
+      <div class="roster-col roster-left" id="ally-roster"></div>
+      <div class="roster-col roster-right" id="enemy-roster"></div>
+
+      <!-- Chibi Tutorial Banner -->
+      <div class="chibi-tip" id="chibi-tip" title="Bấm để ẩn hướng dẫn">
+        <img class="banner-bg" src="/login_override/mobile_hud/user/banner_stars.png" alt="">
+        <div class="banner-txt">Chạm để bắn<br>và sử dụng kỹ năng!</div>
+        <img class="mascot-img" src="/login_override/mobile_hud/ui/mascot_tip.png" alt="">
+      </div>
+
+      <div class="cancel-zone" id="cancel-zone">✕ Thả vào đây để Hủy chiêu</div>
+
+      <!-- Bottom-Left: Exact User Joystick -->
+      <div class="joy-zone" id="joy-zone">
+        <img class="joy-base" src="/login_override/mobile_hud/user/joy_base.png" alt="">
+        <img class="joy-knob" id="joy-knob" src="/login_override/mobile_hud/user/joy_knob.png" alt="">
+      </div>
+
+      <div class="hud-bottom-left">
+        <button class="chat-btn" id="chat-btn" title="Chat nhanh">
+          <img src="/login_override/mobile_hud/user/btn_chat.png" alt="Chat">
+        </button>
+        <img class="mini-logo" src="/login_override/out/hero_logo_bb43.png" alt="Bang Bang 43">
+      </div>
+
+      <!-- Bottom-Center: Exact User HP Bar + 4 Bottom Slots -->
+      <div class="hud-bottom-center">
+        <div class="hp-box">
+          <img src="/login_override/mobile_hud/user/hp_bar.png" alt="">
+          <div class="hp-text" id="hp-text">5530/5530</div>
+        </div>
+        <div class="util-slots">
+          <button class="u-slot" title="Chiêu Guild 1">
+            <img class="u-bg" src="/login_override/mobile_hud/user/skill_slot_bottom_1.png" alt="">
+            <img class="u-ic" src="/login_override/pick_tank/ui/gskill_1.png" alt="">
+            <span class="key">R</span>
+          </button>
+          <button class="u-slot" title="Chiêu Guild 2">
+            <img class="u-bg" src="/login_override/mobile_hud/user/skill_slot_bottom_2.png" alt="">
+            <img class="u-ic" src="/login_override/pick_tank/ui/gskill_2.png" alt="">
+            <span class="key">E</span>
+          </button>
+          <button class="u-slot" title="Space">
+            <img class="u-bg" src="/login_override/mobile_hud/user/skill_slot_bottom_3.png" alt="">
+            <img class="u-ic" src="/login_override/pick_tank/ui/gskill_3.png" alt="">
+            <span class="key">SPC</span>
+          </button>
+          <button class="u-slot" title="Phụ trợ">
+            <img class="u-bg" src="/login_override/mobile_hud/user/skill_slot_bottom_4.png" alt="">
+            <img class="u-ic" src="/login_override/pick_tank/ui/gskill_4.png" alt="">
+            <span class="key">3</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom-Right: Exact User MOBA Skill Wheel -->
+      <div class="combat-cluster">
+        <button class="btn-auto" id="btn-auto" title="Tự động ngắm & bắn thường">
+          <img src="/login_override/mobile_hud/user/btn_auto.png" alt="Auto">
+        </button>
+
+        <button class="skill-btn skill-3" data-skill="3" data-range="280" data-color="#d25cff" data-name="Chiêu R (Tím)">
+          <img class="s-bg" src="/login_override/mobile_hud/user/skill_purple.png" alt="R">
+          <div class="cd-mask"></div>
+        </button>
+        <button class="skill-btn skill-2" data-skill="2" data-range="240" data-color="#ffaa2b" data-name="Chiêu E (Lửa)">
+          <img class="s-bg" src="/login_override/mobile_hud/user/skill_orange_small.png" alt="E">
+          <div class="cd-mask"></div>
+        </button>
+        <button class="skill-btn skill-1" data-skill="1" data-range="210" data-color="#3ec8ff" data-name="Chiêu Q (Xanh)">
+          <img class="s-bg" src="/login_override/mobile_hud/user/skill_blue.png" alt="Q">
+          <div class="cd-mask"></div>
+        </button>
+
+        <button class="btn-fire" id="btn-fire" title="Bắn thường (Tự động ngắm địch gần nhất)">
+          <img src="/login_override/mobile_hud/user/skill_big_attack.png" alt="Bắn">
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/login_override/pick_tank/catalog.js?v=3"></script>
+  <script>
+  (() => {
+    const canvas = document.getElementById('arena');
+    const ctx = canvas.getContext('2d');
+    const mini = document.getElementById('minimap');
+    const mctx = mini.getContext('2d');
+    const toast = document.getElementById('toast');
+    const cancelZone = document.getElementById('cancel-zone');
+    const chibiTip = document.getElementById('chibi-tip');
+    chibiTip.onclick = () => chibiTip.classList.add('hidden');
+    function setToast(msg) { toast.textContent = msg; }
+
+    const catalog = window.bbPickCatalog || [];
+    const pickImg = (id) => (catalog.find(t => t.id === id)?.img) || '/login_override/pick_tank/ui/tskill_1.png';
+    const allies = [
+      { id: 10000001, name: 'Khaidz' },
+      { id: 10000088, name: 'Medusa 6' },
+      { id: 10000056, name: 'Zoro 7' },
+      { id: 10000106, name: 'Magneto 8' },
+      { id: 10000047, name: 'Pikachu 6' },
+    ];
+    const enemies = [
+      { id: 10000092, name: 'Gào Long' },
+      { id: 10000019, name: 'Captain 2' },
+      { id: 10000071, name: 'Legolas 3' },
+      { id: 10000062, name: 'Hoa Mộc Lan' },
+      { id: 10000113, name: 'Hikari 5' },
+    ];
+    document.getElementById('ally-roster').innerHTML = allies.map((a, i) =>
+      `<div class="r-card"><img class="slot-bg" src="/login_override/mobile_hud/user/left_slot_${i+1}.png" alt=""><img class="tank-ic" src="${pickImg(a.id)}" alt=""><span>${a.name}</span></div>`
+    ).join('');
+    document.getElementById('enemy-roster').innerHTML = enemies.map((e, i) =>
+      `<div class="r-card"><img class="slot-bg" src="/login_override/mobile_hud/user/right_slot_${i+1}.png" alt=""><img class="tank-ic" src="${pickImg(e.id)}" alt=""><span>${e.name}</span></div>`
+    ).join('');
+
+    const bgImg = new Image(); bgImg.src = '/login_override/battle_loading/pvp_bg_meadow.jpg';
+    const heroImg = new Image(); heroImg.src = pickImg(10000001);
+    const foeImg = new Image(); foeImg.src = pickImg(10000092);
+
+    const W = 1280, H = 720;
+    canvas.width = W; canvas.height = H;
+
+    const player = { x: 420, y: 380, angle: 0, speed: 245, hp: 5530, maxHp: 5530, basicRange: 310, lastFire: 0 };
+    const foes = [
+      { x: 760, y: 270, vx: -42, vy: 28, hp: 4200, maxHp: 4200, name: 'Gào Long' },
+      { x: 860, y: 420, vx: 30, vy: -38, hp: 3800, maxHp: 3800, name: 'Captain 2' },
+      { x: 640, y: 500, vx: -28, vy: -22, hp: 4500, maxHp: 4500, name: 'Hikari 5' },
+    ];
+    const bullets = [], bursts = [];
+
+    // 1. Virtual Joystick
+    const joyZone = document.getElementById('joy-zone');
+    const joyKnob = document.getElementById('joy-knob');
+    const joy = { pointerId: null, dx: 0, dy: 0 };
+    const MAX_R = 46;
+    function updateJoy(clientX, clientY) {
+      const r = joyZone.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      let vx = clientX - cx, vy = clientY - cy;
+      const dist = Math.hypot(vx, vy);
+      if (dist > MAX_R) { vx = vx / dist * MAX_R; vy = vy / dist * MAX_R; }
+      joy.dx = vx / MAX_R; joy.dy = vy / MAX_R;
+      joyKnob.style.transform = `translate(calc(-50% + ${vx}px), calc(-50% + ${vy}px))`;
+    }
+    joyZone.addEventListener('pointerdown', e => {
+      e.preventDefault(); joyZone.setPointerCapture(e.pointerId);
+      joy.pointerId = e.pointerId; chibiTip.classList.add('hidden');
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyZone.addEventListener('pointermove', e => { if (e.pointerId === joy.pointerId) updateJoy(e.clientX, e.clientY); });
+    const resetJoy = e => {
+      if (e.pointerId !== joy.pointerId) return;
+      joy.pointerId = null; joy.dx = 0; joy.dy = 0;
+      joyKnob.style.transform = 'translate(-50%, -50%)';
+    };
+    joyZone.addEventListener('pointerup', resetJoy);
+    joyZone.addEventListener('pointercancel', resetJoy);
+
+    // 2. Auto-Aim Fire & Auto Toggle
+    const fireBtn = document.getElementById('btn-fire');
+    const autoBtn = document.getElementById('btn-auto');
+    let firingHeld = false, autoMode = false;
+    function nearestEnemy(maxRange) {
+      let best = null, bestD = maxRange;
+      for (const f of foes) {
+        if (f.hp <= 0) continue;
+        const d = Math.hypot(f.x - player.x, f.y - player.y);
+        if (d < bestD) { bestD = d; best = f; }
+      }
+      return best;
+    }
+    function shootBasic(now) {
+      if (now - player.lastFire < 320) return;
+      player.lastFire = now;
+      const target = nearestEnemy(player.basicRange + 90);
+      const ang = target ? Math.atan2(target.y - player.y, target.x - player.x) : player.angle;
+      player.angle = ang;
+      bullets.push({ x: player.x + Math.cos(ang)*28, y: player.y + Math.sin(ang)*28, vx: Math.cos(ang)*620, vy: Math.sin(ang)*620, r: 9, color: '#ffe04d', dmg: 340, life: 0.9 });
+      if (target) setToast(`Bắn thường tự ngắm → khóa mục tiêu ${target.name}!`);
+    }
+    fireBtn.addEventListener('pointerdown', e => {
+      e.preventDefault(); fireBtn.setPointerCapture(e.pointerId);
+      firingHeld = true; fireBtn.classList.add('firing');
+      chibiTip.classList.add('hidden'); shootBasic(performance.now());
+    });
+    const stopFire = () => { firingHeld = false; fireBtn.classList.remove('firing'); };
+    fireBtn.addEventListener('pointerup', stopFire);
+    fireBtn.addEventListener('pointercancel', stopFire);
+    autoBtn.onclick = () => {
+      autoMode = !autoMode; autoBtn.classList.toggle('active', autoMode);
+      setToast(autoMode ? 'Auto-Aim: BẬT (tự động ngắm bắn địch gần nhất)' : 'Auto-Aim: TẮT');
+    };
+
+    // 3. Drag-to-Aim 3 Skill Buttons
+    const skillAim = { active: false, btn: null, pointerId: null, dx: 0, dy: 0, mag: 0, range: 240, color: '#ffaa2b', cancelled: false };
+    const cooldowns = { 1: 0, 2: 0, 3: 0 };
+    document.querySelectorAll('.skill-btn').forEach(btn => {
+      const sid = Number(btn.dataset.skill);
+      btn.addEventListener('pointerdown', e => {
+        if (cooldowns[sid] > 0) return;
+        e.preventDefault(); btn.setPointerCapture(e.pointerId);
+        chibiTip.classList.add('hidden');
+        skillAim.active = true; skillAim.btn = btn; skillAim.pointerId = e.pointerId;
+        skillAim.range = Number(btn.dataset.range || 240);
+        skillAim.color = btn.dataset.color || '#ffaa2b';
+        skillAim.dx = Math.cos(player.angle); skillAim.dy = Math.sin(player.angle); skillAim.mag = 0.65;
+        skillAim.cancelled = false;
+        btn.classList.add('aiming'); cancelZone.classList.add('show');
+        setToast(`Đang kéo ngắm ${btn.dataset.name} — thả tay để tung chiêu!`);
+      });
+      btn.addEventListener('pointermove', e => {
+        if (!skillAim.active || e.pointerId !== skillAim.pointerId) return;
+        const r = btn.getBoundingClientRect();
+        const vx = e.clientX - (r.left + r.width/2), vy = e.clientY - (r.top + r.height/2);
+        const dist = Math.hypot(vx, vy);
+        if (dist > 8) { skillAim.dx = vx/dist; skillAim.dy = vy/dist; skillAim.mag = Math.min(1, dist/68); }
+        const cz = cancelZone.getBoundingClientRect();
+        const inCancel = e.clientX >= cz.left-18 && e.clientX <= cz.right+18 && e.clientY >= cz.top-18 && e.clientY <= cz.bottom+18;
+        skillAim.cancelled = inCancel; cancelZone.classList.toggle('hot', inCancel);
+      });
+      const finishSkill = e => {
+        if (!skillAim.active || e.pointerId !== skillAim.pointerId) return;
+        btn.classList.remove('aiming'); cancelZone.classList.remove('show', 'hot');
+        const wasCancelled = skillAim.cancelled;
+        const ang = Math.atan2(skillAim.dy, skillAim.dx);
+        const reach = Math.max(95, skillAim.range * skillAim.mag);
+        const col = skillAim.color;
+        skillAim.active = false; skillAim.btn = null; skillAim.pointerId = null;
+        if (wasCancelled) { setToast(`Đã hủy ${btn.dataset.name}!`); return; }
+        player.angle = ang;
+        const tx = Math.max(80, Math.min(W-80, player.x + Math.cos(ang)*reach));
+        const ty = Math.max(90, Math.min(H-90, player.y + Math.sin(ang)*reach));
+        if (sid === 1) {
+          player.x = tx; player.y = ty;
+          bursts.push({ x: tx, y: ty, r: 10, maxR: 78, color: col, life: 0.45 });
+        } else {
+          bullets.push({ x: player.x + Math.cos(ang)*24, y: player.y + Math.sin(ang)*24, vx: Math.cos(ang)*560, vy: Math.sin(ang)*560, r: sid===3?20:14, color: col, dmg: sid===3?1150:720, life: 0.95, aoe: sid===3?95:58 });
+          bursts.push({ x: tx, y: ty, r: 12, maxR: sid===3?105:68, color: col, life: 0.55 });
+        }
+        cooldowns[sid] = sid === 3 ? 6 : 3.5;
+        setToast(`Đã tung ${btn.dataset.name} theo hướng vừa kéo!`);
+      };
+      btn.addEventListener('pointerup', finishSkill);
+      btn.addEventListener('pointercancel', finishSkill);
+    });
+
+    // 4. 60FPS Render Loop
+    let lastT = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      if (Math.hypot(joy.dx, joy.dy) > 0.08) {
+        player.x = Math.max(90, Math.min(W-90, player.x + joy.dx * player.speed * dt));
+        player.y = Math.max(100, Math.min(H-100, player.y + joy.dy * player.speed * dt));
+        player.angle = Math.atan2(joy.dy, joy.dx);
+      }
+      if (firingHeld || (autoMode && nearestEnemy(player.basicRange))) shootBasic(now);
+      document.querySelectorAll('.skill-btn').forEach(btn => {
+        const sid = Number(btn.dataset.skill);
+        if (cooldowns[sid] > 0) {
+          cooldowns[sid] = Math.max(0, cooldowns[sid] - dt);
+          btn.classList.toggle('on-cd', cooldowns[sid] > 0);
+          btn.querySelector('.cd-mask').textContent = cooldowns[sid] > 0 ? Math.ceil(cooldowns[sid]) : '';
+        }
+      });
+      for (const f of foes) {
+        if (f.hp <= 0) { f.respawn = (f.respawn || 2.5) - dt; if (f.respawn <= 0) { f.hp = f.maxHp; f.respawn = 0; } continue; }
+        f.x += f.vx * dt; f.y += f.vy * dt;
+        if (f.x < 340 || f.x > W-150) f.vx *= -1;
+        if (f.y < 140 || f.y > H-150) f.vy *= -1;
+      }
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i]; b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+        let hit = false;
+        for (const f of foes) {
+          if (f.hp <= 0) continue;
+          if (Math.hypot(b.x - f.x, b.y - f.y) < b.r + 30) {
+            f.hp = Math.max(0, f.hp - b.dmg);
+            bursts.push({ x: b.x, y: b.y, r: 8, maxR: b.aoe || 44, color: b.color, life: 0.35 });
+            hit = true; break;
+          }
+        }
+        if (hit || b.life <= 0) bullets.splice(i, 1);
+      }
+
+      ctx.clearRect(0, 0, W, H);
+      if (bgImg.complete && bgImg.naturalWidth) {
+        ctx.drawImage(bgImg, 0, 0, W, H);
+        ctx.fillStyle = 'rgba(12, 28, 18, 0.16)'; ctx.fillRect(0, 0, W, H);
+      } else { ctx.fillStyle = '#387d32'; ctx.fillRect(0, 0, W, H); }
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(player.x, player.y, player.basicRange, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(255, 224, 95, 0.38)'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.restore();
+
+      const locked = nearestEnemy(player.basicRange + 90);
+      if (locked) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(locked.x, locked.y, 38 + Math.sin(now/120)*3, 0, Math.PI*2);
+        ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]); ctx.stroke();
+        ctx.restore();
+      }
+      if (skillAim.active) {
+        const reach = Math.max(95, skillAim.range * skillAim.mag);
+        const tx = player.x + skillAim.dx * reach, ty = player.y + skillAim.dy * reach;
+        const col = skillAim.cancelled ? '#ff3b3b' : skillAim.color;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(player.x, player.y, skillAim.range, 0, Math.PI*2);
+        ctx.fillStyle = skillAim.cancelled ? 'rgba(255,40,40,0.12)' : 'rgba(60,190,255,0.10)'; ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(tx, ty);
+        ctx.strokeStyle = col; ctx.lineWidth = 18; ctx.lineCap = 'round'; ctx.globalAlpha = 0.42; ctx.stroke();
+        ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.stroke();
+        ctx.beginPath(); ctx.arc(tx, ty, 32, 0, Math.PI*2);
+        ctx.fillStyle = col; ctx.globalAlpha = 0.25; ctx.fill();
+        ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.restore();
+      }
+      for (const f of foes) {
+        if (f.hp <= 0) continue;
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(f.x, f.y+24, 30, 12, 0, 0, Math.PI*2);
+        ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fill();
+        if (foeImg.complete) ctx.drawImage(foeImg, f.x-36, f.y-36, 72, 72);
+        ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(f.x-30, f.y-46, 60, 7);
+        ctx.fillStyle = '#ff4444'; ctx.fillRect(f.x-29, f.y-45, 58*(f.hp/f.maxHp), 5);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(player.x, player.y+26, 34, 14, 0, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x, player.y+8, 36, 0, Math.PI*2);
+      ctx.strokeStyle = '#4be0ff'; ctx.lineWidth = 2.5; ctx.stroke();
+      if (heroImg.complete) ctx.drawImage(heroImg, player.x-40, player.y-40, 80, 80);
+      ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(player.x-34, player.y-52, 68, 8);
+      ctx.fillStyle = '#4bff5b'; ctx.fillRect(player.x-33, player.y-51, 66, 6);
+      ctx.restore();
+
+      for (const b of bullets) {
+        ctx.save(); ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2);
+        ctx.fillStyle = b.color; ctx.shadowColor = b.color; ctx.shadowBlur = 14; ctx.fill(); ctx.restore();
+      }
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const g = bursts[i]; g.life -= dt; g.r += (g.maxR - g.r)*0.22;
+        if (g.life <= 0) { bursts.splice(i, 1); continue; }
+        ctx.save(); ctx.globalAlpha = Math.min(1, g.life*2.2);
+        ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI*2);
+        ctx.strokeStyle = g.color; ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+      }
+
+      mctx.clearRect(0, 0, 136, 108);
+      mctx.fillStyle = '#184b44'; mctx.fillRect(0, 0, 136, 108);
+      mctx.strokeStyle = 'rgba(130,230,255,0.28)'; mctx.strokeRect(8, 8, 120, 92);
+      mctx.fillStyle = '#4aff68';
+      mctx.beginPath(); mctx.arc(player.x/W*136, player.y/H*108, 4.5, 0, Math.PI*2); mctx.fill();
+      mctx.fillStyle = '#ff4b4b';
+      for (const f of foes) { if (f.hp<=0) continue; mctx.beginPath(); mctx.arc(f.x/W*136, f.y/H*108, 3.8, 0, Math.PI*2); mctx.fill(); }
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+{
+  "itemId": 5500012,
+  "buffId": 15012,
+  "slug": "halo_crystal",
+  "name": "Vòng Sáng Pha Lê",
+  "fps": 24,
+  "portraitBottom": {
+    "url": "/login_override/halos/halo_crystal/halo_crystal_bottom_atlas.png",
+    "width": 502,
+    "height": 1994,
+    "bytes": 605532,
+    "sha256": "56ddb7a13680ef41e5c1e96b6539ddf24b860ead9f6c93499881dc4bad93ee4e",
+    "frameWidth": 248,
+    "frameHeight": 164,
+    "frames": 24,
+    "cols": 2,
+    "pad": 2,
+    "anchor": [
+      100,
+      146
+    ],
+    "offset": [
+      -124,
+      -89
+    ]
+  },
+  "portraitSurface": {
+    "url": "/login_override/halos/halo_crystal/halo_crystal_surface_atlas.png",
+    "width": 502,
+    "height": 2378,
+    "bytes": 536863,
+    "sha256": "11226785ab1bcb154634dcd3b40fad5f7b209f88739858b8bc109bbeabc59563",
+    "frameWidth": 248,
+    "frameHeight": 196,
+    "frames": 24,
+    "cols": 2,
+    "pad": 2,
+    "anchor": [
+      100,
+      146
+    ],
+    "offset": [
+      -124,
+      -125
+    ]
+  },
+  "battleTopDown": {
+    "url": "/login_override/halos/halo_crystal/halo_crystal_battle_atlas.png",
+    "width": 974,
+    "height": 974,
+    "bytes": 1033594,
+    "sha256": "ab181f36ef7f56840beade3a93ecd9bad62017e6befe0df41233f2354ba5de02",
+    "frameWidth": 160,
+    "frameHeight": 160,
+    "frames": 36,
+    "cols": 6,
+    "pad": 2,
+    "offset": [
+      -80,
+      -80
+    ]
+  }
+}

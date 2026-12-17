@@ -1,0 +1,102 @@
+#bb-first-name {
+  position:fixed; inset:0; margin:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  border:0; padding:0; overflow:auto; color:#113e9f; text-align:center;
+  background:linear-gradient(#092e8055,#29478c55),url('/login_override/sky_bg.jpg') center/cover;
+  font:900 clamp(11px,min(1.28vw,2.24vh),19px)/1.2 FvnNunito,Nunito,'Segoe UI',sans-serif;
+}
+#bb-first-name[open] { display:flex; }
+#bb-first-name * { box-sizing:border-box; }
+#bb-first-name button {
+  font:inherit; color:inherit; cursor:pointer; border:0; padding:0; min-height:0;
+  border-radius:4em; text-transform:none; letter-spacing:normal; box-shadow:none;
+}
+#bb-first-name button:hover { filter:brightness(1.06); }
+#bb-first-name button:active { translate:0 2px; }
+#bb-first-name button:focus-visible { outline:3px solid #187cf3; outline-offset:3px; }
+#bb-first-name .fn-stage { position:relative; margin:auto; width:min(45em,92vw); padding:1em 0 2em; }
+#bb-first-name .fn-logo { width:46%; display:block; margin:0 auto 2em; filter:drop-shadow(0 4px 6px #142e8166); }
+#bb-first-name .fn-hero { position:fixed; bottom:8vh; width:min(21vw,40vh); pointer-events:none; }
+#bb-first-name .fn-left { left:3vw; }
+#bb-first-name .fn-right { right:3vw; }
+#bb-first-name form {
+  position:relative; margin:0; display:block; padding:2.8em 7% 1em;
+  border:.55em solid #68c7ff; border-radius:2.4em;
+  background:radial-gradient(ellipse 32% 24% at 0 101%,#87c3ff,transparent),
+    radial-gradient(ellipse 32% 24% at 100% 101%,#87c3ff,transparent),linear-gradient(#d7ebff,#fff 53%,#e6f4ff);
+  box-shadow:0 0 0 2px #edfaff,0 0 0 5px #258aff,0 .7em 1.4em #112e91aa,inset 0 0 1em #78aaff88;
+}
+#bb-first-name .fn-chick { position:absolute; width:21%; left:-2%; bottom:97%; transform:rotate(-12deg); }
+#bb-first-name h1 {
+  position:absolute; top:-1.57em; left:50%; transform:translateX(-50%); margin:0;
+  font:inherit; font-size:2em; display:flex; justify-content:center; align-items:center; gap:.45em;
+  width:max-content; max-width:100%; padding:.3em .7em; white-space:nowrap;
+  color:white; text-shadow:0 3px #123185,0 0 5px #052e96; border-radius:2em;
+  background:linear-gradient(#82deff,#237dfc 54%,#315ff3); border:2px solid #d8faff;
+  box-shadow:0 3px 0 #2b6ad8,0 5px 9px #345acd88,inset 0 0 8px #d2ffff;
+}
+#bb-first-name h1::before,#bb-first-name h1::after,#bb-first-name .fn-names button::before {
+  content:''; width:1em; height:1em; flex:none;
+  background:url('/login_override/out/21_icon_star.png') center/contain no-repeat;
+}
+#bb-first-name .fn-close {
+  position:absolute; top:-.56em; right:-.56em; width:1.65em; height:1.65em; font-size:2em;
+  color:white; text-shadow:0 2px #2163cd; border:2px solid #ddffff;
+  background:linear-gradient(#9beaff,#1e77fb); box-shadow:0 0 0 3px #227aff,0 5px 7px #16379966;
+}
+#bb-first-name label { display:block; font:inherit; font-size:1.53em; color:#103da4; }
+#bb-first-name p { margin:.4em 0 .7em; color:#5973bc; font:inherit; }
+#bb-first-name .fn-field {
+  display:flex; align-items:center; padding:0 1.2em; gap:.9em; border-radius:3em;
+  background:#f3f9ff; border:2px solid #9ebfff; box-shadow:inset 0 2px 9px #6296d850;
+}
+#bb-first-name .fn-field:focus-within { border-color:#3885ff; box-shadow:0 0 0 3px #67caff55; }
+#bb-first-name svg { width:1.35em; fill:#1e66dc; flex:none; }
+#bb-first-name input {
+  flex:1; font:inherit; font-size:1.12em; min-width:0; height:2.75em; padding:0;
+  outline:none; box-shadow:none; border:0; color:#113e9f; background:none; user-select:text;
+}
+#bb-first-name input::placeholder,#bb-first-name output { color:#6681ba; }
+#bb-name-rules { display:flex; justify-content:space-between; color:#506eb0; margin:1em 0 0; font-size:.92em; }
+#bb-name-rules span::before { content:'✓'; color:white; background:#33bd58; border-radius:50%; display:inline-block; width:1.25em; margin-right:.35em; }
+#bb-name-error { color:#bf2942; font-size:.9em; margin-top:.55em; }
+#bb-first-name .fn-options { margin:1.5em -8% .65em; background:#c6e3ff80; padding:0 2% .65em; }
+#bb-first-name .fn-shuffle { background:#bfdefe; padding:.28em 1.75em; margin:-1em auto .35em; vertical-align:top; }
+#bb-first-name .fn-shuffle b { font-size:1.25em; color:#147df1; }
+#bb-first-name .fn-names { display:flex; justify-content:center; flex-wrap:wrap; gap:.4em; }
+#bb-first-name .fn-names button {
+  display:flex; align-items:center; gap:.3em; padding:.49em .75em; font-size:.84em;
+  background:linear-gradient(white,#d3e9ff); border:2px solid #a1cbff;
+}
+#bb-first-name .fn-names button[aria-pressed=true] { border-color:#ffa019; background:#fff3c0; }
+#bb-first-name .fn-submit {
+  padding:.48em 2.3em; font-size:1.5em; color:white; text-shadow:0 2px 2px #c05308,0 0 4px #be4500;
+  border:2px solid #ffda58; background:linear-gradient(#ffdf4b,#ffa311 58%,#ff8913);
+  box-shadow:0 0 0 2px #ff8b19,0 5px #d75c0a,0 7px 10px #3157a655,inset 0 2px 4px #fff7be;
+}
+#bb-first-name .fn-submit::before { content:'✔'; margin-right:.45em; }
+#bb-first-name .fn-links { display:flex; justify-content:center; gap:.7em; margin-top:1.3em; }
+#bb-first-name .fn-links img { display:block; width:9em; }
+@media (max-aspect-ratio: 3/2) {
+  #bb-first-name .fn-hero { display:none; }
+  #bb-first-name { font-size:clamp(13px,2vw,18px); }
+}
+@media (max-width:600px) {
+  #bb-first-name form { padding:2.2em 4% 1.4em; }
+  #bb-first-name h1 { font-size:1.35em; }
+  #bb-first-name .fn-chick { width:16%; }
+  #bb-first-name .fn-close { font-size:1.6em; right:-.35em; }
+  #bb-first-name label { font-size:1.2em; }
+  #bb-first-name input { font-size:16px; }
+  #bb-name-rules { flex-wrap:wrap; gap:.4em; justify-content:center; }
+  #bb-first-name .fn-options { margin-inline:-4%; }
+}
+@media (max-height:450px) {
+  #bb-first-name .fn-stage { padding:3.5em 0 .8em; }
+  #bb-first-name .fn-logo,#bb-first-name .fn-links,#bb-first-name .fn-chick { display:none; }
+  #bb-first-name form { padding-block:1.7em 1em; }
+}
+#bb-first-name .fn-install { background:transparent; }
+#bb-first-name .fn-links img { max-width:28vw; }
+#bb-install-help { border-radius:1em; margin:1em auto 0; padding:.75em; background:#eff8ff; }
+#bb-name-rules span.invalid { color:#b02840; }
+#bb-name-rules span.invalid::before { content:'×'; background:#d8344f; }

@@ -1,0 +1,4335 @@
+{
+  "tanks": {
+    "10000001": {
+      "basic": 363100,
+      "e": 363201,
+      "space": 363301,
+      "passive": 363101,
+      "r": 363401
+    },
+    "10000002": {
+      "basic": 416100,
+      "e": 416201,
+      "space": 416301,
+      "passive": 416101,
+      "r": 416401
+    },
+    "10000003": {
+      "basic": 301100,
+      "e": 301201,
+      "space": 301301,
+      "passive": 301101,
+      "r": 301401
+    },
+    "10000008": {
+      "basic": 303100,
+      "e": 303201,
+      "space": 303301,
+      "passive": 303101,
+      "r": 303401
+    },
+    "10000019": {
+      "basic": 302600,
+      "e": 302701,
+      "space": 302801,
+      "passive": 302601,
+      "r": 302901
+    },
+    "10000029": {
+      "basic": 304100,
+      "e": 304201,
+      "space": 304301,
+      "passive": 304101,
+      "r": 304401
+    },
+    "10000030": {
+      "basic": 305100,
+      "e": 305201,
+      "space": 305301,
+      "passive": 305101,
+      "r": 305401
+    },
+    "10000031": {
+      "basic": 323100,
+      "e": 323201,
+      "space": 323301,
+      "passive": 323101,
+      "r": 323401
+    },
+    "10000032": {
+      "basic": 306100,
+      "e": 306201,
+      "space": 306301,
+      "passive": 306101
+    },
+    "10000033": {
+      "basic": 307100,
+      "e": 307201,
+      "space": 307301,
+      "passive": 307101,
+      "r": 307401
+    },
+    "10000034": {
+      "basic": 308100,
+      "e": 308501,
+      "space": 308601,
+      "passive": 308101,
+      "r": 308401
+    },
+    "10000035": {
+      "basic": 309100,
+      "e": 309201,
+      "space": 309301,
+      "passive": 309101,
+      "r": 309401
+    },
+    "10000036": {
+      "basic": 310100,
+      "e": 310201,
+      "space": 310301,
+      "passive": 310101,
+      "r": 310401
+    },
+    "10000037": {
+      "basic": 311100,
+      "e": 311201,
+      "space": 311301,
+      "passive": 311101,
+      "r": 311401
+    },
+    "10000038": {
+      "basic": 312100,
+      "e": 312201,
+      "space": 312301,
+      "passive": 312101,
+      "r": 312401
+    },
+    "10000039": {
+      "basic": 313100,
+      "e": 313201,
+      "space": 313301,
+      "passive": 313101,
+      "r": 313401
+    },
+    "10000040": {
+      "basic": 314100,
+      "e": 314201,
+      "space": 314301,
+      "passive": 314101,
+      "r": 314401
+    },
+    "10000041": {
+      "basic": 315100,
+      "e": 315201,
+      "space": 315301,
+      "r": 315401
+    },
+    "10000042": {
+      "basic": 316100,
+      "e": 316201,
+      "space": 316301,
+      "passive": 316101
+    },
+    "10000043": {
+      "basic": 317100,
+      "e": 317201,
+      "space": 317301,
+      "passive": 317101,
+      "r": 317401
+    },
+    "10000044": {
+      "basic": 318100,
+      "e": 318201,
+      "space": 318301,
+      "passive": 318101,
+      "r": 318401
+    },
+    "10000045": {
+      "basic": 319100,
+      "e": 319201,
+      "space": 319301,
+      "passive": 319101
+    },
+    "10000046": {
+      "basic": 320100,
+      "e": 320301,
+      "space": 320201,
+      "passive": 320101
+    },
+    "10000047": {
+      "basic": 321100,
+      "e": 321201,
+      "space": 321301,
+      "passive": 321101,
+      "r": 321401
+    },
+    "10000048": {
+      "basic": 322100,
+      "e": 322201,
+      "space": 322301,
+      "passive": 322101,
+      "r": 322401
+    },
+    "10000049": {
+      "basic": 324100,
+      "e": 324201,
+      "space": 324301,
+      "passive": 324101,
+      "r": 324401
+    },
+    "10000050": {
+      "basic": 325100,
+      "e": 325201,
+      "space": 325601,
+      "passive": 325401,
+      "r": 325501
+    },
+    "10000051": {
+      "basic": 326100,
+      "e": 326201,
+      "space": 326301,
+      "passive": 326101,
+      "r": 326401
+    },
+    "10000052": {
+      "basic": 327100,
+      "e": 327201,
+      "space": 327301,
+      "passive": 327101,
+      "r": 327401
+    },
+    "10000053": {
+      "basic": 328100,
+      "e": 328201,
+      "space": 328301,
+      "passive": 328101
+    },
+    "10000054": {
+      "basic": 329100,
+      "e": 329201,
+      "space": 329301,
+      "passive": 329101,
+      "r": 329401
+    },
+    "10000055": {
+      "basic": 330100,
+      "e": 330201,
+      "space": 330301,
+      "passive": 330101,
+      "r": 330401
+    },
+    "10000056": {
+      "basic": 331100,
+      "e": 331201,
+      "space": 331301,
+      "passive": 331101,
+      "r": 331221
+    },
+    "10000057": {
+      "basic": 332100,
+      "e": 332201,
+      "space": 332301,
+      "passive": 332101,
+      "r": 332401
+    },
+    "10000058": {
+      "basic": 333100,
+      "e": 333201,
+      "space": 333301,
+      "passive": 333101,
+      "r": 333401
+    },
+    "10000059": {
+      "basic": 334010,
+      "e": 334021,
+      "space": 334031,
+      "passive": 334011,
+      "r": 334041
+    },
+    "10000060": {
+      "basic": 335100,
+      "e": 335201,
+      "space": 335301,
+      "passive": 335101,
+      "r": 335401
+    },
+    "10000061": {
+      "basic": 336100,
+      "e": 336201,
+      "space": 336301,
+      "passive": 336401,
+      "r": 336101
+    },
+    "10000062": {
+      "basic": 819010,
+      "e": 819021,
+      "space": 819031,
+      "passive": 819011,
+      "r": 819041
+    },
+    "10000063": {
+      "basic": 338100,
+      "e": 338201,
+      "space": 338301,
+      "passive": 338401,
+      "r": 338101
+    },
+    "10000064": {
+      "basic": 339100,
+      "e": 339201,
+      "space": 339301,
+      "passive": 339101,
+      "r": 339401
+    },
+    "10000065": {
+      "basic": 340100,
+      "e": 340201,
+      "space": 340301,
+      "passive": 340101,
+      "r": 340401
+    },
+    "10000066": {
+      "basic": 341100,
+      "e": 341201,
+      "space": 341301,
+      "passive": 341101,
+      "r": 341401
+    },
+    "10000067": {
+      "basic": 342100,
+      "e": 342201,
+      "space": 342301,
+      "passive": 342101,
+      "r": 342401
+    },
+    "10000068": {},
+    "10000069": {
+      "basic": 343100,
+      "e": 343201,
+      "space": 343301,
+      "passive": 343101,
+      "r": 343401
+    },
+    "10000070": {
+      "basic": 344100,
+      "e": 344201,
+      "space": 344301,
+      "r": 344101
+    },
+    "10000071": {
+      "basic": 451100,
+      "e": 451201,
+      "space": 451301,
+      "passive": 451101,
+      "r": 451401
+    },
+    "10000072": {
+      "basic": 346100,
+      "e": 346201,
+      "space": 346301,
+      "passive": 346101,
+      "r": 346401
+    },
+    "10000073": {
+      "basic": 347100,
+      "e": 347201,
+      "space": 347301,
+      "passive": 347101,
+      "r": 347401
+    },
+    "10000074": {
+      "basic": 348100,
+      "e": 348201,
+      "space": 348301,
+      "passive": 348101,
+      "r": 348401
+    },
+    "10000075": {
+      "basic": 349100,
+      "e": 349201,
+      "space": 349301,
+      "passive": 349101,
+      "r": 349401
+    },
+    "10000076": {
+      "basic": 350100,
+      "e": 350201,
+      "space": 350301,
+      "passive": 350101,
+      "r": 350401
+    },
+    "10000077": {
+      "basic": 351100,
+      "e": 351201,
+      "space": 351301,
+      "passive": 351101,
+      "r": 351401
+    },
+    "10000078": {
+      "basic": 352100,
+      "e": 352201,
+      "space": 352301,
+      "passive": 352101,
+      "r": 352401
+    },
+    "10000079": {
+      "basic": 353100,
+      "e": 353201,
+      "space": 353301,
+      "passive": 353111,
+      "r": 353101
+    },
+    "10000080": {
+      "basic": 354100,
+      "e": 354201,
+      "space": 354301,
+      "passive": 354101,
+      "r": 354401
+    },
+    "10000081": {
+      "basic": 355100,
+      "e": 355201,
+      "space": 355301,
+      "passive": 355101,
+      "r": 355401
+    },
+    "10000082": {
+      "basic": 356100,
+      "e": 356201,
+      "space": 356301,
+      "passive": 356101,
+      "r": 356401
+    },
+    "10000083": {
+      "basic": 357100,
+      "e": 357201,
+      "space": 357301,
+      "passive": 357101,
+      "r": 357401
+    },
+    "10000084": {
+      "basic": 358100,
+      "e": 358501,
+      "space": 358601,
+      "passive": 358911,
+      "r": 358401
+    },
+    "10000085": {
+      "basic": 359100,
+      "e": 359201,
+      "space": 359301,
+      "passive": 359101,
+      "r": 359401
+    },
+    "10000086": {
+      "basic": 360100,
+      "e": 360401,
+      "space": 360701,
+      "passive": 360101,
+      "r": 360201
+    },
+    "10000087": {
+      "basic": 361100,
+      "e": 361201,
+      "space": 361301,
+      "passive": 361101,
+      "r": 361401
+    },
+    "10000088": {
+      "basic": 362100,
+      "e": 362201,
+      "space": 362301,
+      "passive": 362101,
+      "r": 362401
+    },
+    "10000089": {
+      "basic": 364100,
+      "e": 364201,
+      "space": 364301,
+      "passive": 364101,
+      "r": 364401
+    },
+    "10000090": {
+      "basic": 365100,
+      "e": 365201,
+      "space": 365401,
+      "passive": 365101,
+      "r": 365301
+    },
+    "10000091": {
+      "basic": 366100,
+      "e": 366201,
+      "space": 366301,
+      "passive": 366101,
+      "r": 366401
+    },
+    "10000092": {
+      "basic": 367100,
+      "e": 367201,
+      "space": 367301,
+      "passive": 367101,
+      "r": 367401
+    },
+    "10000093": {
+      "basic": 368100,
+      "e": 368201,
+      "space": 368301,
+      "passive": 368101,
+      "r": 368401
+    },
+    "10000094": {
+      "basic": 387100,
+      "e": 387201,
+      "space": 387301,
+      "passive": 387101,
+      "r": 387401
+    },
+    "10000095": {
+      "basic": 370100,
+      "e": 370201,
+      "space": 370301,
+      "passive": 370101,
+      "r": 370401
+    },
+    "10000096": {
+      "basic": 371100,
+      "e": 371201,
+      "space": 371301,
+      "passive": 371101,
+      "r": 371401
+    },
+    "10000097": {
+      "basic": 372100,
+      "e": 372201,
+      "space": 372301,
+      "passive": 372101,
+      "r": 372401
+    },
+    "10000098": {
+      "basic": 373100,
+      "e": 373201,
+      "space": 373301,
+      "passive": 373101,
+      "r": 373401
+    },
+    "10000099": {
+      "basic": 374100,
+      "e": 374201,
+      "space": 374301,
+      "passive": 374101,
+      "r": 374401
+    },
+    "10000100": {
+      "basic": 375100,
+      "e": 375201,
+      "space": 375301,
+      "passive": 375101,
+      "r": 375401
+    },
+    "10000101": {
+      "basic": 376100,
+      "e": 376201,
+      "space": 376301,
+      "passive": 376101,
+      "r": 376401
+    },
+    "10000102": {
+      "basic": 377100,
+      "e": 377201,
+      "space": 377301,
+      "passive": 377101,
+      "r": 377401
+    },
+    "10000103": {
+      "basic": 378100,
+      "e": 378201,
+      "space": 378301,
+      "passive": 378101,
+      "r": 378401
+    },
+    "10000104": {
+      "basic": 379100,
+      "e": 379201,
+      "space": 379301,
+      "passive": 379101,
+      "r": 379401
+    },
+    "10000105": {
+      "basic": 380100,
+      "e": 380201,
+      "space": 380301,
+      "passive": 380101,
+      "r": 380401
+    },
+    "10000106": {
+      "basic": 381100,
+      "e": 381201,
+      "space": 381301,
+      "passive": 381101,
+      "r": 381401
+    },
+    "10000107": {
+      "basic": 382100,
+      "e": 382201,
+      "space": 382301,
+      "passive": 382101,
+      "r": 382401
+    },
+    "10000108": {
+      "basic": 383100,
+      "e": 383201,
+      "space": 383301,
+      "passive": 383101,
+      "r": 383401
+    },
+    "10000109": {
+      "basic": 384100,
+      "e": 384201,
+      "space": 384301,
+      "passive": 384101,
+      "r": 384401
+    },
+    "10000110": {
+      "basic": 385100,
+      "e": 385201,
+      "space": 385301,
+      "passive": 385101,
+      "r": 385401
+    },
+    "10000111": {
+      "basic": 386100,
+      "e": 386201,
+      "space": 386301,
+      "passive": 386101,
+      "r": 386401
+    },
+    "10000112": {
+      "basic": 388100,
+      "e": 388201,
+      "space": 388301,
+      "passive": 388101,
+      "r": 388401
+    },
+    "10000113": {
+      "basic": 389100,
+      "e": 389201,
+      "space": 389301,
+      "passive": 389101,
+      "r": 389401
+    },
+    "10000114": {
+      "basic": 390100,
+      "e": 390201,
+      "space": 390301,
+      "passive": 390101,
+      "r": 390401
+    },
+    "10000115": {
+      "basic": 391100,
+      "e": 391201,
+      "space": 391301,
+      "passive": 391101,
+      "r": 391401
+    },
+    "10000116": {
+      "basic": 393100,
+      "e": 393201,
+      "space": 393301,
+      "passive": 393101,
+      "r": 393401
+    },
+    "10000117": {
+      "basic": 394100,
+      "e": 394201,
+      "space": 394301,
+      "passive": 394101,
+      "r": 394401
+    },
+    "10000118": {
+      "basic": 351100,
+      "e": 351201,
+      "space": 351301,
+      "passive": 351101,
+      "r": 351401
+    },
+    "10000119": {
+      "basic": 351100,
+      "e": 351201,
+      "space": 351301,
+      "passive": 351101,
+      "r": 351401
+    },
+    "10000120": {
+      "basic": 351100,
+      "e": 351201,
+      "space": 351301,
+      "passive": 351101,
+      "r": 351401
+    },
+    "10000121": {
+      "basic": 382100,
+      "e": 382201,
+      "space": 382301,
+      "passive": 382101,
+      "r": 382401
+    }
+  },
+  "skills": {
+    "306100": {
+      "skillId": 306100,
+      "name": "泰迪炮弹",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "306101": {
+      "skillId": 306101,
+      "name": "可爱小熊",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "306201": {
+      "skillId": 306201,
+      "name": "吃香蕉",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "306301": {
+      "skillId": 306301,
+      "name": "玩具暴动",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 528,
+      "flySpeed": 0
+    },
+    "319100": {
+      "skillId": 319100,
+      "name": "泡泡",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "319101": {
+      "skillId": 319101,
+      "name": "捡肥皂",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "319201": {
+      "skillId": 319201,
+      "name": "吹气泡",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "319301": {
+      "skillId": 319301,
+      "name": "发驾照",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "301100": {
+      "skillId": 301100,
+      "name": "竹子",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "301101": {
+      "skillId": 301101,
+      "name": "原汤面条",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "301201": {
+      "skillId": 301201,
+      "name": "心静如水",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "301301": {
+      "skillId": 301301,
+      "name": "迷踪大侠",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "301401": {
+      "skillId": 301401,
+      "name": "野性翻滚",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "302600": {
+      "skillId": 302600,
+      "name": "激光",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "302601": {
+      "skillId": 302601,
+      "name": "能量束弹",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "302701": {
+      "skillId": 302701,
+      "name": "跟踪导弹",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "302801": {
+      "skillId": 302801,
+      "name": "镭射大炮",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 528,
+      "flySpeed": 0
+    },
+    "302901": {
+      "skillId": 302901,
+      "name": "疾速撤退",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 552,
+      "flySpeed": 0
+    },
+    "303100": {
+      "skillId": 303100,
+      "name": "Tơ Nhện",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "303101": {
+      "skillId": 303101,
+      "name": "Giác Quan Nhện",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "303201": {
+      "skillId": 303201,
+      "name": "Tơ Nhện Xung Kích",
+      "cooldownMs": 8000,
+      "mpCost": 25,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "303301": {
+      "skillId": 303301,
+      "name": "Mạng Nhện Độc",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "303401": {
+      "skillId": 303401,
+      "name": "Máy Bắn Mạng Nhện",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "304100": {
+      "skillId": 304100,
+      "name": "棉花糖",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "304101": {
+      "skillId": 304101,
+      "name": "守护之盾",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "304201": {
+      "skillId": 304201,
+      "name": "恢复！同伴",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "304301": {
+      "skillId": 304301,
+      "name": "守护！同伴",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "304401": {
+      "skillId": 304401,
+      "name": "鹿鹿波",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "305100": {
+      "skillId": 305100,
+      "name": "蝙蝠飞镖",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "305101": {
+      "skillId": 305101,
+      "name": "惩罚",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "305201": {
+      "skillId": 305201,
+      "name": "黑暗骑士",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "305301": {
+      "skillId": 305301,
+      "name": "毒镖风暴",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "305401": {
+      "skillId": 305401,
+      "name": "黑暗之名",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "416100": {
+      "skillId": 416100,
+      "name": "丛林缠绕",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "416101": {
+      "skillId": 416101,
+      "name": "生命脉动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "416201": {
+      "skillId": 416201,
+      "name": "爆裂树种",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "416301": {
+      "skillId": 416301,
+      "name": "自然领域",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "416401": {
+      "skillId": 416401,
+      "name": "野性汲取",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "307100": {
+      "skillId": 307100,
+      "name": "豌豆",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 550,
+      "flySpeed": 0
+    },
+    "307101": {
+      "skillId": 307101,
+      "name": "嗜血种子",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "307201": {
+      "skillId": 307201,
+      "name": "Cây Ăn Thịt",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "307301": {
+      "skillId": 307301,
+      "name": "Súng Máy Hạt Đậu",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "308100": {
+      "skillId": 308100,
+      "name": "巨人之拳",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "308101": {
+      "skillId": 308101,
+      "name": "重生治愈",
+      "cooldownMs": 3000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "308401": {
+      "skillId": 308401,
+      "name": "震空怒吼",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "308501": {
+      "skillId": 308501,
+      "name": "死亡践踏",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "308601": {
+      "skillId": 308601,
+      "name": "野蛮之怒",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "309100": {
+      "skillId": 309100,
+      "name": "音速拳",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "309101": {
+      "skillId": 309101,
+      "name": "女神意志",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "309201": {
+      "skillId": 309201,
+      "name": "圣域陨星拳",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "309301": {
+      "skillId": 309301,
+      "name": "圣域流星拳",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "309401": {
+      "skillId": 309401,
+      "name": "圣域彗星拳",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "310100": {
+      "skillId": 310100,
+      "name": "金箍棒",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "310101": {
+      "skillId": 310101,
+      "name": "冲天怒火",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "310201": {
+      "skillId": 310201,
+      "name": "腾云突击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 384,
+      "flySpeed": 0
+    },
+    "310401": {
+      "skillId": 310401,
+      "name": "大闹天宫",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "310301": {
+      "skillId": 310301,
+      "name": "如意金箍棒",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 264,
+      "flySpeed": 0
+    },
+    "311100": {
+      "skillId": 311100,
+      "name": "葫芦叶",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "311101": {
+      "skillId": 311101,
+      "name": "化生术",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "311201": {
+      "skillId": 311201,
+      "name": "棘刺水盾",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "311301": {
+      "skillId": 311301,
+      "name": "青木宝葫",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "311401": {
+      "skillId": 311401,
+      "name": "依样画葫",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "312100": {
+      "skillId": 312100,
+      "name": "火焰链",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "312101": {
+      "skillId": 312101,
+      "name": "地狱业火",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "312201": {
+      "skillId": 312201,
+      "name": "恶灵铁爪",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "312301": {
+      "skillId": 312301,
+      "name": "断罪之瞳",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 264,
+      "flySpeed": 0
+    },
+    "312401": {
+      "skillId": 312401,
+      "name": "地狱烈焰",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "313100": {
+      "skillId": 313100,
+      "name": "电能震荡",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "313101": {
+      "skillId": 313101,
+      "name": "超能电荷",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "313201": {
+      "skillId": 313201,
+      "name": "闪电弹射",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "313301": {
+      "skillId": 313301,
+      "name": "雷神之锤",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "313401": {
+      "skillId": 313401,
+      "name": "雷暴打击",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "315100": {
+      "skillId": 315100,
+      "name": "精灵王子普攻",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "315201": {
+      "skillId": 315201,
+      "name": "森林之矢",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "315301": {
+      "skillId": 315301,
+      "name": "森林之怒",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "315401": {
+      "skillId": 315401,
+      "name": "森林箭袭",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "316100": {
+      "skillId": 316100,
+      "name": "龟派气功",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "316101": {
+      "skillId": 316101,
+      "name": "愤怒之魂",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 432,
+      "flySpeed": 0
+    },
+    "316201": {
+      "skillId": 316201,
+      "name": "瞬间移动",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 432,
+      "flySpeed": 0
+    },
+    "316301": {
+      "skillId": 316301,
+      "name": "赛亚之怒",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "317100": {
+      "skillId": 317100,
+      "name": "竹子",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "317101": {
+      "skillId": 317101,
+      "name": "爆竹",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "317201": {
+      "skillId": 317201,
+      "name": "竹子阵法",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "317301": {
+      "skillId": 317301,
+      "name": "爆裂巨竹",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 960,
+      "flySpeed": 0
+    },
+    "317401": {
+      "skillId": 317401,
+      "name": "圣勇力量",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 552,
+      "flySpeed": 0
+    },
+    "320100": {
+      "skillId": 320100,
+      "name": "海盗船火炮",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "320101": {
+      "skillId": 320101,
+      "name": "橡胶体质",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "320201": {
+      "skillId": 320201,
+      "name": "橡胶枪",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "320301": {
+      "skillId": 320301,
+      "name": "巨人之枪",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "321100": {
+      "skillId": 321100,
+      "name": "精灵球",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "321101": {
+      "skillId": 321101,
+      "name": "电导体印记",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "321201": {
+      "skillId": 321201,
+      "name": "电光火石",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "321301": {
+      "skillId": 321301,
+      "name": "Mười Vạn Vôn",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "321401": {
+      "skillId": 321401,
+      "name": "电光一闪",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "322100": {
+      "skillId": 322100,
+      "name": "飞刀",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "322101": {
+      "skillId": 322101,
+      "name": "暗影斗篷",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "322201": {
+      "skillId": 322201,
+      "name": "伺机而动",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "322301": {
+      "skillId": 322301,
+      "name": "致命刺杀",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "322401": {
+      "skillId": 322401,
+      "name": "刺客手弩",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "323100": {
+      "skillId": 323100,
+      "name": "飞盾",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "323101": {
+      "skillId": 323101,
+      "name": "战地指挥",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "323201": {
+      "skillId": 323201,
+      "name": "正义之盾",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "323301": {
+      "skillId": 323301,
+      "name": "勇气之盾",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "323401": {
+      "skillId": 323401,
+      "name": "荣耀之盾",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "324100": {
+      "skillId": 324100,
+      "name": "机关炮",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "324101": {
+      "skillId": 324101,
+      "name": "枪炮专家",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "324201": {
+      "skillId": 324201,
+      "name": "电磁冲击弹",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "324301": {
+      "skillId": 324301,
+      "name": "聚能光束炮",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 960,
+      "flySpeed": 0
+    },
+    "324401": {
+      "skillId": 324401,
+      "name": "吸能激光炮",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "325100": {
+      "skillId": 325100,
+      "name": "质子炮",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "325201": {
+      "skillId": 325201,
+      "name": "时光倒流",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "325401": {
+      "skillId": 325401,
+      "name": "时空涟漪",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "325501": {
+      "skillId": 325501,
+      "name": "时空虫洞",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "325601": {
+      "skillId": 325601,
+      "name": "时空漩涡",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "326100": {
+      "skillId": 326100,
+      "name": "矛",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "326101": {
+      "skillId": 326101,
+      "name": "嗜血",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "326201": {
+      "skillId": 326201,
+      "name": "大地之怒",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "326301": {
+      "skillId": 326301,
+      "name": "山神降临",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "326401": {
+      "skillId": 326401,
+      "name": "大地诅咒",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "327100": {
+      "skillId": 327100,
+      "name": "南瓜头",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "327101": {
+      "skillId": 327101,
+      "name": "邪灵附体",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "327201": {
+      "skillId": 327201,
+      "name": "鬼火南瓜",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "327301": {
+      "skillId": 327301,
+      "name": "幽灵之王",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 960,
+      "flySpeed": 0
+    },
+    "327401": {
+      "skillId": 327401,
+      "name": "幽灵大军",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "328100": {
+      "skillId": 328100,
+      "name": "热射线",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "328101": {
+      "skillId": 328101,
+      "name": "钢铁之躯",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "328201": {
+      "skillId": 328201,
+      "name": "冲刺飞行",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "328301": {
+      "skillId": 328301,
+      "name": "力量投掷",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 528,
+      "flySpeed": 0
+    },
+    "329100": {
+      "skillId": 329100,
+      "name": "雪球",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "329101": {
+      "skillId": 329101,
+      "name": "礼物大派送",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "329201": {
+      "skillId": 329201,
+      "name": "麋鹿冲冲冲",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 10000,
+      "flySpeed": 0
+    },
+    "329301": {
+      "skillId": 329301,
+      "name": "Hộp Quà Noel",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 960,
+      "flySpeed": 0
+    },
+    "329401": {
+      "skillId": 329401,
+      "name": "疯狂雪球",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "331100": {
+      "skillId": 331100,
+      "name": "Thanh Long Đao Khí",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "331101": {
+      "skillId": 331101,
+      "name": "Thanh Long Chi Hồn",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "331201": {
+      "skillId": 331201,
+      "name": "Thanh Long Ngự Đao Quyết",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "331221": {
+      "skillId": 331221,
+      "name": "Thanh Long Tảo Diệp Trảm",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "331301": {
+      "skillId": 331301,
+      "name": "Thanh Long Yển Nguyệt Trảm",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 288,
+      "flySpeed": 0
+    },
+    "332100": {
+      "skillId": 332100,
+      "name": "超声波",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "332101": {
+      "skillId": 332101,
+      "name": "血色契约",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "332201": {
+      "skillId": 332201,
+      "name": "黑翼蝙蝠",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "332301": {
+      "skillId": 332301,
+      "name": "鲜血仪式",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 264,
+      "flySpeed": 0
+    },
+    "332401": {
+      "skillId": 332401,
+      "name": "血色契约",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "333100": {
+      "skillId": 333100,
+      "name": "蛇发",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "333101": {
+      "skillId": 333101,
+      "name": "石化诅咒",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "333201": {
+      "skillId": 333201,
+      "name": "秘术异蛇",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "333301": {
+      "skillId": 333301,
+      "name": "魔蛇之触",
+      "cooldownMs": 15000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "333401": {
+      "skillId": 333401,
+      "name": "死亡凝视",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "334010": {
+      "skillId": 334010,
+      "name": "烈焰",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "334011": {
+      "skillId": 334011,
+      "name": "烈焰灼烧",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "334021": {
+      "skillId": 334021,
+      "name": "凤舞九天",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 432,
+      "flySpeed": 0
+    },
+    "334031": {
+      "skillId": 334031,
+      "name": "涅槃重生",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "334041": {
+      "skillId": 334041,
+      "name": "烈焰冲击",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "335100": {
+      "skillId": 335100,
+      "name": "Banana",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "335101": {
+      "skillId": 335101,
+      "name": "Dong~Wastel！",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "335201": {
+      "skillId": 335201,
+      "name": "Gelu Paor！",
+      "cooldownMs": 6000,
+      "mpCost": 30,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "335301": {
+      "skillId": 335301,
+      "name": "BEE DO BEE DO！",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "335401": {
+      "skillId": 335401,
+      "name": "Dong~Wastel！",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "336100": {
+      "skillId": 336100,
+      "name": "神圣之晶",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "336101": {
+      "skillId": 336101,
+      "name": "圣化/堕落",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "336201": {
+      "skillId": 336201,
+      "name": "圣光普照/灵魂牵引",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "336301": {
+      "skillId": 336301,
+      "name": "圣洁之境/灵魂禁锢",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "336401": {
+      "skillId": 336401,
+      "name": "天使进场圣化状态",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "338100": {
+      "skillId": 338100,
+      "name": "烈日之箭",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "338101": {
+      "skillId": 338101,
+      "name": "蓄势待发",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 264,
+      "flySpeed": 0
+    },
+    "338201": {
+      "skillId": 338201,
+      "name": "箭无虚发",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "338301": {
+      "skillId": 338301,
+      "name": "百步穿杨",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "338401": {
+      "skillId": 338401,
+      "name": "百步穿杨(被动）",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "339100": {
+      "skillId": 339100,
+      "name": "斩月",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "339101": {
+      "skillId": 339101,
+      "name": "Trảm Phách Đao",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "339201": {
+      "skillId": 339201,
+      "name": "鬼影步",
+      "cooldownMs": 6000,
+      "mpCost": 40,
+      "range": 432,
+      "flySpeed": 0
+    },
+    "339301": {
+      "skillId": 339301,
+      "name": "万解/黑流突刺",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "339401": {
+      "skillId": 339401,
+      "name": "Nguyệt Nha Thiên Xung",
+      "cooldownMs": 8000,
+      "mpCost": 30,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "340100": {
+      "skillId": 340100,
+      "name": "浪涛",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "340101": {
+      "skillId": 340101,
+      "name": "海洋意志",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "340201": {
+      "skillId": 340201,
+      "name": "旋涡激流",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "340301": {
+      "skillId": 340301,
+      "name": "洪涛巨浪",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 840,
+      "flySpeed": 0
+    },
+    "340401": {
+      "skillId": 340401,
+      "name": "洋流爆裂",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "341100": {
+      "skillId": 341100,
+      "name": "圣剑突袭",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "341101": {
+      "skillId": 341101,
+      "name": "遥远的理想乡",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "341201": {
+      "skillId": 341201,
+      "name": "风神结界",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "341301": {
+      "skillId": 341301,
+      "name": "誓约胜利之剑",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "341401": {
+      "skillId": 341401,
+      "name": "遥远的理想乡",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "342100": {
+      "skillId": 342100,
+      "name": "穿云枪",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "342101": {
+      "skillId": 342101,
+      "name": "血战天下",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "342201": {
+      "skillId": 342201,
+      "name": "驰骋突击",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "342301": {
+      "skillId": 342301,
+      "name": "枪出如龙",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "342401": {
+      "skillId": 342401,
+      "name": "连环刺击",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "343100": {
+      "skillId": 343100,
+      "name": "Độc Châm",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 510,
+      "flySpeed": 0
+    },
+    "343101": {
+      "skillId": 343101,
+      "name": "Độc Tố Xâm Nhập",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "343201": {
+      "skillId": 343201,
+      "name": "Ô Nhiễm Chí Mạng",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "343301": {
+      "skillId": 343301,
+      "name": "Bộc Phá Độc Tố",
+      "cooldownMs": 15000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "343401": {
+      "skillId": 343401,
+      "name": "Tử Vong Thôn Phệ",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "344100": {
+      "skillId": 344100,
+      "name": "爆头狙击",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "344101": {
+      "skillId": 344101,
+      "name": "Tái Sinh Bất Diệt",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "344201": {
+      "skillId": 344201,
+      "name": "毁灭印记/瞬移追魂",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "344301": {
+      "skillId": 344301,
+      "name": "Song Đao Đỏ",
+      "cooldownMs": 15000,
+      "mpCost": 0,
+      "range": 168,
+      "flySpeed": 0
+    },
+    "346100": {
+      "skillId": 346100,
+      "name": "炮火强袭",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "346101": {
+      "skillId": 346101,
+      "name": "坚毅捍卫",
+      "cooldownMs": 15000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "346201": {
+      "skillId": 346201,
+      "name": "震荡轰击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "346301": {
+      "skillId": 346301,
+      "name": "飞弹爆破",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 840,
+      "flySpeed": 0
+    },
+    "346401": {
+      "skillId": 346401,
+      "name": "弹无虚发",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "347100": {
+      "skillId": 347100,
+      "name": "火箭拳",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "347101": {
+      "skillId": 347101,
+      "name": "生命扫描",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "347201": {
+      "skillId": 347201,
+      "name": "超能炸弹",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "347301": {
+      "skillId": 347301,
+      "name": "超能战士",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 1200,
+      "flySpeed": 0
+    },
+    "347401": {
+      "skillId": 347401,
+      "name": "超能治愈",
+      "cooldownMs": 1000,
+      "mpCost": 20,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "348100": {
+      "skillId": 348100,
+      "name": "夺命花瓣",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "348101": {
+      "skillId": 348101,
+      "name": "乱世佳人",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "348201": {
+      "skillId": 348201,
+      "name": "天女散花",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "348301": {
+      "skillId": 348301,
+      "name": "惊鸿翩舞",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "348401": {
+      "skillId": 348401,
+      "name": "倾国倾城",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "349100": {
+      "skillId": 349100,
+      "name": "破灭之戟",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "349101": {
+      "skillId": 349101,
+      "name": "一骑当千",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "349201": {
+      "skillId": 349201,
+      "name": "暴怒打击",
+      "cooldownMs": 8000,
+      "mpCost": 30,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "349301": {
+      "skillId": 349301,
+      "name": "鬼神降临",
+      "cooldownMs": 25000,
+      "mpCost": 50,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "349401": {
+      "skillId": 349401,
+      "name": "虽远必诛",
+      "cooldownMs": 6000,
+      "mpCost": 20,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "350100": {
+      "skillId": 350100,
+      "name": "赫子",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "350101": {
+      "skillId": 350101,
+      "name": "鲜血渴望",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "350201": {
+      "skillId": 350201,
+      "name": "饥饿捕猎",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "350301": {
+      "skillId": 350301,
+      "name": "赫子进化",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "350401": {
+      "skillId": 350401,
+      "name": "杀戮盛宴",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "351100": {
+      "skillId": 351100,
+      "name": "海贼炮火",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "351101": {
+      "skillId": 351101,
+      "name": "鬼斩印记",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "351201": {
+      "skillId": 351201,
+      "name": "居合斩",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 456,
+      "flySpeed": 0
+    },
+    "351301": {
+      "skillId": 351301,
+      "name": "三千世界",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "351401": {
+      "skillId": 351401,
+      "name": "空手白刃",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "352100": {
+      "skillId": 352100,
+      "name": "进击之刃",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "352101": {
+      "skillId": 352101,
+      "name": "红莲意志",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "352201": {
+      "skillId": 352201,
+      "name": "弹射勾爪",
+      "cooldownMs": 4000,
+      "mpCost": 50,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "352301": {
+      "skillId": 352301,
+      "name": "回旋斩击",
+      "cooldownMs": 4000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "352401": {
+      "skillId": 352401,
+      "name": "极速填充",
+      "cooldownMs": 7000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "353100": {
+      "skillId": 353100,
+      "name": "水流激射",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "353101": {
+      "skillId": 353101,
+      "name": "冰冷智慧",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "353111": {
+      "skillId": 353111,
+      "name": "冰封之心",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "353201": {
+      "skillId": 353201,
+      "name": "水幕屏障",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "353301": {
+      "skillId": 353301,
+      "name": "狂澜束缚",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "354100": {
+      "skillId": 354100,
+      "name": "铜锣烧",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "354101": {
+      "skillId": 354101,
+      "name": "任意门",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "354201": {
+      "skillId": 354201,
+      "name": "Bẫy Quái Đản Tự Động",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "354301": {
+      "skillId": 354301,
+      "name": "Máy Tạo Lốc",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "354401": {
+      "skillId": 354401,
+      "name": "Cánh Cửa Thần Kỳ",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "355100": {
+      "skillId": 355100,
+      "name": "浮云飞剑",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "355101": {
+      "skillId": 355101,
+      "name": "月下独饮",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "355201": {
+      "skillId": 355201,
+      "name": "龙泉出匣",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 840,
+      "flySpeed": 0
+    },
+    "355301": {
+      "skillId": 355301,
+      "name": "九天神剑",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "355401": {
+      "skillId": 355401,
+      "name": "万古销愁",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "356100": {
+      "skillId": 356100,
+      "name": "赤焰枪",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "356101": {
+      "skillId": 356101,
+      "name": "红莲化身",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "356201": {
+      "skillId": 356201,
+      "name": "乾坤圈",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "356301": {
+      "skillId": 356301,
+      "name": "三头六臂",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "356401": {
+      "skillId": 356401,
+      "name": "混天绫",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "357100": {
+      "skillId": 357100,
+      "name": "能量法球",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "357101": {
+      "skillId": 357101,
+      "name": "魔法涌动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "357201": {
+      "skillId": 357201,
+      "name": "时空扭曲/时空传送",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "357301": {
+      "skillId": 357301,
+      "name": "魔法领域",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "357401": {
+      "skillId": 357401,
+      "name": "时空放逐",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "358100": {
+      "skillId": 358100,
+      "name": "流光飞羽",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "358401": {
+      "skillId": 358401,
+      "name": "天变玄诀·风",
+      "cooldownMs": 1000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "358501": {
+      "skillId": 358501,
+      "name": "卧龙神策·风",
+      "cooldownMs": 6000,
+      "mpCost": 20,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "358601": {
+      "skillId": 358601,
+      "name": "奇门八卦·风",
+      "cooldownMs": 10000,
+      "mpCost": 50,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "358911": {
+      "skillId": 358911,
+      "name": "进场获得风",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "359100": {
+      "skillId": 359100,
+      "name": "智慧圣击",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "359101": {
+      "skillId": 359101,
+      "name": "战争艺术",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "359201": {
+      "skillId": 359201,
+      "name": "圣盾庇佑",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "359301": {
+      "skillId": 359301,
+      "name": "英雄不朽",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "359401": {
+      "skillId": 359401,
+      "name": "战争艺术",
+      "cooldownMs": 6000,
+      "mpCost": 50,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "360100": {
+      "skillId": 360100,
+      "name": "妖狐之火",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "360101": {
+      "skillId": 360101,
+      "name": "天狐神火",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "360201": {
+      "skillId": 360201,
+      "name": "天狐咒术",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "360401": {
+      "skillId": 360401,
+      "name": "陨灭波动",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "360701": {
+      "skillId": 360701,
+      "name": "狐妖魅影",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "361100": {
+      "skillId": 361100,
+      "name": "三尖两刃刀",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "361101": {
+      "skillId": 361101,
+      "name": "斩仙神诀",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "361201": {
+      "skillId": 361201,
+      "name": "哮天出击",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "361301": {
+      "skillId": 361301,
+      "name": "破灭横扫/绝杀之戟/通天法眼",
+      "cooldownMs": 15000,
+      "mpCost": 0,
+      "range": 192,
+      "flySpeed": 0
+    },
+    "361401": {
+      "skillId": 361401,
+      "name": "斩仙神诀",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "362100": {
+      "skillId": 362100,
+      "name": "黄金律",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "362101": {
+      "skillId": 362101,
+      "name": "缚神之锁",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "362201": {
+      "skillId": 362201,
+      "name": "天地乖离",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "362301": {
+      "skillId": 362301,
+      "name": "王之财宝",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "362401": {
+      "skillId": 362401,
+      "name": "缚神之锁",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "363100": {
+      "skillId": 363100,
+      "name": "钢铁导弹",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "363101": {
+      "skillId": 363101,
+      "name": "粒子能量",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "363201": {
+      "skillId": 363201,
+      "name": "飞弹空袭",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "363301": {
+      "skillId": 363301,
+      "name": "瓦解射线",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "363401": {
+      "skillId": 363401,
+      "name": "粒子能量",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "364100": {
+      "skillId": 364100,
+      "name": "元素爆弹",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 580,
+      "flySpeed": 0
+    },
+    "364101": {
+      "skillId": 364101,
+      "name": "元素枪",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "364201": {
+      "skillId": 364201,
+      "name": "破空狙击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "364301": {
+      "skillId": 364301,
+      "name": "狂热扫射",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "364401": {
+      "skillId": 364401,
+      "name": "火力爆破",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "365100": {
+      "skillId": 365100,
+      "name": "火龙咆哮",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "365101": {
+      "skillId": 365101,
+      "name": "第二魔法源",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "365201": {
+      "skillId": 365201,
+      "name": "龙神煌炎",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "365301": {
+      "skillId": 365301,
+      "name": "红莲爆刃",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "365401": {
+      "skillId": 365401,
+      "name": "雷炎狂龙",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "366100": {
+      "skillId": 366100,
+      "name": "乱世之刃",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "366101": {
+      "skillId": 366101,
+      "name": "浴血枭雄",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "366201": {
+      "skillId": 366201,
+      "name": "霸道之手",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "366301": {
+      "skillId": 366301,
+      "name": "挟天子令诸侯",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 264,
+      "flySpeed": 0
+    },
+    "366401": {
+      "skillId": 366401,
+      "name": "浴血枭雄",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "367100": {
+      "skillId": 367100,
+      "name": "冥王剑",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "367101": {
+      "skillId": 367101,
+      "name": "被动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "367201": {
+      "skillId": 367201,
+      "name": "制裁利刃",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "367301": {
+      "skillId": 367301,
+      "name": "冥王降临",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "367401": {
+      "skillId": 367401,
+      "name": "形态转换",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "368100": {
+      "skillId": 368100,
+      "name": "影舞叶",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "368101": {
+      "skillId": 368101,
+      "name": "天照",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "368201": {
+      "skillId": 368201,
+      "name": "雷遁·千鸟",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 432,
+      "flySpeed": 0
+    },
+    "368301": {
+      "skillId": 368301,
+      "name": "须左能乎",
+      "cooldownMs": 20000,
+      "mpCost": 100,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "368401": {
+      "skillId": 368401,
+      "name": "瞬身之术",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "387100": {
+      "skillId": 387100,
+      "name": "深海骇浪",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "387101": {
+      "skillId": 387101,
+      "name": "被动获得护盾",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "387201": {
+      "skillId": 387201,
+      "name": "狂龙冲锋/游龙出击",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "387301": {
+      "skillId": 387301,
+      "name": "蛟龙出海/咆哮怒涛",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "387401": {
+      "skillId": 387401,
+      "name": "霸龙之息",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 192,
+      "flySpeed": 0
+    },
+    "370100": {
+      "skillId": 370100,
+      "name": "时间掠夺",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 550,
+      "flySpeed": 0
+    },
+    "370201": {
+      "skillId": 370201,
+      "name": "光阴之弹",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 300,
+      "flySpeed": 0
+    },
+    "370301": {
+      "skillId": 370301,
+      "name": "食时之城",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "370401": {
+      "skillId": 370401,
+      "name": "精灵分身",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "371100": {
+      "skillId": 371100,
+      "name": "羁绊之剑",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "371101": {
+      "skillId": 371101,
+      "name": "四方斩",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "371201": {
+      "skillId": 371201,
+      "name": "音速冲击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "371301": {
+      "skillId": 371301,
+      "name": "星爆气流斩",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "371401": {
+      "skillId": 371401,
+      "name": "雷霆天降",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "372100": {
+      "skillId": 372100,
+      "name": "电磁因子",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "372101": {
+      "skillId": 372101,
+      "name": "金属轰炸",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "372201": {
+      "skillId": 372201,
+      "name": "重力反冲",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "372301": {
+      "skillId": 372301,
+      "name": "磁能风暴",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "372401": {
+      "skillId": 372401,
+      "name": "金属轰炸",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "373100": {
+      "skillId": 373100,
+      "name": "司马普攻",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "373101": {
+      "skillId": 373101,
+      "name": "司马被动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "373201": {
+      "skillId": 373201,
+      "name": "混沌法球",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "373301": {
+      "skillId": 373301,
+      "name": "混沌之噬",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "373401": {
+      "skillId": 373401,
+      "name": "幽冥冢虎",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 384,
+      "flySpeed": 0
+    },
+    "374100": {
+      "skillId": 374100,
+      "name": "轻剑",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "374101": {
+      "skillId": 374101,
+      "name": "利刃精通",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "374201": {
+      "skillId": 374201,
+      "name": "落英三式",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "374301": {
+      "skillId": 374301,
+      "name": "连城斩",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "374401": {
+      "skillId": 374401,
+      "name": "裂空斩",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "375100": {
+      "skillId": 375100,
+      "name": "豹之优雅",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "375101": {
+      "skillId": 375101,
+      "name": "黑豹被动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "375201": {
+      "skillId": 375201,
+      "name": "野性血袭",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "375301": {
+      "skillId": 375301,
+      "name": "王之狩猎",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "375401": {
+      "skillId": 375401,
+      "name": "原始狂怒",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "376100": {
+      "skillId": 376100,
+      "name": "杀手本能",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "376101": {
+      "skillId": 376101,
+      "name": "狙击手被动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "376201": {
+      "skillId": 376201,
+      "name": "幽暗打击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "376301": {
+      "skillId": 376301,
+      "name": "暗影狙击",
+      "cooldownMs": 15000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "376401": {
+      "skillId": 376401,
+      "name": "隐匿之雷",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "377100": {
+      "skillId": 377100,
+      "name": "一拳普攻",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "377101": {
+      "skillId": 377101,
+      "name": "被动",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "377201": {
+      "skillId": 377201,
+      "name": "认真头槌",
+      "cooldownMs": 6000,
+      "mpCost": 15,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "377301": {
+      "skillId": 377301,
+      "name": "认真殴打",
+      "cooldownMs": 15000,
+      "mpCost": 60,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "377401": {
+      "skillId": 377401,
+      "name": "认真掀桌",
+      "cooldownMs": 8000,
+      "mpCost": 25,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "378100": {
+      "skillId": 378100,
+      "name": "碎风击",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "378101": {
+      "skillId": 378101,
+      "name": "铁衣碎",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "378201": {
+      "skillId": 378201,
+      "name": "狂野角袭",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "378301": {
+      "skillId": 378301,
+      "name": "残风断野",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "378401": {
+      "skillId": 378401,
+      "name": "暴戾践踏",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "379100": {
+      "skillId": 379100,
+      "name": "痕矢",
+      "cooldownMs": 0,
+      "mpCost": 10,
+      "range": 550,
+      "flySpeed": 0
+    },
+    "379101": {
+      "skillId": 379101,
+      "name": "精准",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "379201": {
+      "skillId": 379201,
+      "name": "瞬袭猎影",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "379301": {
+      "skillId": 379301,
+      "name": "袭风隼",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "379401": {
+      "skillId": 379401,
+      "name": "凛寒凝视",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "380100": {
+      "skillId": 380100,
+      "name": "岩浆",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "380101": {
+      "skillId": 380101,
+      "name": "炎息",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "380201": {
+      "skillId": 380201,
+      "name": "炎流坠星",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "380301": {
+      "skillId": 380301,
+      "name": "炎之审判",
+      "cooldownMs": 20000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "380401": {
+      "skillId": 380401,
+      "name": "破狱炎刃",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "381100": {
+      "skillId": 381100,
+      "name": "冰幽弹",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "381101": {
+      "skillId": 381101,
+      "name": "寒冰护体",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "381201": {
+      "skillId": 381201,
+      "name": "冰冻之息",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "381301": {
+      "skillId": 381301,
+      "name": "冰天雪地",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "381401": {
+      "skillId": 381401,
+      "name": "冰霜之环",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "382100": {
+      "skillId": 382100,
+      "name": "风棘",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "382101": {
+      "skillId": 382101,
+      "name": "风绮舞司",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "382201": {
+      "skillId": 382201,
+      "name": "风之投枪",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "382301": {
+      "skillId": 382301,
+      "name": "风牙神殿",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "382401": {
+      "skillId": 382401,
+      "name": "埃俄罗斯之眼",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "383100": {
+      "skillId": 383100,
+      "name": "影·匕",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "383101": {
+      "skillId": 383101,
+      "name": "影·力",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "383201": {
+      "skillId": 383201,
+      "name": "影·瞬",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "383301": {
+      "skillId": 383301,
+      "name": "影·阵",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "383401": {
+      "skillId": 383401,
+      "name": "影·链",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "384100": {
+      "skillId": 384100,
+      "name": "尖石",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "384101": {
+      "skillId": 384101,
+      "name": "守护之铠",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "384201": {
+      "skillId": 384201,
+      "name": "钻地/钻出",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "384301": {
+      "skillId": 384301,
+      "name": "岩魂怒铠",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "384401": {
+      "skillId": 384401,
+      "name": "怒岩风暴",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "385100": {
+      "skillId": 385100,
+      "name": "三叉戟",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "385101": {
+      "skillId": 385101,
+      "name": "亚特兰蒂斯之力",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "385201": {
+      "skillId": 385201,
+      "name": "沉沦之潮",
+      "cooldownMs": 8000,
+      "mpCost": 20,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "385301": {
+      "skillId": 385301,
+      "name": "怒啸七海",
+      "cooldownMs": 15000,
+      "mpCost": 60,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "385401": {
+      "skillId": 385401,
+      "name": "洪流怒戟",
+      "cooldownMs": 8000,
+      "mpCost": 30,
+      "range": 144,
+      "flySpeed": 0
+    },
+    "386100": {
+      "skillId": 386100,
+      "name": "足球",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 550,
+      "flySpeed": 0
+    },
+    "386101": {
+      "skillId": 386101,
+      "name": "足球天赋",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "386201": {
+      "skillId": 386201,
+      "name": "疾速过人",
+      "cooldownMs": 6000,
+      "mpCost": 50,
+      "range": 300,
+      "flySpeed": 0
+    },
+    "386301": {
+      "skillId": 386301,
+      "name": "凌空抽射",
+      "cooldownMs": 30000,
+      "mpCost": 50,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "386401": {
+      "skillId": 386401,
+      "name": "回旋冲击",
+      "cooldownMs": 8000,
+      "mpCost": 25,
+      "range": 552,
+      "flySpeed": 0
+    },
+    "388100": {
+      "skillId": 388100,
+      "name": "朱雀羽扇",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "388101": {
+      "skillId": 388101,
+      "name": "东风浩荡",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "388201": {
+      "skillId": 388201,
+      "name": "湮灭炎弹",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "388301": {
+      "skillId": 388301,
+      "name": "烽火燎原",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "388401": {
+      "skillId": 388401,
+      "name": "炼狱之息",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 456,
+      "flySpeed": 0
+    },
+    "451100": {
+      "skillId": 451100,
+      "name": "迷幻飞刀",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "451101": {
+      "skillId": 451101,
+      "name": "豆娃之力",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "451201": {
+      "skillId": 451201,
+      "name": "惊喜魔盒",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 600,
+      "flySpeed": 0
+    },
+    "451301": {
+      "skillId": 451301,
+      "name": "超级王牌",
+      "cooldownMs": 25000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "451401": {
+      "skillId": 451401,
+      "name": "欺诈镜像",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "819010": {
+      "skillId": 819010,
+      "name": "火箭炮",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "819011": {
+      "skillId": 819011,
+      "name": "核心爆裂",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "819041": {
+      "skillId": 819041,
+      "name": "审判之剑",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "819021": {
+      "skillId": 819021,
+      "name": "捍卫自由",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "819031": {
+      "skillId": 819031,
+      "name": "审判骑士",
+      "cooldownMs": 25000,
+      "mpCost": 100,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "318100": {
+      "skillId": 318100,
+      "name": "风剑",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "318101": {
+      "skillId": 318101,
+      "name": "人柱力",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "318201": {
+      "skillId": 318201,
+      "name": "分身四连弹",
+      "cooldownMs": 5000,
+      "mpCost": 25,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "318301": {
+      "skillId": 318301,
+      "name": "风遁·螺旋手里剑",
+      "cooldownMs": 25000,
+      "mpCost": 50,
+      "range": 528,
+      "flySpeed": 0
+    },
+    "318401": {
+      "skillId": 318401,
+      "name": "螺旋丸",
+      "cooldownMs": 8000,
+      "mpCost": 25,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "330100": {
+      "skillId": 330100,
+      "name": "十字飞镖",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "330101": {
+      "skillId": 330101,
+      "name": "替身术",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "330201": {
+      "skillId": 330201,
+      "name": "秘忍瞳术",
+      "cooldownMs": 10000,
+      "mpCost": 10,
+      "range": 960,
+      "flySpeed": 0
+    },
+    "330301": {
+      "skillId": 330301,
+      "name": "神威空间",
+      "cooldownMs": 30000,
+      "mpCost": 75,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "330401": {
+      "skillId": 330401,
+      "name": "雷切之刃",
+      "cooldownMs": 8000,
+      "mpCost": 25,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "389100": {
+      "skillId": 389100,
+      "name": "时光能量",
+      "cooldownMs": 0,
+      "mpCost": 20,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "389101": {
+      "skillId": 389101,
+      "name": "战场援助",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "389201": {
+      "skillId": 389201,
+      "name": "时间干扰",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 720,
+      "flySpeed": 0
+    },
+    "389301": {
+      "skillId": 389301,
+      "name": "时光回溯",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "389401": {
+      "skillId": 389401,
+      "name": "时光守护",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "390100": {
+      "skillId": 390100,
+      "name": "夜翼飞镖",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "390101": {
+      "skillId": 390101,
+      "name": "重伤",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "390201": {
+      "skillId": 390201,
+      "name": "暗影突袭",
+      "cooldownMs": 8000,
+      "mpCost": 15,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "390301": {
+      "skillId": 390301,
+      "name": "死亡魅影",
+      "cooldownMs": 25000,
+      "mpCost": 60,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "390401": {
+      "skillId": 390401,
+      "name": "黑夜之翼",
+      "cooldownMs": 8000,
+      "mpCost": 25,
+      "range": 408,
+      "flySpeed": 0
+    },
+    "314100": {
+      "skillId": 314100,
+      "name": "狼爪",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "314101": {
+      "skillId": 314101,
+      "name": "嗜血狂热",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "314201": {
+      "skillId": 314201,
+      "name": "饿狼突击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "314301": {
+      "skillId": 314301,
+      "name": "Vuốt Giận Khiêu Khích",
+      "cooldownMs": 30000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "314401": {
+      "skillId": 314401,
+      "name": "Lốc Xoáy Móng Vuốt",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "391100": {
+      "skillId": 391100,
+      "name": "警棍",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 336,
+      "flySpeed": 0
+    },
+    "391101": {
+      "skillId": 391101,
+      "name": "夜魔之力",
+      "cooldownMs": 0,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "391201": {
+      "skillId": 391201,
+      "name": "折叠勾爪",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "391301": {
+      "skillId": 391301,
+      "name": "棍术大师",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "391401": {
+      "skillId": 391401,
+      "name": "声波冲击",
+      "cooldownMs": 6000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "307401": {
+      "skillId": 307401,
+      "name": "樱桃炸弹",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "393100": {
+      "skillId": 393100,
+      "name": "Tinh Vân Pháo",
+      "cooldownMs": 920,
+      "mpCost": 0,
+      "range": 360,
+      "flySpeed": 0
+    },
+    "393101": {
+      "skillId": 393101,
+      "name": "Liên Hoa Hộ Thể",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "393201": {
+      "skillId": 393201,
+      "name": "Cửu Xỉ Đoạt Hồn",
+      "cooldownMs": 7000,
+      "mpCost": 0,
+      "range": 420,
+      "flySpeed": 0
+    },
+    "393301": {
+      "skillId": 393301,
+      "name": "Thiên Bồng Thức Tỉnh – Liên Trảm Đinh Ba",
+      "cooldownMs": 10000,
+      "mpCost": 0,
+      "range": 210,
+      "flySpeed": 0
+    },
+    "393401": {
+      "skillId": 393401,
+      "name": "Thiên Bồng Giáng Thế",
+      "cooldownMs": 24000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "394100": {
+      "skillId": 394100,
+      "name": "Xuyên Giáp Thương Đạn",
+      "cooldownMs": 860,
+      "mpCost": 0,
+      "range": 380,
+      "flySpeed": 0
+    },
+    "394101": {
+      "skillId": 394101,
+      "name": "Long Hồn Giáp Khí",
+      "cooldownMs": 8000,
+      "mpCost": 0,
+      "range": 0,
+      "flySpeed": 0
+    },
+    "394201": {
+      "skillId": 394201,
+      "name": "Xuyên Vân Long Thương",
+      "cooldownMs": 6500,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    },
+    "394301": {
+      "skillId": 394301,
+      "name": "Phi Long Đột Kích",
+      "cooldownMs": 8500,
+      "mpCost": 0,
+      "range": 240,
+      "flySpeed": 0
+    },
+    "394401": {
+      "skillId": 394401,
+      "name": "Thương Long Phá Thiên",
+      "cooldownMs": 24000,
+      "mpCost": 0,
+      "range": 480,
+      "flySpeed": 0
+    }
+  }
+}

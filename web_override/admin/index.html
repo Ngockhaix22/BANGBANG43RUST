@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bang Bang 43 · Trung Tâm Quản Trị (Admin Panel)</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/login_override/icons/favicon-64.png?v=1">
+  <link rel="shortcut icon" href="/favicon.ico?v=1">
+  <link rel="stylesheet" href="./panel.css?v=9">
+</head>
+<body>
+  <!-- Admin Login Gate (shown until /api/admin-center/auth/status confirms session) -->
+  <div class="ac-auth-gate" id="ac-auth-gate" hidden>
+    <div class="ac-auth-card">
+      <div class="ac-auth-brand">
+        <img src="/html5/assets_fvn/dang_nhap/bangbang43-logo.png?v=2" alt="Bang Bang 43" class="ac-auth-logo">
+        <span class="ac-auth-sub">ADMIN CONTROL CENTER</span>
+        <h1 class="ac-auth-title">Đăng Nhập Quản Trị</h1>
+        <p class="ac-auth-desc">Vui lòng đăng nhập tài khoản quản trị viên để truy cập bảng điều khiển Bang Bang 43.</p>
+      </div>
+
+      <form id="ac-login-form" class="ac-auth-form" autocomplete="on">
+        <div class="ac-field">
+          <label for="ac-login-user">Tên đăng nhập Admin</label>
+          <input id="ac-login-user" name="username" type="text" class="ac-input ac-auth-input" placeholder="Nhập tài khoản quản trị" autocomplete="username" required>
+        </div>
+
+        <div class="ac-field">
+          <label for="ac-login-pass">Mật khẩu</label>
+          <div class="ac-pw-wrap">
+            <input id="ac-login-pass" name="password" type="password" class="ac-input ac-auth-input" placeholder="Nhập mật khẩu quản trị" autocomplete="current-password" required>
+            <button type="button" class="ac-pw-toggle" id="ac-pw-toggle" aria-label="Hiện/ẩn mật khẩu" title="Hiện/ẩn mật khẩu">👁</button>
+          </div>
+        </div>
+
+        <div class="ac-auth-err" id="ac-login-err" hidden role="alert"></div>
+
+        <button type="submit" class="ac-btn is-primary ac-auth-submit" id="ac-login-submit">🔐 Đăng Nhập Quản Trị</button>
+      </form>
+
+      <div class="ac-auth-foot">
+        <span>🛡️ Phiên HttpOnly bảo mật · Tự động bảo vệ API</span>
+        <a href="/" class="ac-auth-link">← Quay lại Game Web</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="ac-app" id="ac-app" hidden>
+    <aside class="ac-sidebar">
+      <div class="ac-brand">
+        <img src="/html5/assets_fvn/dang_nhap/bangbang43-logo.png?v=2" alt="Bang Bang 43" class="ac-logo">
+        <div>
+          <span class="ac-brand-sub">ADMIN CONTROL CENTER</span>
+          <strong class="ac-brand-title">Bang Bang 43</strong>
+        </div>
+      </div>
+
+      <nav class="ac-nav" id="ac-nav" aria-label="Danh mục quản trị">
+        <button type="button" class="ac-nav-item is-active" data-tab="overview"><span class="ic">📊</span><span>Tổng Quan</span></button>
+        <button type="button" class="ac-nav-item" data-tab="users"><span class="ic">👥</span><span>Người Dùng &amp; Ví</span></button>
+        <button type="button" class="ac-nav-item" data-tab="starter"><span class="ic">🎁</span><span>Tài Khoản Mới</span></button>
+        <button type="button" class="ac-nav-item" data-tab="online"><span class="ic">🟢</span><span>Online &amp; Hàng Chờ</span></button>
+        <button type="button" class="ac-nav-item" data-tab="shop"><span class="ic">🛒</span><span>Cửa Hàng (Shop)</span></button>
+        <button type="button" class="ac-nav-item" data-tab="balance"><span class="ic">⚖️</span><span>Cân Bằng Tank</span></button>
+        <button type="button" class="ac-nav-item" data-tab="themes"><span class="ic">🎨</span><span>Theme Sảnh &amp; 4K</span></button>
+        <button type="button" class="ac-nav-item" data-tab="music"><span class="ic">🎵</span><span>Nhạc Nền (YouTube)</span></button>
+        <button type="button" class="ac-nav-item" data-tab="events"><span class="ic">🎉</span><span>Sự Kiện &amp; Gift Code</span></button>
+        <button type="button" class="ac-nav-item" data-tab="rewards"><span class="ic">🎰</span><span>Đổi Quà · Rank · Quay</span></button>
+        <button type="button" class="ac-nav-item" data-tab="mysteryegg"><span class="ic">🥚</span><span>Trứng Ngẫu Nhiên</span></button>
+        <button type="button" class="ac-nav-item" data-tab="mail"><span class="ic">✉️</span><span>Thư Quà &amp; Broadcast</span></button>
+        <button type="button" class="ac-nav-item" data-tab="community"><span class="ic">🏆</span><span>Guild · XH · Boss</span></button>
+        <button type="button" class="ac-nav-item" data-tab="system"><span class="ic">⚙️</span><span>Hệ Thống &amp; Trận Đấu</span></button>
+      </nav>
+
+      <div class="ac-side-foot">
+        <div class="ac-admin-box">
+          <div class="ac-admin-who">
+            <span class="ac-admin-badge">🛡️ ADMIN</span>
+            <strong id="ac-admin-user">admin</strong>
+          </div>
+          <div class="ac-admin-actions">
+            <button type="button" class="ac-btn is-ghost is-sm" id="ac-change-pw-btn">🔑 Đổi MK</button>
+            <button type="button" class="ac-btn is-danger is-sm" id="ac-logout-btn">🚪 Đăng xuất</button>
+          </div>
+        </div>
+        <a href="/" target="_blank" rel="noopener" class="ac-btn is-primary is-block">🎮 Mở Game Web</a>
+        <a href="/admin/buff/" target="_blank" rel="noopener" class="ac-btn is-ghost is-block">🔑 Admin Buff (Key)</a>
+      </div>
+    </aside>
+
+    <div class="ac-main">
+      <header class="ac-header">
+        <div>
+          <h1 id="ac-page-title">Tổng Quan Hệ Thống</h1>
+          <p id="ac-page-sub">Quản lý toàn bộ người chơi, cửa hàng, giao diện sảnh, sự kiện, gift code &amp; máy chủ</p>
+        </div>
+        <div class="ac-header-right">
+          <div class="ac-live-pill" id="ac-live-pill">
+            <span class="ac-dot"></span>
+            <span id="ac-live-text">Máy chủ đang hoạt động</span>
+          </div>
+          <button type="button" class="ac-btn is-ghost" id="ac-refresh-btn">↻ Làm mới</button>
+        </div>
+      </header>
+
+      <div class="ac-toast" id="ac-toast" hidden role="status" aria-live="polite"></div>
+
+      <section class="ac-content" id="ac-view"></section>
+    </div>
+  </div>
+
+  <!-- Generic modal / drawer -->
+  <div class="ac-modal" id="ac-modal" hidden>
+    <div class="ac-modal-bg" id="ac-modal-bg"></div>
+    <div class="ac-modal-card" id="ac-modal-card">
+      <div class="ac-modal-head">
+        <strong id="ac-modal-title">Chi tiết</strong>
+        <button type="button" class="ac-modal-x" id="ac-modal-x">✕</button>
+      </div>
+      <div class="ac-modal-body" id="ac-modal-body"></div>
+    </div>
+  </div>
+
+  <input type="file" id="ac-replace-file" accept="image/png,image/jpeg,image/webp" hidden>
+  <script src="./panel.js?v=32"></script>
+</body>
+</html>

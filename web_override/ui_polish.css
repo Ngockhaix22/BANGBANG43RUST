@@ -1,0 +1,619 @@
+/* BangBang UI Polish — Overrides without modifying D:\BANGBANG */
+
+/* 1. Hide Mobile HUD toggle pill (will auto-detect on touch devices later) */
+.bb-mobile-hud-toggle,
+#bb-mobile-hud-toggle {
+  display: none !important;
+}
+
+/* 2. Hide Battle HUD surrender flag button next to Settings gear */
+.m7-surrender-btn {
+  display: none !important;
+}
+
+/* 3. Hide green online count badge on lobby bottom-right Friends icon */
+.fvn-chat-online-cnt {
+  display: none !important;
+}
+
+/* 4. Glossy 3D BangBang button for "Hủy tìm trận" */
+.m84-team-cancel-search {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  border: 2px solid #8a160c !important;
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, #ff7a6b 0%, #f04030 48%, #c91d12 52%, #a8150c 100%) !important;
+  box-shadow:
+    0 5px 0 #700d06,
+    0 8px 16px rgba(0, 0, 0, 0.48),
+    inset 0 2px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 6px rgba(95, 8, 2, 0.55) !important;
+  color: #ffffff !important;
+  font: 900 13px/16px Tahoma, Arial, sans-serif !important;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+  text-shadow:
+    0 -1px 0 rgba(120, 12, 4, 0.85),
+    0 2px 3px rgba(60, 4, 0, 0.85),
+    1px 0 0 rgba(110, 10, 4, 0.75),
+    -1px 0 0 rgba(110, 10, 4, 0.75) !important;
+  padding: 8px 10px !important;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease !important;
+}
+.m84-team-cancel-search::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 3px;
+  height: 44%;
+  border-radius: 12px 12px 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.08) 100%);
+  pointer-events: none;
+}
+.m84-team-cancel-search:hover:not(:disabled) {
+  filter: brightness(1.09) saturate(1.06);
+  transform: translateY(-1px);
+  box-shadow:
+    0 6px 0 #700d06,
+    0 10px 18px rgba(230, 35, 20, 0.45),
+    inset 0 2px 1px rgba(255, 255, 255, 0.8),
+    inset 0 -3px 6px rgba(95, 8, 2, 0.5) !important;
+}
+.m84-team-cancel-search:active:not(:disabled) {
+  transform: translateY(4px) !important;
+  box-shadow:
+    0 1px 0 #700d06,
+    0 3px 6px rgba(0, 0, 0, 0.45),
+    inset 0 2px 4px rgba(80, 5, 0, 0.5) !important;
+}
+
+/* 5. Garage unowned tanks: dimmed but colorful hex cells + 3D action buttons */
+.m8-garage-cell.is-unowned .m8-garage-cell-portrait {
+  filter: grayscale(0.32) brightness(0.76) contrast(1.04);
+  opacity: 0.96;
+  transition: filter 0.14s ease;
+}
+.m8-garage-cell.is-unowned:hover .m8-garage-cell-portrait,
+.m8-garage-cell.is-unowned[aria-pressed='true'] .m8-garage-cell-portrait {
+  filter: grayscale(0.1) brightness(0.92) contrast(1.05);
+}
+.m8-garage-cell.is-unowned > img:first-child {
+  filter: grayscale(0.35) brightness(0.84);
+}
+/* Mail button unread glow when new giftcode / system mail arrives */
+.fvn-social-item.bb-mail-glow,
+.fvn-social-btn.bb-mail-glow {
+  box-shadow: 0 0 12px 3px rgba(255, 215, 64, 0.9), 0 0 22px 6px rgba(255, 92, 51, 0.55) !important;
+  animation: bbMailPulse 1.2s ease-in-out infinite !important;
+}
+@keyframes bbMailPulse {
+  0%, 100% { filter: brightness(1.05); transform: scale(1); }
+  50% { filter: brightness(1.25); transform: scale(1.07); }
+}
+
+/* 8. Unified BangBang-style floating game ribbons for errors (.m8-error) & status (.m8-account-status / .m8-status) */
+.m8-error {
+  position: absolute !important;
+  left: 50% !important;
+  right: auto !important;
+  top: 74px !important;
+  bottom: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 90 !important;
+  min-width: 280px !important;
+  max-width: 720px !important;
+  width: auto !important;
+  padding: 9px 38px !important;
+  border: 0 !important;
+  border-top: 2px solid #ffd57a !important;
+  border-bottom: 2px solid #ffd57a !important;
+  border-radius: 0 !important;
+  background: linear-gradient(
+    90deg,
+    rgba(130, 22, 18, 0.04) 0%,
+    rgba(148, 28, 22, 0.92) 14%,
+    rgba(166, 36, 26, 0.94) 50%,
+    rgba(148, 28, 22, 0.92) 86%,
+    rgba(130, 22, 18, 0.04) 100%
+  ) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42) !important;
+  color: #fff3b0 !important;
+  font: 900 14px/1.35 Tahoma, "Segoe UI", Arial, sans-serif !important;
+  text-align: center !important;
+  text-shadow:
+    0 1px 3px rgba(45, 4, 0, 0.95),
+    0 0 8px rgba(255, 160, 60, 0.4) !important;
+  cursor: pointer;
+  animation: bbRibbonIn 0.18s ease-out;
+}
+.m8-error:empty,
+.m8-error.bb-dup-hidden {
+  display: none !important;
+}
+
+.m8-account-status,
+.m81-account-native .m8-account-status,
+.m8-account[data-section="inventory"] .m8-account-status,
+.m8-status {
+  position: absolute !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: 14px !important;
+  top: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 80 !important;
+  min-width: 240px !important;
+  max-width: 620px !important;
+  width: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 7px 34px !important;
+  border: 0 !important;
+  border-top: 2px solid #8ae7ff !important;
+  border-bottom: 2px solid #8ae7ff !important;
+  border-radius: 0 !important;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 64, 118, 0.05) 0%,
+    rgba(12, 82, 148, 0.92) 15%,
+    rgba(16, 102, 174, 0.94) 50%,
+    rgba(12, 82, 148, 0.92) 85%,
+    rgba(10, 64, 118, 0.05) 100%
+  ) !important;
+  box-shadow: 0 6px 20px rgba(0, 26, 58, 0.45) !important;
+  color: #fff28c !important;
+  font: 900 13.5px/1.35 Tahoma, "Segoe UI", Arial, sans-serif !important;
+  text-align: center !important;
+  text-shadow:
+    0 1px 3px rgba(0, 22, 52, 0.95),
+    0 0 8px rgba(100, 220, 255, 0.35) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  pointer-events: none !important;
+  transition: opacity 0.28s ease !important;
+}
+.m8-account-status.error,
+.m8-status.error {
+  border-top-color: #ffd57a !important;
+  border-bottom-color: #ffd57a !important;
+  background: linear-gradient(
+    90deg,
+    rgba(130, 22, 18, 0.05) 0%,
+    rgba(148, 28, 22, 0.92) 15%,
+    rgba(166, 36, 26, 0.94) 50%,
+    rgba(148, 28, 22, 0.92) 85%,
+    rgba(130, 22, 18, 0.05) 100%
+  ) !important;
+  color: #fff3b0 !important;
+}
+.m8-account-status:empty,
+.m8-status:empty,
+.m8-account-status.bb-faded,
+.m8-status.bb-faded {
+  display: none !important;
+}
+@keyframes bbRibbonIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.m8-garage-cell.is-unowned .m85-tank-cell-level {
+  color: #cbd5e1 !important;
+  opacity: 0.85;
+}
+.m8-garage-btn-3d {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  cursor: pointer;
+  font: 900 13px/1 Tahoma, Arial, sans-serif;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  box-sizing: border-box;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+}
+.m8-garage-btn-3d::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 2px;
+  height: 46%;
+  border-radius: 14px 14px 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.08) 100%);
+  pointer-events: none;
+}
+.m8-garage-btn-3d.is-green {
+  border: 2px solid #2b6e08;
+  background: linear-gradient(180deg, #b8f235 0%, #7cd315 50%, #58b106 54%, #428f04 100%);
+  box-shadow: 0 4px 0 #266105, 0 6px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  text-shadow: 0 1px 2px #1c4c02, 1px 0 0 #2b6e08, -1px 0 0 #2b6e08, 0 -1px 0 #2b6e08;
+}
+.m8-garage-btn-3d.is-green:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.m8-garage-btn-3d.is-green:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #266105, 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.m8-garage-btn-3d.is-grey {
+  border: 2px solid #5c6b7a;
+  background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 50%, #7c8b9e 54%, #64748b 100%);
+  box-shadow: 0 4px 0 #475569, inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  color: #f1f5f9;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.65);
+  cursor: not-allowed;
+  opacity: 0.88;
+}
+
+/* 6. Player Context Menu Popup (matches classic BangBang player inspect menu) */
+.bb-player-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: transparent;
+}
+.bb-player-menu {
+  position: fixed;
+  z-index: 9501;
+  width: 214px;
+  min-height: 286px;
+  padding: 12px 14px 48px 14px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(240, 251, 255, 0.96) 0%, rgba(215, 241, 253, 0.95) 100%);
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 10px 28px rgba(6, 40, 74, 0.42),
+    0 0 0 1px rgba(56, 152, 212, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+  user-select: none;
+  animation: bbMenuPop 0.11s ease-out;
+}
+@keyframes bbMenuPop {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+.bb-pm-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #f26722;
+  line-height: 1.25;
+  margin-bottom: 3px;
+  word-break: break-word;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.bb-pm-meta {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0e6396;
+  line-height: 1.38;
+}
+.bb-pm-divider {
+  height: 1px;
+  margin: 8px 0 6px;
+  background: linear-gradient(90deg, rgba(14, 99, 150, 0.45), rgba(14, 99, 150, 0.18));
+}
+.bb-pm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bb-pm-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  font: 800 13.5px/1.3 Tahoma, "Segoe UI", Arial, sans-serif;
+  color: #0e6396;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+.bb-pm-item:hover:not(:disabled) {
+  background: rgba(27, 149, 224, 0.16);
+  color: #07466e;
+}
+.bb-pm-item:disabled {
+  color: #9bb0bf;
+  cursor: default;
+}
+.bb-pm-watch-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  min-width: 92px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 2px solid #2a7808;
+  background: linear-gradient(180deg, #b8f12f 0%, #7cd114 50%, #58ad05 55%, #469404 100%);
+  box-shadow: 0 3px 0 #266105, 0 5px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  color: #ffffff;
+  font: 900 12px/1 Tahoma, Arial, sans-serif;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #1c4c02, 1px 0 0 #266105, -1px 0 0 #266105, 0 -1px 0 #266105;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.08s ease, filter 0.1s ease;
+}
+.bb-pm-watch-btn::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 2px;
+  height: 44%;
+  border-radius: 12px 12px 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.06) 100%);
+  pointer-events: none;
+}
+.bb-pm-watch-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.bb-pm-watch-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #266105;
+}
+
+/* 7. Classic BangBang THÀNH TÍCH (Achievements) Tab UI */
+.bb-ach-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #1ea3e8 0%, #128ad4 100%);
+  border: 2px solid #82d7ff;
+  box-shadow: inset 0 2px 8px rgba(0, 56, 102, 0.25);
+  font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+  color: #ffffff;
+}
+.bb-ach-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bb-ach-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bb-ach-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  text-shadow: 0 1px 2px rgba(0, 44, 84, 0.85);
+}
+.bb-ach-stat-label {
+  min-width: 108px;
+  text-transform: uppercase;
+}
+.bb-ach-stat-box {
+  min-width: 72px;
+  padding: 2px 10px;
+  border-radius: 5px;
+  background: rgba(12, 74, 128, 0.65);
+  border: 1px solid rgba(154, 224, 255, 0.72);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e8f8ff;
+}
+.bb-ach-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 18px;
+  background: rgba(8, 70, 126, 0.55);
+  border: 1px solid rgba(135, 214, 255, 0.5);
+}
+.bb-ach-pill {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e2f5ff;
+  padding: 5px 12px;
+  border-radius: 14px;
+  font: 900 11px/1 Tahoma, Arial, sans-serif;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(0, 35, 70, 0.75);
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+.bb-ach-pill:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.bb-ach-pill.is-active {
+  border-color: #2f7d09;
+  background: linear-gradient(180deg, #b5f22e 0%, #7ad113 55%, #59ab05 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 0 #266005, inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 2px #1a4703;
+}
+.bb-ach-list-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: #0c74b8;
+  border: 2px solid #0a578f;
+  box-shadow: inset 0 2px 6px rgba(0, 35, 70, 0.45);
+}
+.bb-ach-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #fff5eb 0%, #ffe6d0 100%);
+  border: 1px solid #f5c396;
+  color: #d95d1e;
+  box-shadow: 0 1px 2px rgba(0, 40, 80, 0.18);
+}
+.bb-ach-row.is-done {
+  background: linear-gradient(180deg, #f1ffe8 0%, #dcf8cc 100%);
+  border-color: #82d14e;
+}
+.bb-ach-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #1a2433;
+  border: 2px solid #7590b0;
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.55);
+}
+.bb-ach-info {
+  flex: 1;
+  min-width: 0;
+}
+.bb-ach-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #de5e19;
+  line-height: 1.25;
+}
+.bb-ach-row.is-done .bb-ach-title {
+  color: #257a0b;
+}
+.bb-ach-desc {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #b85e2a;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+.bb-ach-row.is-done .bb-ach-desc {
+  color: #2f6c1e;
+}
+.bb-ach-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.bb-ach-meta {
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #d95d1e;
+  line-height: 1.38;
+}
+.bb-ach-row.is-done .bb-ach-meta {
+  color: #257a0b;
+}
+.bb-ach-claim-btn {
+  padding: 5px 10px;
+  border-radius: 12px;
+  border: 1px solid #266b05;
+  background: linear-gradient(180deg, #a6ea2c 0%, #5bb207 100%);
+  color: #fff;
+  font: 900 11px/1 Tahoma, Arial, sans-serif;
+  text-shadow: 0 1px 1px #184402;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #215704;
+}
+.bb-ach-claim-btn:hover {
+  filter: brightness(1.08);
+}
+.bb-ach-claimed-tag {
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: rgba(34, 139, 34, 0.14);
+  border: 1px solid rgba(34, 139, 34, 0.4);
+  color: #1f7014;
+  font: 800 10.5px/1 Tahoma, Arial, sans-serif;
+}
+.bb-ach-medal-tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(11, 108, 174, 0.65);
+  border: 1.5px solid #82d7ff;
+  overflow-x: auto;
+}
+.bb-ach-medal-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #d9f3ff;
+  text-shadow: 0 1px 2px #05355a;
+  flex-shrink: 0;
+}
+.bb-ach-medal-slot {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1.5px dashed rgba(154, 224, 255, 0.65);
+  background: rgba(8, 66, 118, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 3px;
+  box-sizing: border-box;
+}
+.bb-ach-medal-slot.is-equipped {
+  border: 2px solid #ffe14d;
+  box-shadow: 0 0 8px rgba(255, 225, 77, 0.65);
+}
+.bb-ach-medal-slot img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.bb-ach-medal-slot.is-locked img {
+  filter: grayscale(1) brightness(0.45);
+  opacity: 0.65;
+}
+/* Prevent long Vietnamese killer tips from overlapping the respawn countdown text */
+.m7-relive-tank .m7-killer-tip {
+  top: 62px !important;
+  height: 74px !important;
+  font-size: 13.5px !important;
+  line-height: 1.3 !important;
+  letter-spacing: 0.3px !important;
+}
+.m7-relive-tank .m7-relive-text {
+  top: 146px !important;
+}
+.m7-relive-tank .m7-relive-vip {
+  top: 176px !important;
+}

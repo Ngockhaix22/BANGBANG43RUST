@@ -1,0 +1,374 @@
+/* Sky Kingdom Match-Accept Modal Redesign — compact & proportional */
+.m813-accept-shade.bb-ready-v2[hidden] {
+  display: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2:not([hidden]) {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  background: radial-gradient(circle at 50% 42%, rgba(36, 114, 214, 0.48), rgba(10, 28, 68, 0.80)) !important;
+  backdrop-filter: blur(5px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 2147483000 !important;
+  pointer-events: auto !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-sunburst {
+  opacity: 0.30 !important;
+  pointer-events: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-wrap {
+  position: relative !important;
+  width: min(630px, 90vw) !important;
+  max-width: 630px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Override fixed 560x412 from m813_ranked.css */
+.m813-accept-shade.bb-ready-v2 .m813-accept-stage {
+  position: relative !important;
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 860 / 595 !important;
+  background: none !important;
+  box-shadow: none !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  filter: drop-shadow(0 14px 28px rgba(8, 28, 76, 0.58)) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-frame-img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: fill !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  z-index: 1 !important;
+}
+
+/* Override fixed left:60px top:146px width:440px height:150px grid from m813_ranked.css */
+.m813-accept-shade.bb-ready-v2 .m813-accept-body {
+  position: absolute !important;
+  top: 28% !important;
+  left: 9.5% !important;
+  right: 9.5% !important;
+  bottom: 20% !important;
+  width: auto !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  z-index: 4 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-team {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-team-sub {
+  display: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slots {
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  justify-items: center !important;
+  align-items: start !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot {
+  position: relative !important;
+  width: 100% !important;
+  max-width: 90px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 4px !important;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-acc-av-box {
+  position: relative !important;
+  width: 74px !important;
+  height: 74px !important;
+  border-radius: 13px !important;
+  background: linear-gradient(180deg, #dff5ff 0%, #9cdbff 100%) !important;
+  border: 2.5px solid #ffffff !important;
+  box-shadow: 0 4px 10px rgba(12, 54, 128, 0.35), inset 0 0 0 1.5px #4da9f6 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot.is-self .m813-acc-av-box {
+  border-color: #ffe761 !important;
+  box-shadow: 0 0 14px rgba(255, 224, 94, 0.9), inset 0 0 0 1.5px #ff9f1c !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot.is-accepted .m813-acc-av-box {
+  box-shadow: 0 4px 10px rgba(22, 163, 74, 0.45), inset 0 0 0 1.5px #38bdf8 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .bb-ready-av-img,
+.m813-accept-shade.bb-ready-v2 .m813-acc-av,
+.m813-accept-shade.bb-ready-v2 .m813-acc-av > img,
+.m813-accept-shade.bb-ready-v2 .m813-acc-av > canvas {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-acc-av[data-bb-hidden="1"],
+.m813-accept-shade.bb-ready-v2 .m813-acc-av-fallback {
+  display: none !important;
+}
+
+/* Number crest badge top-left of avatar */
+.m813-accept-shade.bb-ready-v2 .bb-ready-num {
+  position: absolute !important;
+  top: -6px !important;
+  left: -1px !important;
+  width: 23px !important;
+  height: 23px !important;
+  border-radius: 50% !important;
+  background: linear-gradient(180deg, #ffe259 0%, #f59e0b 100%) !important;
+  border: 2px solid #ffffff !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+  font-size: 11px !important;
+  line-height: 19px !important;
+  text-align: center !important;
+  text-shadow: 0 1px 2px rgba(120, 45, 0, 0.8) !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32) !important;
+  z-index: 6 !important;
+  pointer-events: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="2"] .bb-ready-num,
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="4"] .bb-ready-num,
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="7"] .bb-ready-num,
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="9"] .bb-ready-num {
+  background: linear-gradient(180deg, #93c5fd 0%, #3b82f6 100%) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="5"] .bb-ready-num,
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="6"] .bb-ready-num,
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="8"] .bb-ready-num {
+  background: linear-gradient(180deg, #e879f9 0%, #a855f7 100%) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot[data-bb-slot="3"] .bb-ready-num {
+  background: linear-gradient(180deg, #fdba74 0%, #ea580c 100%) !important;
+}
+
+/* Single green checkmark bottom-right of avatar box */
+.m813-accept-shade.bb-ready-v2 .m813-acc-chk {
+  position: absolute !important;
+  right: 1px !important;
+  bottom: 19px !important;
+  width: 23px !important;
+  height: 23px !important;
+  border-radius: 50% !important;
+  background: linear-gradient(180deg, #65f24d 0%, #16a34a 100%) !important;
+  border: 2px solid #ffffff !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 900 !important;
+  line-height: 19px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35) !important;
+  opacity: 0 !important;
+  transform: scale(0.4) !important;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+  z-index: 6 !important;
+  pointer-events: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot.is-accepted .m813-acc-chk {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-slot.is-declined .m813-acc-chk {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%) !important;
+}
+
+/* Blue pill nameplate directly below avatar */
+.m813-accept-shade.bb-ready-v2 .bb-ready-name {
+  width: 78px !important;
+  padding: 2px 6px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #2b6ee8 0%, #1648b8 100%) !important;
+  border: 1.5px solid #93c5fd !important;
+  color: #ffffff !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 13px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  box-shadow: 0 2px 4px rgba(10, 30, 80, 0.38) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .bb-ready-tag {
+  display: none !important;
+}
+
+/* Timer badge neatly docked at top-right of the outer frame */
+.m813-accept-shade.bb-ready-v2 .m813-accept-ring-wrap {
+  position: absolute !important;
+  top: 6px !important;
+  right: 18px !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  z-index: 10 !important;
+  pointer-events: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-ring {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #1d4ed8 72%, #1e3a8a 100%) !important;
+  border: 3px solid #ffd54f !important;
+  box-shadow: 0 0 0 2px #ffffff, 0 4px 10px rgba(10, 32, 92, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.45) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-ring::before,
+.m813-accept-shade.bb-ready-v2 .m813-accept-ring::after {
+  display: none !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-ring-txt {
+  font-size: 17px !important;
+  font-weight: 900 !important;
+  color: #fff8d6 !important;
+  text-shadow: 0 1.5px 3px rgba(10, 28, 82, 0.9) !important;
+  line-height: 1 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-ready-lbl {
+  display: none !important;
+}
+
+/* Accept button straddling bottom center of the frame */
+.m813-accept-shade.bb-ready-v2 .m813-accept-go {
+  position: absolute !important;
+  top: auto !important;
+  left: 50% !important;
+  bottom: -18px !important;
+  transform: translateX(-50%) !important;
+  width: 256px !important;
+  height: 86px !important;
+  background: url('/login_override/ready_accept/btn_chap_nhan_vao_tran.png') center/contain no-repeat !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  transition: transform 0.14s ease, filter 0.14s ease !important;
+  z-index: 10 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-go:hover:not(:disabled) {
+  transform: translateX(-50%) scale(1.04) !important;
+  filter: brightness(1.07) drop-shadow(0 5px 14px rgba(34, 197, 94, 0.55)) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-go:active:not(:disabled) {
+  transform: translateX(-50%) scale(0.97) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-go.is-accepted {
+  background-image: url('/login_override/ready_accept/bubble_da_san_sang_roi.png') !important;
+  filter: drop-shadow(0 5px 12px rgba(34, 197, 94, 0.45)) !important;
+  cursor: default !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-go-fallback {
+  display: none !important;
+}
+
+/* Decline button cleanly below the accept button */
+.m813-accept-shade.bb-ready-v2 .m813-accept-decline {
+  width: 126px !important;
+  height: 38px !important;
+  background: url('/login_override/ready_accept/btn_tu_choi.png') center/contain no-repeat !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: transparent !important;
+  font-size: 0 !important;
+  cursor: pointer !important;
+  transition: transform 0.14s ease, filter 0.14s ease !important;
+  margin-top: 16px !important;
+  z-index: 10 !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-decline:hover:not(:disabled) {
+  transform: scale(1.06) !important;
+  filter: brightness(1.08) !important;
+}
+
+.m813-accept-shade.bb-ready-v2 .m813-accept-decline:disabled {
+  opacity: 0.45 !important;
+  cursor: default !important;
+}
+
+@media (max-width: 680px) {
+  .m813-accept-shade.bb-ready-v2 .m813-acc-av-box {
+    width: 54px !important;
+    height: 54px !important;
+  }
+  .m813-accept-shade.bb-ready-v2 .bb-ready-name {
+    width: 58px !important;
+    font-size: 9px !important;
+  }
+  .m813-accept-shade.bb-ready-v2 .m813-accept-go {
+    width: 200px !important;
+    height: 68px !important;
+  }
+}

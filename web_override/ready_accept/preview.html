@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Ready Accept Preview — Bang Bang 43</title>
+  <link rel="stylesheet" href="/html5/m813_ranked.css" />
+  <link rel="stylesheet" href="/login_override/ready_accept.css?v=4" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(180deg, #38bdf8 0%, #60a5fa 45%, #1d4ed8 100%);
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div class="m813-accept-shade" data-testid="rank-accept-modal">
+    <div class="m813-accept-wrap">
+      <div class="m813-accept-stage">
+        <img class="m813-accept-frame-img" src="/login_override/ready_accept/frame_da_san_sang.png" alt="Đã sẵn sàng" />
+        <div class="m813-accept-body">
+          <div class="m813-accept-team is-ally">
+            <div class="m813-accept-slots">
+              <div class="m813-accept-slot is-self" id="slot-self"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Khaidz" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player02" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player03" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player04" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player05" /></div><div class="m813-acc-chk">✓</div></div>
+            </div>
+            <div class="m813-accept-team-sub">Phe Ta</div>
+          </div>
+          <div class="m813-accept-ring-wrap">
+            <div class="m813-accept-ring"><span class="m813-accept-ring-txt" id="preview-timer">15s</span></div>
+            <div class="m813-accept-ready-lbl">7/10</div>
+          </div>
+          <div class="m813-accept-team is-enemy">
+            <div class="m813-accept-slots">
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player06" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player07" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player08" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot is-accepted"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player09" /></div><div class="m813-acc-chk">✓</div></div>
+              <div class="m813-accept-slot"><div class="m813-acc-av-box"><img class="m813-acc-av" alt="Player10" /></div><div class="m813-acc-chk">✓</div></div>
+            </div>
+            <div class="m813-accept-team-sub">Phe Địch</div>
+          </div>
+        </div>
+        <button type="button" class="m813-accept-go" id="preview-go"><span class="m813-accept-go-fallback">Chấp nhận vào trận</span></button>
+      </div>
+      <button type="button" class="m813-accept-decline">Từ chối</button>
+    </div>
+  </div>
+  <script src="/login_override/ready_accept.js?v=4"></script>
+  <script>
+    // Live 15s countdown + interactive accept click in preview
+    let secs = 15;
+    const timerEl = document.getElementById('preview-timer');
+    setInterval(() => {
+      secs = secs > 1 ? secs - 1 : 15;
+      if (timerEl) timerEl.textContent = secs + 's';
+    }, 1000);
+    const goBtn = document.getElementById('preview-go');
+    if (goBtn) {
+      goBtn.addEventListener('click', () => {
+        goBtn.classList.add('is-accepted');
+        const selfSlot = document.getElementById('slot-self');
+        if (selfSlot) selfSlot.classList.add('is-accepted');
+      });
+    }
+  </script>
+</body>
+</html>

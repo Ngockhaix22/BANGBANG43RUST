@@ -1,0 +1,24 @@
+{
+  "enabledEvents": {
+    "growth": true,
+    "daily": true,
+    "newbie": true,
+    "destroyer": true,
+    "accum": true,
+    "card": true,
+    "first": true,
+    "quest": true,
+    "vip": true,
+    "daily_act": true,
+    "wheel": true,
+    "exchange": true,
+    "prize": true,
+    "training": true
+  },
+  "chatWelcome": "[Hệ thống] Chào mừng đến với sảnh đảo Bang Bang 43!",
+  "chatWarning": "CẢNH BÁO : LINK WEB NHẬN TANK, XU VÀ CODE TRONG KÊNH CHAT LÀ LỪA ĐẢO, VÀO LÀ MẤT TÀI KHOẢN",
+  "bannerEnabled": false,
+  "bannerText": "",
+  "allowRegister": true,
+  "updatedAt": 1796300802472
+}

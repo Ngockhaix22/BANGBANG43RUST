@@ -1,0 +1,1003 @@
+/* BangBang 43 — Optimized Mobile Battle HUD (Compact Circular MOBA Skills) */
+
+/* Discreet toggle button during battle (desktop/tablet testing; minimal icon when on) */
+.bb-mob-toggle {
+  position: fixed;
+  left: 114px;
+  top: 6px;
+  z-index: 9500;
+  padding: 4px 10px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(110, 215, 255, 0.72);
+  background: rgba(6, 22, 48, 0.86);
+  color: #dff4ff;
+  font: 800 11px/1.2 'Segoe UI', Tahoma, Arial, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.bb-mob-toggle:hover { transform: scale(1.04); background: rgba(16, 48, 96, 0.92); }
+.bb-mob-toggle.is-on {
+  background: linear-gradient(180deg, #1b9e4b, #0e632d);
+  border-color: #8affb0;
+  color: #fff;
+  left: calc(var(--bb-left) + 1.24 * var(--bb-map) + 108px);
+  top: var(--bb-top);
+  padding: 3px 7px;
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  .bb-mob-toggle { opacity: 0.78; }
+}
+
+/* Mobile global touch & viewport polish (prevents rubber-band scroll & accidental text selection) */
+@media (max-width: 960px), (pointer: coarse) {
+  html, body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m8-shell {
+    touch-action: manipulation;
+  }
+  .m8-shell button,
+  .m8-shell a {
+    touch-action: manipulation;
+  }
+}
+
+/* Fullscreen non-blocking HUD overlay during battle */
+.bb-mob-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 9400;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+}
+body.bb-mobile-hud-active .bb-yt-host,
+.bb-mob-hud[hidden] { display: none !important; }
+
+/* Aiming canvas overlay for MOBA drag-to-aim skillshot indicators */
+.bb-mob-aim-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Left thumb virtual joystick (ergonomic size) */
+.bb-mob-joy {
+  position: absolute;
+  left: calc(var(--bb-left) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + min(12vh, 56px));
+  width: clamp(74px, 21vh, 108px);
+  height: clamp(74px, 21vh, 108px);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  z-index: 5;
+}
+.bb-mob-joy:active { cursor: grabbing; }
+.bb-mob-joy-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.88;
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.5));
+  pointer-events: none;
+}
+.bb-mob-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44%;
+  height: 44%;
+  transform: translate(-50%, -50%);
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px rgba(0, 150, 255, 0.78));
+  pointer-events: none;
+  transition: transform 0.03s linear;
+}
+
+/* Bottom-Left: Chat and mini logo */
+.bb-mob-bl {
+  position: absolute;
+  left: var(--bb-left);
+  bottom: max(4px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 5;
+}
+.bb-mob-chat {
+  pointer-events: auto;
+  width: clamp(32px, 4.6vw, 44px);
+  height: clamp(30px, 7.2vh, 40px);
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.bb-mob-chat img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.55));
+}
+.bb-mob-logo {
+  width: clamp(64px, 11vw, 104px);
+  height: clamp(24px, 6.5vh, 42px);
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+/* Bottom-Center: Compact Live HP Bar */
+.bb-mob-bc {
+  position: absolute;
+  left: calc(50% - 24px);
+  bottom: calc(max(5px, env(safe-area-inset-bottom)) + 6px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 5;
+}
+.bb-mob-hp {
+  position: relative;
+  width: clamp(128px, 17vw, 172px);
+  height: clamp(22px, 3.2vw, 30px);
+}
+.bb-mob-hp img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 9px rgba(0, 0, 0, 0.55));
+}
+.bb-mob-hp-text {
+  position: absolute;
+  left: 25%;
+  right: 5%;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(9.5px, 1.25vw, 12.5px);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.94);
+  z-index: 2;
+}
+.bb-mob-hp::after {
+  content: "";
+  position: absolute;
+  right: 3%;
+  top: 19%;
+  bottom: 19%;
+  width: var(--bb-lost, 0%);
+  background: #162649d9;
+  border-radius: 0 5px 5px 0;
+}
+
+/* Bottom-Right: Mobile attack button */
+.bb-mob-combat {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 12px);
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: 224px;
+  height: 204px;
+  pointer-events: none;
+  z-index: 6;
+  transform: scale(var(--bb-wheel));
+  transform-origin: right bottom;
+}
+.bb-mob-combat > * { pointer-events: auto; }
+
+.bb-mob-fire {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.06s ease, filter 0.08s ease;
+}
+.bb-mob-fire img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 14px rgba(255, 130, 0, 0.72));
+  pointer-events: none;
+}
+.bb-mob-fire:active,
+.bb-mob-fire.is-firing {
+  transform: scale(0.9);
+  filter: brightness(1.18);
+}
+
+/* Drag-to-cancel skill zone */
+.bb-mob-cancel {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 136px * var(--bb-wheel));
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 202px * var(--bb-wheel));
+  padding: 7px 14px;
+  border-radius: 22px;
+  background: rgba(165, 22, 32, 0.92);
+  border: 2px solid #ff9999;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 5px 16px rgba(255, 40, 40, 0.55);
+  z-index: 10;
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+  transition: opacity 0.1s ease, transform 0.1s ease, background 0.08s ease;
+}
+.bb-mob-cancel.show { opacity: 1; transform: scale(1); }
+.bb-mob-cancel.hot { background: #e61c2c; transform: scale(1.1); box-shadow: 0 0 20px #ff4040; }
+
+/* Mobile camera & native battle HUD repositioning */
+body.bb-mobile-hud-active {
+  --bb-left: max(8px, env(safe-area-inset-left));
+  --bb-top: max(8px, env(safe-area-inset-top));
+  --bb-map: min(19vh, 11vw, 112px);
+  --bb-wheel: 1;
+}
+body.bb-mobile-hud-active #battle-panel.robo-native .battle-stage {
+  width: 150%;
+  height: 150%;
+  min-height: 0;
+  min-width: 0;
+}
+body.bb-mobile-hud-active #battle-panel.robo-native :is(#battle-canvas, #battle-overlay, #robo-hud-host) {
+  width: calc(100% / 1.5) !important;
+  height: calc(100% / 1.5) !important;
+}
+/* Pin Countdown (3-2-1-GO!) & Postmatch (Victory/Defeat + Scoreboard) to exact viewport, NOT 150% stage */
+html.bb-is-mobile #battle-panel.robo-native :is(.bb-cd-overlay, .m86-postmatch),
+body.bb-mobile-hud-active #battle-panel.robo-native :is(.bb-cd-overlay, .m86-postmatch) {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+}
+html.bb-is-mobile .m86-postmatch-status,
+body.bb-mobile-hud-active .m86-postmatch-status {
+  font-size: 11px !important;
+  bottom: 4px !important;
+}
+.bb-mobile-hud-active #robo-hud-host .m7-robo-hud {
+  width: 100% !important;
+  height: 100% !important;
+}
+body.bb-mobile-hud-active #battle-panel.robo-native #battle-paused {
+  right: calc(100% / 3);
+  bottom: calc(100% / 3 + 70px);
+}
+.bb-mob-map {
+  position: absolute;
+  left: var(--bb-left);
+  top: var(--bb-top);
+  width: calc(1.24 * var(--bb-map));
+  height: var(--bb-map);
+}
+.bb-map-ready .bb-mob-map {
+  outline: 2px solid #ceeaff;
+  border-radius: 9%;
+  box-shadow: inset 0 0 8px 2px #2988ce, 0 1px 5px #001631;
+}
+.bb-mobile-hud-active .m7-roster {
+  top: calc(var(--bb-top) + var(--bb-map) + 6px);
+  transform: scale(var(--bb-row-scale, 0.48));
+  transform-origin: top left;
+}
+.bb-mobile-hud-active .m7-roster-a { left: var(--bb-left); }
+.bb-mobile-hud-active .m7-roster-b {
+  right: max(8px, env(safe-area-inset-right));
+  transform-origin: top right;
+}
+.bb-mobile-hud-active .m7-system {
+  left: calc(var(--bb-left) + 1.24 * var(--bb-map) - 10px);
+  top: var(--bb-top);
+}
+.bb-mobile-hud-active .m7-map-title,
+.bb-mobile-hud-active .m7-self-info,
+.bb-mobile-hud-active .m7-skill-tooltip,
+.bb-mobile-hud-active .m7-tooltip,
+.bb-mobile-hud-active .m85-skill-tooltip,
+.bb-mobile-hud-active #robo-hud-host [role="tooltip"] { display: none !important; }
+.bb-mobile-hud-active .m7-robo-hud .m7-signal {
+  left: calc(var(--bb-left) + 1.24 * var(--bb-map) + 6px + var(--signal-x));
+  bottom: auto;
+  top: calc(var(--bb-top) + 30px);
+  transform: scale(0.76);
+  transform-origin: top left;
+}
+.m7-signal-atk { --signal-x: 0px; }
+.m7-signal-bak { --signal-x: 27px; }
+.m7-signal-mst { --signal-x: 54px; }
+.bb-mobile-hud-active .m7-battle-chat {
+  left: calc(var(--bb-left) + 1.24 * var(--bb-map) + 6px);
+  top: calc(var(--bb-top) + 58px);
+}
+.bb-mobile-hud-active .m7-objective { right: 0; transform: scale(0.72); transform-origin: top right; }
+.bb-mobile-hud-active .m7-kill-feed { right: 4px; top: 24px; transform: scale(0.62); transform-origin: top right; }
+.bb-mobile-hud-active .m7-score { transform: scale(0.8); transform-origin: top center; }
+.bb-mobile-hud-active .m7-buffs {
+  left: 36%;
+  bottom: 42px;
+  transform: scale(0.68);
+  transform-origin: bottom left;
+}
+
+/* ── COMPACT CIRCULAR MOBA SKILL BUTTONS (replaces large square frames) ── */
+.bb-mobile-hud-active .m7-bottom {
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background: none !important;
+}
+.bb-mobile-hud-active .m7-bottom .m7-skill {
+  left: auto !important;
+  top: auto !important;
+  box-sizing: border-box !important;
+  width: 52px !important;
+  height: 52px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  touch-action: none !important;
+  pointer-events: auto !important;
+  background: radial-gradient(circle at 30% 25%, #234978 0%, #0b1c36 78%) !important;
+  border: 2.5px solid #ffd866 !important;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.72),
+    inset 0 0 8px rgba(255, 255, 255, 0.28) !important;
+  right: calc(env(safe-area-inset-right) + 12px + var(--x) * var(--bb-wheel) - 26px);
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--y) * var(--bb-wheel) - 26px);
+  transform: scale(var(--bb-wheel)) !important;
+  transform-origin: center center !important;
+  transition: box-shadow 0.1s ease, filter 0.1s ease;
+}
+
+/* Hide the old native square frame image completely */
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-border {
+  display: none !important;
+}
+/* Clip skill artwork & cooldown masks into a crisp circle */
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-icon,
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-clock,
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-mp-mask,
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-ban,
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-lock {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  pointer-events: none !important;
+}
+/* Clean centered cooldown timer */
+.bb-mobile-hud-active .m7-bottom .m7-skill .m7-skill-time {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 16px !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  text-shadow: 0 1px 4px #000, 0 0 6px #000 !important;
+  pointer-events: none !important;
+  z-index: 4 !important;
+}
+/* Compact key pill at bottom of circular button (hide clunky square bitmap keycap) */
+.bb-mobile-hud-active .m7-bottom .m7-skill img.m7-skill-key {
+  display: none !important;
+}
+.bb-mobile-hud-active .m7-bottom .m7-skill span.m7-skill-key {
+  position: absolute !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: 2px !important;
+  transform: translateX(-50%) !important;
+  padding: 0 5px !important;
+  height: 13px !important;
+  line-height: 13px !important;
+  border-radius: 999px !important;
+  background: rgba(5, 16, 36, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  font-size: 8.5px !important;
+  font-weight: 900 !important;
+  color: #fff !important;
+  letter-spacing: 0.2px !important;
+  z-index: 5 !important;
+  pointer-events: none !important;
+}
+
+/* Tight ergonomic MOBA arc around the 92px circular Attack button */
+/* Order along arc from bottom-left -> mid-left -> top: R -> E -> SPACE */
+/* Skill 1 (R) - lower-left of arc, electric cyan rim */
+.bb-mobile-hud-active .m7-bottom .m7-skill:nth-of-type(1) {
+  --x: 136px;
+  --y: 50px;
+  border-color: #46dcff !important;
+  box-shadow: 0 4px 12px rgba(36, 196, 255, 0.45), inset 0 0 8px rgba(200, 248, 255, 0.35) !important;
+}
+/* Skill 2 (E) - mid-left of arc, warm amber rim */
+.bb-mobile-hud-active .m7-bottom .m7-skill:nth-of-type(2) {
+  --x: 122px;
+  --y: 114px;
+  border-color: #ffbe42 !important;
+  box-shadow: 0 4px 12px rgba(255, 165, 20, 0.45), inset 0 0 8px rgba(255, 240, 180, 0.35) !important;
+}
+/* Skill 3 (SPACE / Ulti) - top of arc, crimson-gold rim */
+.bb-mobile-hud-active .m7-bottom .m7-skill:nth-of-type(3) {
+  --x: 66px;
+  --y: 152px;
+  border-color: #ff6b8b !important;
+  box-shadow: 0 4px 12px rgba(255, 58, 108, 0.45), inset 0 0 8px rgba(255, 210, 220, 0.35) !important;
+}
+/* Skill 4 (Guild Q) - compact circular button next to HP bar, emerald rim */
+.bb-mobile-hud-active .m7-bottom .m7-skill:nth-of-type(4) {
+  right: auto !important;
+  left: calc(50% - 24px + clamp(64px, 8.5vw, 86px) + 6px + 20px * var(--bb-wheel) - 26px) !important;
+  bottom: calc(max(5px, env(safe-area-inset-bottom)) + 20px * var(--bb-wheel) - 26px) !important;
+  border-color: #4ade80 !important;
+  box-shadow: 0 3px 10px rgba(34, 197, 94, 0.45), inset 0 0 6px rgba(187, 247, 208, 0.35) !important;
+  transform: scale(calc(0.76 * var(--bb-wheel))) !important;
+}
+
+.bb-mobile-hud-active .m7-bottom .m7-skill.is-aiming {
+  filter: brightness(1.24) !important;
+  box-shadow: 0 0 18px rgba(255, 255, 255, 0.92), 0 0 26px rgba(56, 189, 248, 0.85) !important;
+}
+.bb-mobile-hud-active .m7-bottom .m7-skill:disabled {
+  filter: grayscale(0.55) brightness(0.75);
+}
+
+/* Responsive scaling for phones (landscape & compact viewports) */
+@media (max-width: 900px), (max-height: 440px) {
+  .bb-mobile-hud-active .m7-score { transform: scale(0.66); }
+  .bb-mobile-hud-active .m7-kill-feed { transform: scale(0.5); }
+  .bb-mobile-hud-active .m7-objective { transform: scale(0.58); }
+  .bb-mob-toggle.is-on {
+    top: calc(var(--bb-top) + 30px);
+    left: calc(var(--bb-left) + 1.24 * var(--bb-map) + 92px);
+  }
+}
+@media (max-width: 680px), (max-height: 360px) {
+  .bb-mobile-hud-active .m7-system { transform: scale(0.76); transform-origin: top left; }
+  .bb-mobile-hud-active .m7-score { transform: scale(0.54); }
+  .bb-mob-joy {
+    width: clamp(66px, 20vh, 88px);
+    height: clamp(66px, 20vh, 88px);
+    bottom: calc(env(safe-area-inset-bottom) + 42px);
+  }
+}
+
+/* ── Mobile Anti-Zoom, Fullscreen Pill, User HUD Scale & Low-Graphics FPS Mode ── */
+html.bb-is-mobile,
+html.bb-is-mobile body {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html.bb-is-mobile #battle-stage,
+html.bb-is-mobile #battle-canvas,
+html.bb-is-mobile #battle-overlay {
+  touch-action: none !important;
+}
+
+/* User HUD scale multiplier (0.70 - 1.30 from Settings -> Đồ họa -> Mobile) */
+body.bb-mobile-hud-active {
+  --bb-user-hud-scale: 1;
+}
+body.bb-mobile-hud-active .bb-mob-joy {
+  transform: scale(var(--bb-user-hud-scale, 1));
+  transform-origin: bottom left;
+}
+/* Portrait and narrow split-screen: keep HP and Guild above the thumbs. */
+@media (max-width: 519px) {
+  .bb-mob-bc { bottom: calc(env(safe-area-inset-bottom) + 186px); }
+  .bb-mobile-hud-active .m7-bottom .m7-skill:nth-of-type(4) {
+    bottom: calc(env(safe-area-inset-bottom) + 171px) !important;
+  }
+  .bb-mob-cancel { bottom: calc(env(safe-area-inset-bottom) + 234px); }
+  .bb-mob-joy { left: var(--bb-left); max-width: 24vw; max-height: 24vw; }
+  .bb-mobile-hud-active .m7-score { transform: scale(0.44); }
+}
+/* Toast tip */
+.bb-mob-toast {
+  position: fixed;
+  left: 50%;
+  top: max(46px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 9950;
+  max-width: min(440px, 88vw);
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: rgba(9, 24, 48, 0.94);
+  border: 1.5px solid rgba(96, 200, 255, 0.7);
+  color: #f0f9ff;
+  font: 700 12.5px/1.35 'Segoe UI', Tahoma, Arial, sans-serif;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+/* Mobile Settings block injected inside Cài đặt -> Đồ họa */
+html.bb-is-mobile .m85-gfx-panel {
+  max-height: 330px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+}
+.bb-mob-settings-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(9, 26, 54, 0.86);
+  border: 1.5px solid rgba(86, 185, 255, 0.48);
+  color: #e6f4ff;
+  font-size: 12px;
+}
+.bb-mob-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 800;
+  color: #7dd3fc;
+  font-size: 12.5px;
+}
+.bb-mob-settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bb-mob-gfx-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bb-mob-pill-btn {
+  flex: 1 1 88px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(125, 211, 252, 0.32);
+  background: rgba(15, 39, 76, 0.85);
+  color: #dbeafe;
+  font: 700 11.5px/1.2 'Segoe UI', Tahoma, Arial, sans-serif;
+  cursor: pointer;
+  text-align: center;
+}
+.bb-mob-pill-btn.is-active {
+  background: linear-gradient(180deg, #2596ff, #1158b8);
+  border-color: #93c5fd;
+  color: #fff;
+}
+.bb-mob-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bb-mob-slider-row label {
+  min-width: 148px;
+  font-weight: 700;
+  color: #e2e8f0;
+  font-size: 11.5px;
+}
+.bb-mob-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: #38bdf8;
+  height: 22px;
+}
+.bb-mob-slider-row output {
+  min-width: 42px;
+  text-align: right;
+  font-weight: 800;
+  color: #fde047;
+  font-size: 12px;
+}
+.bb-mob-actions-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.bb-mob-actions-row button {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(125, 211, 252, 0.45);
+  background: linear-gradient(180deg, #0ea5e9, #0369a1);
+  color: #fff;
+  font: 800 11.5px/1.2 'Segoe UI', Tahoma, Arial, sans-serif;
+  cursor: pointer;
+}
+.bb-mob-actions-row button.is-ghost {
+  background: rgba(30, 58, 102, 0.85);
+  color: #bae6fd;
+}
+
+/* ── Low / Ultra-Low Graphics FPS Boost (strips heavy GPU filters, shadows & particles) ── */
+html[data-bb-low-gfx="1"] .m8-shell *,
+html[data-bb-low-gfx="1"] .bb-mob-hud *,
+html[data-bb-low-gfx="1"] .m7-robo-hud * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+}
+html[data-bb-low-gfx="1"] .fvn-theme-particles,
+html[data-bb-low-gfx="1"] .bb-sky-decor {
+  display: none !important;
+}
+html[data-bb-low-gfx="1"] .bb-mob-hud .bb-mob-fire,
+html[data-bb-low-gfx="1"] .m7-bottom .m7-skill {
+  box-shadow: none !important;
+}
+
+/* ── Responsive 3-2-1-GO! Countdown & Kill Announcement Banner on Mobile ── */
+@media (max-width: 920px), (max-height: 520px) {
+  .bb-cd-vignette,
+  .bb-cd-rays {
+    width: min(74vh, 280px) !important;
+    height: min(74vh, 280px) !important;
+  }
+  .bb-cd-ring,
+  .bb-cd-ring-2 {
+    width: min(36vh, 136px) !important;
+    height: min(36vh, 136px) !important;
+    border-width: 3px !important;
+  }
+  .bb-cd-spark {
+    height: 14px !important;
+    width: 5px !important;
+    --dist: min(34vh, 118px) !important;
+  }
+  .bb-cd-stage {
+    width: min(46vh, 180px) !important;
+    height: min(38vh, 144px) !important;
+  }
+  .bb-cd-img {
+    width: min(34vh, 132px) !important;
+    height: min(34vh, 132px) !important;
+  }
+  .bb-cd-overlay[data-step="go"] .bb-cd-img {
+    width: min(44vh, 174px) !important;
+    height: min(34vh, 132px) !important;
+  }
+  .bb-cd-label {
+    margin-top: 2px !important;
+    padding: 4px 18px !important;
+    font-size: clamp(11px, 3vh, 14px) !important;
+    letter-spacing: 1.3px !important;
+  }
+  .bb-cd-overlay[data-step="go"] .bb-cd-label {
+    font-size: clamp(12px, 3.4vh, 16px) !important;
+    letter-spacing: 1.6px !important;
+  }
+
+  /* Kill Announcement Banner (First Blood / Double / Triple / Ace) — compact & tucked high under scoreboard */
+  .m71-kill-banner {
+    top: 32px !important;
+    transform-origin: top center !important;
+  }
+  .m71-kill-banner.bb-banner-scaled {
+    transform: translateX(-50%) scale(0.38) !important;
+  }
+  .m811-round-banner {
+    top: 36px !important;
+    transform: translateX(-50%) scale(0.44) !important;
+    transform-origin: top center !important;
+  }
+  .m7-kill-feed {
+    top: 22px !important;
+    right: 4px !important;
+    transform: scale(0.46) !important;
+    transform-origin: top right !important;
+  }
+}
+@media (max-width: 680px), (max-height: 380px) {
+  .m71-kill-banner {
+    top: 26px !important;
+  }
+  .m71-kill-banner.bb-banner-scaled {
+    transform: translateX(-50%) scale(0.33) !important;
+  }
+  .m811-round-banner {
+    top: 30px !important;
+    transform: translateX(-50%) scale(0.38) !important;
+  }
+  .m7-kill-feed {
+    transform: scale(0.4) !important;
+  }
+}
+html[data-bb-low-gfx="1"] .bb-cd-rays,
+html[data-bb-low-gfx="1"] .bb-cd-sparks {
+  display: none !important;
+}
+
+/* ── Mobile Responsive Death / Respawn Banner (.m7-relive) ── */
+.bb-mobile-hud-active .m7-relive {
+  position: fixed !important;
+  left: 50% !important;
+  top: 46% !important;
+  bottom: auto !important;
+  margin-left: 0 !important;
+  transform: translate(-50%, -50%) scale(0.56) !important;
+  transform-origin: center center !important;
+  pointer-events: none !important;
+  z-index: 60 !important;
+}
+.bb-mobile-hud-active .m7-relive-tank .m7-killer-tip {
+  top: 62px !important;
+  height: 74px !important;
+  font-size: 13px !important;
+  line-height: 1.28 !important;
+  letter-spacing: 0.3px !important;
+  overflow: hidden !important;
+}
+.bb-mobile-hud-active .m7-relive-tank .m7-relive-text {
+  top: 146px !important;
+  font-size: 19px !important;
+}
+.bb-mobile-hud-active .m7-relive-tank .m7-relive-vip {
+  top: 176px !important;
+  font-size: 13px !important;
+  letter-spacing: 0.6px !important;
+}
+@media (max-width: 720px), (max-height: 380px) {
+  .bb-mobile-hud-active .m7-relive {
+    transform: translate(-50%, -50%) scale(0.46) !important;
+  }
+}
+@media (min-width: 900px) and (min-height: 460px) {
+  .bb-mobile-hud-active .m7-relive {
+    transform: translate(-50%, -50%) scale(0.66) !important;
+  }
+}
+
+/* Browser controls sit outside the scaled game stage. */
+.bb-play-options {
+  box-sizing: border-box;
+  width: min(360px, 92vw);
+  max-height: calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 20px;
+  border: 2px solid white;
+  border-radius: 24px;
+  background: linear-gradient(155deg, #fff 0%, #e0f2ff 90%);
+  box-shadow: 0 0 0 3px #56bcff, 0 18px 58px #001c5d85;
+  color: #123b80;
+  text-align: center;
+  font: 700 14px/1.4 'FvnNunito', system-ui, sans-serif;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.bb-play-options::backdrop { background: #031b49a6; }
+.bb-play-options h2 { font-size: 20px; margin: 0 22px 8px; }
+.bb-play-options p { margin: 0 auto 12px; color: #385b91; }
+.bb-play-options button, .fvn-login-root > [data-bb-display] {
+  font: inherit;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+  color: white;
+  background: linear-gradient(#39bcff, #1253d6);
+  box-shadow: inset 0 1px 3px #fff, 0 3px 0 #163994;
+}
+.bb-play-options [data-play] { width: 100%; margin-top: 7px; }
+.bb-play-options [data-play=full] {
+  background: linear-gradient(#ffcc41, #fc7400);
+  text-shadow: 0 1px 2px #863500;
+  box-shadow: inset 0 1px 3px white, 0 3px 0 #c24a00;
+}
+.bb-play-options [data-play=skip], .bb-play-options .bb-play-x {
+  background: none;
+  color: #215197;
+  box-shadow: none;
+}
+.bb-play-options .bb-play-x { height:44px; padding:0; line-height:1; position:absolute; right: 2px; top: 2px; width:44px; font-size:26px; }
+.bb-play-options button:active { transform: translateY(2px); }
+.fvn-login-root > [data-bb-display] { display: none; }
+@media (max-height: 540px), (max-width: 600px) {
+  .fvn-login-root > [data-bb-display] {
+    display: block;
+    position: fixed;
+    z-index: 12;
+    right: max(6px, env(safe-area-inset-right));
+    top: max(6px, env(safe-area-inset-top));
+    width: 44px;
+    font-size: 26px;
+    height: 44px; padding:0; line-height:1;
+  }
+  .fvn-login-root #bb-sky-fs { display: none; }
+}
+@media (max-height: 360px) {
+  .bb-play-options { padding: 12px 18px; }
+  .bb-play-options h2 { font-size: 18px; margin-bottom: 4px; }
+  .bb-play-options p { margin-bottom: 4px; font-size: 13px; }
+}
+html.bb-is-mobile .m8-shell[data-screen="login"] .fvn-input-wrap input {
+  font-size: 16px !important;
+}
+html.bb-is-mobile .fvn-login-root:focus-within {
+  overflow-y: auto !important;
+  scroll-padding-block: 32px;
+}
+html.bb-is-mobile button.bb-touch-close {
+  scale: var(--bb-close-scale) !important;
+  translate: var(--bb-close-x) var(--bb-close-y) !important;
+  transform-origin: center !important;
+  touch-action: manipulation;
+  z-index: 12;
+}
+html.bb-is-mobile button.bb-touch-close > img { pointer-events: none; }
+html.bb-is-mobile .bb-mob-settings-head [data-bb-display] {
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+/* Use CSS pixels for the lobby dock even with a scaled 1000 x 600 stage. */
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit]:not([hidden]) {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0,1fr)) repeat(4,44px);
+  grid-auto-rows: 44px;
+  align-items: center;
+  justify-items: center;
+  box-sizing: border-box;
+  left: auto !important;
+  top: auto !important;
+  right: calc(var(--bb-inverse) * env(safe-area-inset-right)) !important;
+  bottom: calc(var(--bb-inverse) * env(safe-area-inset-bottom)) !important;
+  width: var(--bb-dock-width) !important;
+  height: auto !important;
+  transform-origin: bottom right;
+  transform: scale(var(--bb-inverse));
+  background: linear-gradient(#184587d9,#09214dec);
+  border-radius: 19px 0 0 0;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > .m8-art { display:none; }
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > button {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 44px !important;
+  padding: 0 !important;
+  touch-action: manipulation;
+  box-sizing: border-box;
+  overflow: hidden !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > .fvn-dock-btn {
+  order: -2;
+  background: linear-gradient(#3ab9ff, #115bcc 60%, #0742a9) !important;
+  box-shadow: inset 0 0 0 1px #80dcff, inset 0 2px 5px #fff8;
+  border: 2px solid #122e64 !important;
+  border-radius: 16px !important;
+  color: white;
+  font: 900 clamp(10px,1.5vw,14px)/1.08 'FvnNunito',system-ui,sans-serif;
+  text-shadow: 0 1px 2px #002772;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > .fvn-dock-btn.is-shop {
+  background: linear-gradient(#ffcf47, #f06d08) !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > button.fvn-dock-btn > img { display:none !important; }
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > .fvn-dock-btn::after { content: attr(aria-label); }
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > [data-testid="m8-nav-inventory"] { order:-1; }
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > button.fvn-hud-circle > img:nth-child(n) {
+  position:absolute !important;
+  inset: 50% auto auto 50% !important;
+  width: 31px !important;
+  height: 31px !important;
+  transform: translate(-50%,-50%) !important;
+  object-fit: contain !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > button.fvn-hud-circle > img:first-child {
+  width: 38px !important;
+  height: 38px !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] .fvn-social-menu {
+  left: auto !important;
+  right: 116px !important;
+  bottom: 48px !important;
+  top: auto !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-compact="true"]:not([hidden]) {
+  grid-template-columns: repeat(6,minmax(0,1fr));
+
+  border-radius: 16px;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-compact="true"] > [data-testid=fvn-nav-social] { grid-column: 3; }
+
+.bb-inset-probe {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .fvn-lobby-chat {
+  left: var(--bb-left-inset, 0px) !important;
+  bottom: calc(44px + var(--bb-chat-lift, 0px)) !important;
+}
+html.bb-is-mobile body:has(.m8-shell:not([hidden]):not([data-screen="lobby"]):not([data-screen="room"])),
+html.bb-is-mobile body:has(.m8-shell .bb-touch-close:not([hidden])) {
+  --bb-player-visibility: hidden;
+}
+html.bb-is-mobile .bb-yt-host { visibility: var(--bb-player-visibility, visible); }
+html.bb-is-mobile .bb-yt-host[data-mode="lobby"]:not(.is-dragged) {
+  bottom: calc(102px + env(safe-area-inset-bottom)) !important;
+  right: calc(10px + env(safe-area-inset-right)) !important;
+}
+html.bb-is-mobile .bb-yt-host .bb-yt-mini-btn { min-width: 32px; min-height: 32px; }
+html.bb-is-mobile .m8-shell[data-screen="login"] .fvn-login-root.bb-keyboard {
+  height: var(--bb-visible-height) !important;
+  align-items: safe center !important;
+  overflow-y: auto !important;
+}
+html.bb-is-mobile .fvn-login-root.bb-keyboard .fvn-portal-canvas {
+  height: auto !important;
+  margin-block: auto;
+}
+html.bb-is-mobile .fvn-login-root.bb-keyboard :is(.bb-sky-bottom, .bb-sky-cta-row, .fvn-portal-logo, [data-bb-display]) {
+  display: none !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > .fvn-hud-circle {
+  background: radial-gradient(circle, #255595 0 47%, #8ddaff 49%, #0b2963 57%, transparent 59%) !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .m8-footer[data-bb-fit] > button.fvn-hud-circle > img:first-child:not(:only-child) {
+  display: none !important;
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .fvn-side-col.is-left {
+  left: calc(5px + var(--bb-left-inset, 0px));
+  transform-origin: top left;
+  transform: scale(var(--bb-side-size, 1));
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .fvn-side-col.is-right {
+  right: calc(5px + var(--bb-right-inset, 0px));
+  transform-origin: top right;
+  transform: scale(var(--bb-side-size, 1));
+}
+html.bb-is-mobile .m8-shell[data-screen="lobby"] .fvn-acts-strip {
+  translate: calc(-1 * var(--bb-right-inset, 0px)) 0;
+}
+/* In portrait, use the space above the islands for a larger event strip. */
+@media (orientation: portrait) and (max-width: 600px) {
+  html.bb-is-mobile .m8-shell[data-screen="lobby"] .fvn-acts-strip {
+    top: 85px;
+    transform-origin: top right;
+    transform: scale(1.68);
+  }
+  html.bb-is-mobile .m8-shell[data-screen="lobby"] .fvn-side-col {
+    top: 238px;
+  }
+}
