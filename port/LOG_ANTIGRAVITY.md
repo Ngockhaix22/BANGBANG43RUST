@@ -293,3 +293,53 @@
 - `src/ranked_queue.rs`:
   - Sửa `solo_bot_fill_allowed` luôn trả `true` cho mọi mức điểm (tắt giới hạn chặn điền bot từ mốc Vàng ≥ 1.300 điểm). Nếu có ≥ 2 người chơi thật cùng tìm trong thời gian chờ 15s thì vẫn ưu tiên ghép chung với nhau; nếu chỉ có 1 người tìm sau 15s thì tự điền bot 5v5 để không bị treo chờ mãi mãi.
 - Kiểm chứng: `cargo test` PASS (139/139 test) + deploy gia tăng lên VPS.
+
+## 2026-12-18 — Merge & Local Test Setup: Skin SSS Naruto Cửu Vĩ Lục Đạo V2 (`3004416`)
+- Đã kiểm tra và gộp toàn bộ 17 file của skin **Naruto · Cửu Vĩ Lục Đạo V2 (SSS — ID `3004416`)** từ `D:\BANGBANG_RUST_AG` vào `D:\BANGBANG_RUST`:
+  - `src/tank_skins.rs`: đăng ký `level-look:3004416` dành riêng cho Naruto (`10000044`), kèm test `kurama_is_naruto_only`.
+  - `web_override/html5/kurama/`: `garage.webp` (48 khung 24 FPS), `atlas.webp` (36 khung trận + 6 hiệu ứng), `portrait.webp`, 4 icon kỹ năng (`b/e/k/r.webp`), `skin.js`.
+  - `web_override/html5/{tank_level_evolution.js,m8_garage.js,m8_assets.js,m6_assets.js,m7_robo_hud.js,battle_view.js}` & `web_override/pick_tank.js`.
+  - `tools/deploy_vps.sh`: chuẩn bị sẵn rule proxy nginx cho `/html5/kurama/.+` và 4 file JS mới (`m6_assets.js`, `m7_robo_hud.js`, `m8_assets.js`, `tank_level_evolution.js`) khi nào deploy VPS.
+- Kiểm chứng: `node --check` 8/8 file JS OK; `merge_from_ag.sh --apply` PASS (139/139 test Rust trong 27.9s). Chưa deploy VPS.
+
+## 2026-12-18 — Update Kurama SSS Skill Effects (`skills.webp`) & V2 Gara Portrait (`portrait.webp`) in Local
+- Đã kiểm tra (`node --check` + khớp SHA-256 `skills.webp`) và gộp bộ hiệu ứng kỹ năng mới của **Naruto · Cửu Vĩ Lục Đạo SSS (`3004416`)**: `kurama/skills.webp`, `kurama/skin.js`, `battle_view.js`, `m6_assets.js`.
+- Đã đồng bộ ảnh đại diện tĩnh `kurama/portrait.webp` sang bản V2 (khớp hoàn toàn với `kurama/garage.webp` động 48 khung 24 FPS trong Gara, ô chọn tank và phòng chờ).
+
+## 2026-12-18 — Replace Kurama SSS Space & Skill E Projectile Sprites + Room Animation Fix
+- `web_override/html5/kurama/skill_space.webp` (6 khung `172×172` = `1032×172`): vòng xoáy 9 đuôi lửa + Rasengan lõi xanh + 3 ngọc đen xoay cho cả lúc tụ lực Space (`case 8`) lẫn khi đạn Space (`318301`) bay.
+- `web_override/html5/kurama/skill_e.webp` (2 hàng × 6 khung `180×224` = `1080×448`, tự lật trái/phải theo hướng bắn): Cáo Cửu Vĩ lửa lao tới (chuyển từ bóng lửa sang dạng 9 đuôi + vòng ngọc đen) cho đạn kỹ năng E (`318211`).
+- `web_override/html5/kurama/skin.js` & `m6_assets.js`: nối & preload sẵn `spaceAtlas` + `skillEAtlas`, đồng thời bật animation 48 khung 24 FPS trong cả phòng chờ (`size >= 55`).
+
+## 2026-12-18 — Ranked Leaderboard Real-time & Badge Icons + Remove Military Stats + Guild Leave/Active Skill Fixes
+- **Real-time Ranked Leaderboard & Badge Icons** (`src/db.rs`, `src/ranked.rs`, `web_override/html5/m8_account_ui.js`):
+  - Removed `LIMIT 100 ORDER BY tank_cnt DESC` bottleneck via `DbStore::list_all_public_hero_map()` (2-query fast loader with no cap) so every real player appears immediately on the Ranked leaderboard regardless of tank count.
+  - Fixed `rank_type` from `sec.id` (`1..17`) to `sec.section_type` (`1..6`) so Bronze/Silver/Gold/Platinum/Diamond/Commander badge icons map 1:1 to `flow.sectionIcon1..6`, and set `rank_name` to `sec.name`.
+  - Disabled stale client cache reuse for `leaderboard` / `ownRank` queries so opening/switching tabs always fetches live data.
+- **Remove Military Rank (`Quân Hàm`) Stat Bonuses** (`src/ws_adapter.rs`, `web_override/html5/m81_military.js`, `web_override/html5/m8_account_ui.js`, `tests/html5_protocol_tests.rs`):
+  - Stripped `military_star` (`0`) and `military` from human combat loadouts in `launch_battle_for_room` (zero HP/ATK/Armor/Pen/CDR bonus in battle while preserving visual Quân Hàm badge/stars).
+  - Updated Quân Hàm UI (`m81_military.js`) and Profile (`m8_account_ui.js`) to show `+0` / `0,0%` and remove the military stat table.
+- **Guild Leave Cleanup & Active Skill Learning** (`src/guilds.rs`, `src/player_loadout.rs`, `web_override/html5/m81343_guild_skills.js`, `web_override/html5/m8_account_ui.js`):
+  - Added `clear_member_guild_skills()` on `leave_guild`, `C_GUILD_KICK`, and `join_member_tx` to wipe `learned`, `slots`, and `worlds.state["guild_build"]`; filtered stale unresearched slots in `guild_snapshot_packets` and disabled stale `worlds.state["guild_build"]` fallback in `player_loadout.rs` when `guild_members` exists.
+  - Removed legacy `nCharLevelMin` (Lv.11–18) lock in `C_GUILD_LEARN`, `m81343_guild_skills.js`, and `m8_account_ui.js` so members can learn any researched active Guild skill (`Tán Xạ`, `Mưa Sương`, `Khiên Thép`, etc.) immediately.
+- **Verification**: `tools/parallel/merge_from_ag.sh --apply` — 141/141 tests passed (including 2 new regression tests in `ranked.rs` & `guilds.rs` and full E2E `html5_protocol_tests`), merged into `D:\BANGBANG_RUST`.
+
+## 2026-12-18 — Server-Backed Cumulative Login Days & Growth Quest State Sync
+- **Server (`src/preview_proxy.rs`)**:
+  - Added `vn_today_ymd()` (UTC+7 Vietnam date) and `touch_and_load_event_state()` storing deduplicated login dates in `settings["events_login_days:<pid>"]`, with automatic migration preserving existing `newbie:*` claims so players who claimed Day 1 earlier immediately advance to Day 2 today.
+  - Updated `GET /api/events/state` to return `{ success, claimed, login_days, today }` and `POST /api/events/claim` to enforce `login_days >= req_day` for `newbie` and return updated `claimed` + `login_days`.
+- **Client (`web_override/html5/fvn_events.js`)**:
+  - Replaced `localStorage`-only tracking (`getClaimedGrowth`, `getClaimedNewbie`, `getSignedDays().size`) with live server-backed `loadEventsState()` synced on lobby login, account switch, and opening `growth` / `newbie` panels.
+  - Auto-selects the next claimable Newbie milestone and updates tab notification badges accurately from server state.
+- **Verification**: `tools/parallel/merge_from_ag.sh --apply` — 142/142 tests passed (including `event_login_days_persists_across_days_and_migrates_claimed_newbie`), merged into `D:\BANGBANG_RUST`.
+
+## 2026-12-18 — Zero Ctrl+Shift+R Cache-Busting & Battle Halo Loading Fix
+- **Root Cause on VPS**:
+  1. `www/html5/index.html` has `<script type="importmap" id="m813-runtime-importmap">` pinning `m83_battle_halo.js`, `m812_halos.js`, `fvn_events.js`, etc. to hardcoded `?v=bb43-local4-6`.
+  2. VPS nginx bypassed cache only on `^/html5/...` while the live site runs at root `/` (`bangbang43.space/m83_battle_halo.js`), causing Cloudflare to cache old `m83_battle_halo.js` and custom halo battle atlases for 4 hours (`max-age=14400`) and browsers for 30 days (`immutable`), failing `binding.custom` or SHA-256 verification in battle.
+- **Permanent Fix (`src/preview_proxy.rs`, `web_override/html5/m83_battle_halo.js`, `m8_ui.js`, `m8_account_ui.js`)**:
+  - Added `rewrite_index_override_versions()` to auto-compute per-file SHA-256 hashes (`?v=ov-<10hex>`) for every `web_override/html5/*.js` and dynamically rewrite `m813-runtime-importmap`, `modulepreload`, and `fvn_events.js` script tags inside `index.html` (which always sends `Cache-Control: no-store`).
+  - Added `versioned_halo_url()` appending `?v=<sha12>` to all custom halo atlas PNG URLs in `m812_halo_catalog.json` & `m83_battle_halo_catalog.json`.
+  - Updated `m83_battle_halo.js` to fetch `./m83_battle_halo_catalog.json?v=bb43-halo-2` with `{ cache: 'no-store' }` and removed hardcoded `?v=3/4/5` imports in `m8_ui.js` / `m8_account_ui.js`.
+  - Upgraded `Cache-Control` in `preview_proxy.rs` to `no-store, no-cache, must-revalidate, max-age=0` for unversioned overrides & catalogs, and `public, max-age=31536000, immutable` for `?v=ov-` / content-hashed PNGs.
+- **Verification**: 142/142 tests passed, merged via `tools/parallel/merge_from_ag.sh --apply`.

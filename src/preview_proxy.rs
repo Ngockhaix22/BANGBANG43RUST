@@ -46,7 +46,7 @@ fn anti_devtools_enabled() -> bool {
     }
 }
 
-const CORE_MODULE_PRELOADS: &str = "\n  <link rel=\"modulepreload\" href=\"./app.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./net.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./sixcube.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./protocol_m8.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./room_protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_ui.js?contacts=1&ov=4&v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_ui_helpers.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_connection.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_flow_state.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_account_state.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_account_protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_account_ui.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_assets.js?v=bb43-hb-1\">\n  <link rel=\"modulepreload\" href=\"./m84_flow.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81337_rooms_ui.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81337_rooms_protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81337_connection.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81345_shop_ui.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./fvn_events.js?v=bb43-p6-1\">";
+const CORE_MODULE_PRELOADS: &str = "\n  <link rel=\"modulepreload\" href=\"./app.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./net.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./sixcube.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./protocol_m8.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./room_protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_ui.js?contacts=1&ov=4&v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_ui_helpers.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_connection.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_flow_state.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_account_state.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_account_protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_account_ui.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m8_assets.js?v=bb43-hb-1\">\n  <link rel=\"modulepreload\" href=\"./m84_flow.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81337_rooms_ui.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81337_rooms_protocol.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81337_connection.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./m81345_shop_ui.js?v=bb43-p6-1\">\n  <link rel=\"modulepreload\" href=\"./fvn_events.js?ev=2&v=bb43-local4-6\">";
 
 #[derive(Debug, Clone)]
 pub struct PreviewProxyConfig {
@@ -630,8 +630,17 @@ async fn handle_http_or_ws(mut client: TcpStream, rt: Arc<ProxyRuntime>) {
         let cache_ctrl =
             if is_rez_xor || path_only.starts_with("/rez/") || path_only.starts_with("/rez_bin/") {
                 "public, max-age=604800, immutable"
-            } else if is_override_file || is_halo_catalog_json || ext == "html" || ext == "htm" {
-                "no-cache"
+            } else if is_halo_catalog_json || ext == "html" || ext == "htm" {
+                "no-store, no-cache, must-revalidate, max-age=0"
+            } else if is_override_file {
+                if raw_target.contains("?v=ov-")
+                    || ((ext == "png" || ext == "webp" || ext == "jpg" || ext == "jpeg")
+                        && raw_target.contains("?v="))
+                {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-store, no-cache, must-revalidate, max-age=0"
+                }
             } else if ext == "js" || ext == "css" {
                 if raw_target.contains("?v=") || raw_target.contains("&v=") {
                     "public, max-age=86400"
@@ -644,7 +653,7 @@ async fn handle_http_or_ws(mut client: TcpStream, rt: Arc<ProxyRuntime>) {
 
         // Fast-path RAM lookup (zero disk read & zero re-gzip on repeated/parallel module loads)
         let cached_hit: Option<(String, Arc<Vec<u8>>, Option<Arc<Vec<u8>>>)> =
-            if meta_opt.is_some() && !is_halo_catalog_json {
+            if meta_opt.is_some() && !is_halo_catalog_json && !is_html5_index {
                 static_cache().read().ok().and_then(|c| {
                     let e = c.entries.get(&cache_key)?;
                     if e.mtime_secs == mtime_secs && e.src_len == src_len {
@@ -690,6 +699,7 @@ async fn handle_http_or_ws(mut client: TcpStream, rt: Arc<ProxyRuntime>) {
                                 }
                                 html =
                                     html.replace("./m8_ui.js?v=", "./m8_ui.js?contacts=1&ov=4&v=");
+                                html = rewrite_index_override_versions(html);
                                 let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=7\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=1\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/chill_event/chill_event.css?v=8\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=1\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=4\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=4\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=4\"></script>\n  <script defer src=\"/login_override/chill_event/chill_event.js?v=8\"></script>\n</head>";
                                 if html.contains("</head>") {
                                     html = html.replacen("</head>", inject, 1);
@@ -2379,20 +2389,15 @@ async fn handle_local_api(
         },
         "/api/events/state" => match (db, authed_session()) {
             (Some(store), Some(sess)) => {
-                let key = format!("events_claimed:{}", sess.profile_id);
-                let data: serde_json::Value = store
-                    .with_conn(|c| {
-                        let raw: Option<String> = c
-                            .query_row("SELECT value FROM settings WHERE name=?1", [&key], |r| {
-                                r.get(0)
-                            })
-                            .ok();
-                        Ok(raw
-                            .and_then(|s| serde_json::from_str(&s).ok())
-                            .unwrap_or_else(|| serde_json::json!({})))
-                    })
-                    .unwrap_or_else(|_| serde_json::json!({}));
-                serde_json::json!({ "success": true, "claimed": data })
+                let (claimed, login_days, today) = store
+                    .with_conn(|c| Ok(touch_and_load_event_state(c, sess.profile_id)))
+                    .unwrap_or_else(|_| (serde_json::Map::new(), 1, vn_today_ymd()));
+                serde_json::json!({
+                    "success": true,
+                    "claimed": serde_json::Value::Object(claimed),
+                    "login_days": login_days,
+                    "today": today,
+                })
             }
             _ => {
                 status_line = "401 Unauthorized";
@@ -2588,19 +2593,27 @@ async fn handle_local_api(
                                 }));
                             }
                         }
-                        let skey = format!("events_claimed:{}", pid);
-                        let mut claimed: serde_json::Map<String, serde_json::Value> = c
-                            .query_row("SELECT value FROM settings WHERE name=?1", [&skey], |r| {
-                                r.get::<_, String>(0)
-                            })
-                            .ok()
-                            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                            .and_then(|v| v.as_object().cloned())
-                            .unwrap_or_default();
+                        let (mut claimed, login_days, _today) = touch_and_load_event_state(c, pid);
+                        if kind == "newbie" {
+                            let req_day = tier_id.parse::<i64>().unwrap_or(1);
+                            if login_days < req_day {
+                                return Ok(serde_json::json!({
+                                    "success": false,
+                                    "login_days": login_days,
+                                    "claimed": serde_json::Value::Object(claimed),
+                                    "message": format!(
+                                        "Cần tích lũy đăng nhập đủ {} ngày (hiện tại: {}/{}).",
+                                        req_day, login_days, req_day
+                                    ),
+                                }));
+                            }
+                        }
                         if claimed.get(&claim_key).and_then(|v| v.as_bool()) == Some(true) {
                             return Ok(serde_json::json!({
                                 "success": false,
                                 "already_claimed": true,
+                                "login_days": login_days,
+                                "claimed": serde_json::Value::Object(claimed),
                                 "message": "Bạn đã nhận mốc quà này rồi.",
                             }));
                         }
@@ -2618,10 +2631,11 @@ async fn handle_local_api(
                                 }
                             }
                         }
+                        let skey = format!("events_claimed:{}", pid);
                         claimed.insert(claim_key.clone(), serde_json::json!(true));
                         c.execute(
                             "INSERT INTO settings(name,value) VALUES(?1,?2) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
-                            rusqlite::params![&skey, serde_json::Value::Object(claimed).to_string()],
+                            rusqlite::params![&skey, serde_json::Value::Object(claimed.clone()).to_string()],
                         )
                         .map_err(|e| e.to_string())?;
                         let msg = if kind == "growth" {
@@ -2643,6 +2657,8 @@ async fn handle_local_api(
                             "silver_added": add_silver,
                             "gift_added": add_gift,
                             "touched_containers": touched_containers,
+                            "login_days": login_days,
+                            "claimed": serde_json::Value::Object(claimed),
                             "wallet": { "cash": cur[0], "silver": cur[1], "gift": cur[2] },
                             "message": msg,
                         }))
@@ -3946,6 +3962,106 @@ async fn handle_local_api(
     .await
 }
 
+/// Returns the current calendar date in UTC+7 (Vietnam time) as `"YYYY-MM-DD"`.
+fn vn_today_ymd() -> String {
+    let secs = (crate::sixcube::now_unix_ms() / 1000) as i64;
+    let z = (secs + 7 * 3600).div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02}", year, m, d)
+}
+
+/// Loads `events_claimed:{pid}` and persistently records today's VN calendar login date
+/// in `events_login_days:{pid}` so cumulative login days survive day changes & browser switches.
+fn touch_and_load_event_state(
+    conn: &rusqlite::Connection,
+    profile_id: u64,
+) -> (serde_json::Map<String, serde_json::Value>, i64, String) {
+    let skey = format!("events_claimed:{}", profile_id);
+    let claimed: serde_json::Map<String, serde_json::Value> = conn
+        .query_row("SELECT value FROM settings WHERE name=?1", [&skey], |r| {
+            r.get::<_, String>(0)
+        })
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+
+    let today = vn_today_ymd();
+    let lkey = format!("events_login_days:{}", profile_id);
+    let existing_raw: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE name=?1", [&lkey], |r| {
+            r.get(0)
+        })
+        .ok();
+
+    let (mut dates, base_offset, mut dirty) = match existing_raw
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+    {
+        Some(v) => {
+            let ds: Vec<String> = v
+                .get("dates")
+                .and_then(|x| x.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|it| it.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let off = v
+                .get("base_offset")
+                .and_then(|x| x.as_i64())
+                .unwrap_or(0)
+                .max(0);
+            (ds, off, false)
+        }
+        None => {
+            // Migrate accounts that already claimed newbie milestones before server-side day tracking:
+            // preserve their highest claimed milestone as prior days so today increments to the next day.
+            let max_claimed_day = claimed
+                .iter()
+                .filter_map(|(k, v)| {
+                    if v.as_bool() == Some(true) {
+                        k.strip_prefix("newbie:")?.parse::<i64>().ok()
+                    } else {
+                        None
+                    }
+                })
+                .max()
+                .unwrap_or(0);
+            (Vec::new(), max_claimed_day, true)
+        }
+    };
+
+    if !dates.iter().any(|d| d == &today) {
+        dates.push(today.clone());
+        dirty = true;
+    }
+
+    if dirty {
+        let payload = serde_json::json!({
+            "dates": dates,
+            "base_offset": base_offset,
+            "last_login": today,
+        });
+        let _ = conn.execute(
+            "INSERT INTO settings(name,value) VALUES(?1,?2) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+            rusqlite::params![&lkey, payload.to_string()],
+        );
+    }
+
+    let login_days = (base_offset + dates.len() as i64).max(1);
+    (claimed, login_days, today)
+}
+
 /// Builds the exact `/api/lobby-theme` public payload expected by `fvn_events.js::pollLobbyTheme`
 /// and `applyLobbyThemeToShell` (including `success: true`, `theme.image`, `theme.buildings`, `theme.ui`, `effectiveParticles`).
 fn build_public_lobby_theme_payload(db: Option<&crate::db::DbStore>) -> serde_json::Value {
@@ -4230,7 +4346,7 @@ pub fn patch_custom_halo_catalog(path_only: &str, data: Vec<u8>) -> Vec<u8> {
         if let Some(halos) = doc.get_mut("halos").and_then(|v| v.as_object_mut()) {
             let build_layer =
                 |slug: &str, kind: &str, layer: &serde_json::Value| -> serde_json::Value {
-                    let url = layer
+                    let raw_url = layer
                         .get("url")
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
@@ -4241,6 +4357,7 @@ pub fn patch_custom_halo_catalog(path_only: &str, data: Vec<u8>) -> Vec<u8> {
                         .get("sha256")
                         .and_then(|v| v.as_str())
                         .unwrap_or_default();
+                    let url = versioned_halo_url(raw_url, sha256);
                     let fw = layer
                         .get("frameWidth")
                         .and_then(|v| v.as_u64())
@@ -4345,7 +4462,7 @@ pub fn patch_custom_halo_catalog(path_only: &str, data: Vec<u8>) -> Vec<u8> {
                 map.insert(item_id.to_string(), serde_json::json!(buff_id));
             }
             if let Some(buffs) = doc.get_mut("buffs").and_then(|v| v.as_object_mut()) {
-                let url = bat.get("url").and_then(|v| v.as_str()).unwrap_or_default();
+                let raw_url = bat.get("url").and_then(|v| v.as_str()).unwrap_or_default();
                 let w = bat.get("width").and_then(|v| v.as_u64()).unwrap_or(0);
                 let h = bat.get("height").and_then(|v| v.as_u64()).unwrap_or(0);
                 let bytes = bat.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -4353,6 +4470,7 @@ pub fn patch_custom_halo_catalog(path_only: &str, data: Vec<u8>) -> Vec<u8> {
                     .get("sha256")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
+                let url = versioned_halo_url(raw_url, sha256);
                 let fw = bat
                     .get("frameWidth")
                     .and_then(|v| v.as_u64())
@@ -4406,7 +4524,7 @@ pub fn patch_custom_halo_catalog(path_only: &str, data: Vec<u8>) -> Vec<u8> {
                         "resource": {
                             "logical": format!("login_override/halos/{}/battle", slug),
                             "sourcePath": format!("web_override/halos/{}/{}_battle_atlas.png", slug, slug),
-                            "url": url,
+                            "url": format!("/login_override/halos/{}/{}.swf", slug, slug),
                             "exists": true,
                             "category": "swf",
                             "bytes": bytes,
@@ -4447,6 +4565,105 @@ pub fn patch_custom_halo_catalog(path_only: &str, data: Vec<u8>) -> Vec<u8> {
     }
 
     serde_json::to_vec(&doc).unwrap_or(data)
+}
+
+fn versioned_halo_url(url: &str, sha256: &str) -> String {
+    let tag: String = sha256.chars().take(12).collect();
+    if url.is_empty() || tag.is_empty() || url.contains('?') {
+        url.to_string()
+    } else {
+        format!("{}?v={}", url, tag)
+    }
+}
+
+/// Computes short content hashes (`ov-<10hex>`) for every JS file in `web_override/html5/`
+/// and rewrites `m813-runtime-importmap`, `modulepreload`, and `<script src="./fvn_events.js?...">`
+/// inside `index.html` so browsers & Cloudflare load updated overrides automatically without Ctrl+Shift+R.
+fn rewrite_index_override_versions(mut html: String) -> String {
+    use sha2::{Digest, Sha256};
+
+    let ov_dir = web_override_root().join("html5");
+    let Ok(rd) = std::fs::read_dir(&ov_dir) else {
+        return html;
+    };
+    let mut versions: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !fname.ends_with(".js") {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(&path) {
+            let mut h = Sha256::new();
+            h.update(&bytes);
+            let digest = h.finalize();
+            let mut hex = String::with_capacity(10);
+            for b in digest.iter().take(5) {
+                hex.push_str(&format!("{:02x}", b));
+            }
+            versions.insert(fname.to_string(), format!("ov-{}", hex));
+        }
+    }
+    if versions.is_empty() {
+        return html;
+    }
+
+    // 1. Rewrite `<script type="importmap" id="m813-runtime-importmap">...</script>`
+    let start_marker = "<script type=\"importmap\" id=\"m813-runtime-importmap\">";
+    if let Some(s_idx) = html.find(start_marker) {
+        let json_start = s_idx + start_marker.len();
+        if let Some(rel_end) = html[json_start..].find("</script>") {
+            let json_end = json_start + rel_end;
+            if let Ok(mut imap) =
+                serde_json::from_str::<serde_json::Value>(&html[json_start..json_end])
+            {
+                if let Some(imports) = imap.get_mut("imports").and_then(|v| v.as_object_mut()) {
+                    for (fname, ver) in &versions {
+                        let key = format!("./{}", fname);
+                        let val = format!("./{}?v={}", fname, ver);
+                        imports.insert(key, serde_json::Value::String(val));
+                    }
+                    if let Ok(new_json) = serde_json::to_string_pretty(&imap) {
+                        html = format!(
+                            "{}\n{}\n{}",
+                            &html[..json_start],
+                            new_json,
+                            &html[json_end..]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Rewrite direct `<script type="module" src="./fvn_events.js?...">` and `<link rel="modulepreload" ...>`
+    for (fname, ver) in &versions {
+        let prefix = format!("./{}?", fname);
+        let mut cursor = 0usize;
+        while let Some(pos) = html[cursor..].find(&prefix) {
+            let abs = cursor + pos;
+            let after = abs + prefix.len();
+            if let Some(qend_rel) = html[after..].find('"') {
+                let qend = after + qend_rel;
+                let slice = &html[after..qend];
+                if !slice.contains(&format!("v={}", ver)) && !slice.contains('\n') {
+                    let replacement = format!("v={}", ver);
+                    html.replace_range(after..qend, &replacement);
+                    cursor = after + replacement.len();
+                    continue;
+                }
+            }
+            cursor = after;
+        }
+    }
+
+    html
 }
 
 fn guess_mime(path: &Path) -> &'static str {
@@ -4569,7 +4786,23 @@ mod tests {
                     .len(),
                 64
             );
+            assert!(
+                b["resource"]["url"].as_str().unwrap().ends_with(".swf"),
+                "outer resource.url must end with .swf so BattleAssets.loadResource loads derived.asset"
+            );
+            assert!(
+                b["resource"]["derived"]["asset"]["url"]
+                    .as_str()
+                    .unwrap()
+                    .contains("?v="),
+                "battle halo atlas URL must carry content-hash ?v= to bypass Cloudflare/browser cache"
+            );
         }
+
+        let sample_html = "<script type=\"importmap\" id=\"m813-runtime-importmap\">{\"imports\":{\"./m83_battle_halo.js\":\"./m83_battle_halo.js?v=old\"}}</script><script type=\"module\" src=\"./fvn_events.js?v=old\"></script>";
+        let rewritten = rewrite_index_override_versions(sample_html.to_string());
+        assert!(rewritten.contains("./m83_battle_halo.js?v=ov-"));
+        assert!(rewritten.contains("./fvn_events.js?v=ov-"));
 
         // Equip validation accepts all custom halos while keeping bot RNG SUPPORTED_HALOS at 6
         assert_eq!(crate::player_loadout::SUPPORTED_HALOS.len(), 6);
@@ -4582,6 +4815,71 @@ mod tests {
             let parsed = crate::account_ops::parse_halo_payload(&body).unwrap();
             assert_eq!(parsed, ("tank-uuid-1".to_string(), id));
         }
+    }
+
+    #[test]
+    fn event_login_days_persists_across_days_and_migrates_claimed_newbie() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_event_days_test_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = crate::db::DbStore::open(&tmp).expect("open db");
+        let u1 = db.register("ev_user_new", "secret123").expect("u1");
+        let u2 = db.register("ev_user_mig", "secret123").expect("u2");
+
+        // Brand-new user: day 1 on first login, stays day 1 on repeated same-day checks
+        let (c1, d1, today) = db
+            .with_conn(|c| Ok(touch_and_load_event_state(c, u1.profile_id)))
+            .unwrap();
+        assert!(c1.is_empty());
+        assert_eq!(d1, 1);
+        let (_, d1_again, _) = db
+            .with_conn(|c| Ok(touch_and_load_event_state(c, u1.profile_id)))
+            .unwrap();
+        assert_eq!(d1_again, 1);
+
+        // Simulate next day by replacing saved date with an earlier date -> increments to 2!
+        db.with_conn_mut(|c| {
+            let lkey = format!("events_login_days:{}", u1.profile_id);
+            c.execute(
+                "UPDATE settings SET value=?1 WHERE name=?2",
+                rusqlite::params![
+                    serde_json::json!({"dates":["2026-12-01"],"base_offset":0}).to_string(),
+                    &lkey
+                ],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        let (_, d2, t2) = db
+            .with_conn(|c| Ok(touch_and_load_event_state(c, u1.profile_id)))
+            .unwrap();
+        assert_eq!(t2, today);
+        assert_eq!(d2, 2);
+
+        // Legacy user who already claimed newbie:1 & growth:lv5 before migration -> immediately gets login_days=2 and preserves growth:lv5
+        db.with_conn_mut(|c| {
+            let skey = format!("events_claimed:{}", u2.profile_id);
+            c.execute(
+                "INSERT INTO settings(name,value) VALUES(?1,?2)",
+                rusqlite::params![
+                    &skey,
+                    serde_json::json!({"newbie:1": true, "growth:lv5": true}).to_string()
+                ],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        let (cmig, dmig, _) = db
+            .with_conn(|c| Ok(touch_and_load_event_state(c, u2.profile_id)))
+            .unwrap();
+        assert_eq!(cmig.get("growth:lv5").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(cmig.get("newbie:1").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(dmig, 2);
+
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 

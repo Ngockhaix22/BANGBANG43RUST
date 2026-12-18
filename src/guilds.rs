@@ -165,6 +165,26 @@ fn save_account(conn: &Connection, profile_id: u64, val: &Value) -> Result<(), S
     .map_err(|e| e.to_string())
 }
 
+fn clear_member_guild_skills(conn: &Connection, profile_id: u64) {
+    let mut acc = load_account(conn, profile_id);
+    acc["learned"] = json!({});
+    acc["slots"] = json!({});
+    let _ = save_account(conn, profile_id, &acc);
+    if let Some(mut ws) = world_state_for(conn, profile_id) {
+        if ws
+            .get("guild_build")
+            .and_then(|v| v.as_object())
+            .map_or(false, |m| !m.is_empty())
+        {
+            ws["guild_build"] = json!({});
+            let _ = conn.execute(
+                "UPDATE worlds SET state=?1 WHERE profile_id=?2",
+                params![ws.to_string(), profile_id as i64],
+            );
+        }
+    }
+}
+
 fn name_checked(raw: &str) -> Result<String, String> {
     let clean = raw.trim();
     if clean.is_empty() || clean.as_bytes().len() > 24 || clean.chars().any(|c| (c as u32) < 32) {
@@ -380,6 +400,7 @@ fn join_member_tx(
     if cnt >= 10 {
         return Err("Đội đã đủ 10 thành viên.".to_string());
     }
+    clear_member_guild_skills(conn, target);
     let mut acc = load_account(conn, target);
     let mdata = json!({
         "joined": now,
@@ -560,6 +581,7 @@ pub fn leave_guild(db: &DbStore, profile_id: u64) -> Result<(), String> {
             params![profile_id as i64],
         )
         .map_err(|e| e.to_string())?;
+        clear_member_guild_skills(conn, profile_id);
         if gdata.get("vice").and_then(|v| v.as_u64()) == Some(profile_id) {
             gdata["vice"] = json!(0);
         }
@@ -1035,7 +1057,8 @@ pub fn guild_snapshot_packets(db: &DbStore, profile_id: u64) -> Vec<Vec<u8>> {
                 }
 
                 // 4. S1832 guildResearch
-                out.push(encode_skill_map(S_GUILD_RESEARCH, v.get("research").and_then(|x| x.as_object())));
+                let research_map = v.get("research").and_then(|x| x.as_object());
+                out.push(encode_skill_map(S_GUILD_RESEARCH, research_map));
 
                 // 5. S1816 guildApplications (leader / vice)
                 if is_officer(&v, profile_id, false) {
@@ -1063,10 +1086,31 @@ pub fn guild_snapshot_packets(db: &DbStore, profile_id: u64) -> Vec<Vec<u8>> {
                     }
                     out.push(sixcube::encode_sixcube_frame(S_GUILD_APPLICATIONS, &wa.finish()).unwrap());
                 }
+                // Filter stale/unresearched slots from previous guilds against current guild research
+                let mut filtered_acc = acc.clone();
+                if let Some(slots_obj) = filtered_acc.get_mut("slots").and_then(|x| x.as_object_mut()) {
+                    let learned_obj = acc.get("learned").and_then(|x| x.as_object());
+                    slots_obj.retain(|_, sv| {
+                        let Some(arr) = sv.as_array() else { return false; };
+                        let Some(sg) = arr.first().and_then(|x| x.as_u64()) else { return false; };
+                        let key = sg.to_string();
+                        let l_lv = learned_obj.and_then(|m| m.get(&key)).and_then(|x| x.as_u64()).unwrap_or(0);
+                        let r_lv = research_map.and_then(|m| m.get(&key)).and_then(|x| x.as_u64()).unwrap_or(0);
+                        l_lv > 0 && r_lv > 0
+                    });
+                }
+                out.push(encode_skill_map(sixcube::S_GUILD_SKILLS, acc.get("learned").and_then(|x| x.as_object())));
+                out.push(encode_slots_s1350(&filtered_acc));
+                out.push(encode_limits_s1045(&acc));
+                return Ok(());
             }
         }
-        out.push(encode_skill_map(sixcube::S_GUILD_SKILLS, acc.get("learned").and_then(|x| x.as_object())));
-        out.push(encode_slots_s1350(&acc));
+        // Not currently in any guild: send empty learned skills and equipped slots (exact 3-packet C_SYNC shape).
+        let mut empty_acc = acc.clone();
+        empty_acc["learned"] = json!({});
+        empty_acc["slots"] = json!({});
+        out.push(encode_skill_map(sixcube::S_GUILD_SKILLS, None));
+        out.push(encode_slots_s1350(&empty_acc));
         out.push(encode_limits_s1045(&acc));
         Ok(())
     });
@@ -1317,6 +1361,7 @@ pub fn handle_guild_packet(
                         params![target_pid as i64],
                     )
                     .map_err(|e| e.to_string())?;
+                    clear_member_guild_skills(conn, target_pid);
                     if vice == target_pid {
                         gdata["vice"] = json!(0);
                         let _ = conn.execute(
@@ -1793,16 +1838,10 @@ pub fn handle_guild_packet(
                         .and_then(|m| m.get(&group.to_string()))
                         .and_then(|v| v.as_u64())
                         .unwrap_or(0) as u32;
-                    let (_, _, char_lv_min, need_merit, _) = guild_skill_row(conn, group, next_lv)
+                    let (_, _, _char_lv_min, need_merit, _) = guild_skill_row(conn, group, next_lv)
                         .ok_or_else(|| "Kỹ năng đã đạt cấp tối đa.".to_string())?;
                     if next_lv > researched {
                         return Err("Guild chưa nghiên cứu cấp kỹ năng này.".to_string());
-                    }
-                    let char_lv = world_state_for(conn, profile_id)
-                        .and_then(|v| v.get("level").and_then(|x| x.as_u64()))
-                        .unwrap_or(1) as u32;
-                    if char_lv < char_lv_min {
-                        return Err("Nhân vật chưa đủ cấp học kỹ năng.".to_string());
                     }
                     let merit = mdata.get("merit").and_then(|v| v.as_i64()).unwrap_or(0);
                     if merit < need_merit {
@@ -2248,6 +2287,109 @@ mod tests {
 
         leave_guild(&db, member.profile_id).expect("member leave");
         leave_guild(&db, leader.profile_id).expect("leader leave");
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn guild_active_skill_learn_without_char_level_gate_and_leave_clears_skills() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_guild_skills_test_{}.sqlite3",
+            sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let leader = db.register("gskill_leader", "secret123").expect("leader");
+        let member = db.register("gskill_member", "secret123").expect("member");
+
+        // Seed minimal client_GuildSkillTemplate_table + client_SkillTemplate_table for Tán Xạ (1900, nCharLevelMin=13, type=2)
+        db.with_conn_mut(|conn| {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS client_GuildSkillTemplate_table (
+                    nGuildSkillId TEXT, nLevel TEXT, nNeedGuildLevel TEXT,
+                    nResearchFee TEXT, nCharLevelMin TEXT, nNeedMerit TEXT, nSkillTpltPvpId TEXT
+                );
+                CREATE TABLE IF NOT EXISTS client_SkillTemplate_table (
+                    nId TEXT, nType TEXT, szName TEXT
+                );
+                INSERT INTO client_GuildSkillTemplate_table VALUES ('1900', '1', '1', '4100', '13', '10', '510401');
+                INSERT INTO client_SkillTemplate_table VALUES ('510401', '2', 'Tán Xạ (Chủ động)');",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .expect("seed skill tables");
+
+        // Set member char level to 1 (well below legacy nCharLevelMin=13) and give guild enough coin
+        let gid = create_guild(&db, leader.profile_id, "ActiveSkillGuild").expect("create");
+        let _ = apply_or_join_guild(&db, member.profile_id, gid).expect("join");
+        db.with_conn_mut(|conn| {
+            conn.execute(
+                "UPDATE guilds SET data = json_set(data, '$.coin', 50000) WHERE id=?1",
+                params![gid],
+            )
+            .map_err(|e| e.to_string())?;
+            conn.execute(
+                "UPDATE guild_members SET data = json_set(data, '$.merit', 5000) WHERE profile=?1",
+                params![member.profile_id as i64],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .expect("fund guild");
+
+        // Leader researches Tán Xạ (1900)
+        let mut wr = BinWriter::new();
+        wr.u32(1900);
+        let _ = handle_guild_packet(&db, leader.profile_id, C_GUILD_RESEARCH, &wr.finish());
+
+        // Lv.1 member learns Tán Xạ (1900), unlocks slot 1, and equips it
+        let mut wl = BinWriter::new();
+        wl.u32(1900);
+        let _ = handle_guild_packet(&db, member.profile_id, C_GUILD_LEARN, &wl.finish());
+        let mut wu = BinWriter::new();
+        wu.u32(1);
+        let _ = handle_guild_packet(&db, member.profile_id, C_GUILD_UNLOCK_SLOT, &wu.finish());
+        let mut we = BinWriter::new();
+        we.u32(1).u32(1900).u32(1);
+        let _ = handle_guild_packet(&db, member.profile_id, C_GUILD_EQUIP_SKILL, &we.finish());
+
+        // Verify learned & equipped in DB
+        let acc_before = db
+            .with_conn(|c| Ok(load_account(c, member.profile_id)))
+            .unwrap();
+        assert_eq!(acc_before["learned"]["1900"].as_u64(), Some(1));
+        assert_eq!(acc_before["slots"]["1"], json!([1900, 1]));
+
+        // Leave guild -> MUST clear learned, slots, and worlds.state.guild_build
+        leave_guild(&db, member.profile_id).expect("member leave");
+        let acc_after = db
+            .with_conn(|c| Ok(load_account(c, member.profile_id)))
+            .unwrap();
+        assert_eq!(acc_after["learned"], json!({}));
+        assert_eq!(acc_after["slots"], json!({}));
+
+        // Verify load_player_info does NOT carry over stale guild_build after leaving
+        db.with_conn_mut(|c| {
+            c.execute(
+                "UPDATE worlds SET state = json_set(state, '$.guild_build', json('{\"passive\":[500101]}')) WHERE profile_id=?1",
+                params![member.profile_id as i64],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .expect("inject stale guild_build");
+        let info = crate::player_loadout::load_player_info(
+            &db,
+            member.profile_id,
+            "gskill_member",
+            10000001,
+            1,
+            0,
+            0,
+        );
+        assert!(
+            info.guild.is_null(),
+            "leaving guild must remove all guild skills from combat loadout"
+        );
+
         let _ = std::fs::remove_file(&tmp);
     }
 }

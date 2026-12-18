@@ -253,6 +253,12 @@ const store = {
   xmas: null,
   xmasLoading: false,
   xmasBusyOffer: '',
+  eventsLoaded: false,
+  eventsLoading: false,
+  eventsAccountId: '',
+  serverClaimedGrowth: new Set(),
+  serverClaimedNewbie: new Set(),
+  serverLoginDays: 1,
 };
 
 function storageKey(suffix) {
@@ -268,8 +274,67 @@ function writeSet(key, set) {
 }
 const getSignedDays = () => readSet(storageKey('sign_days'));
 const getClaimedChests = () => readSet(storageKey('sign_chests'));
-const getClaimedGrowth = () => readSet(`fvn_ev_${(store.charName || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_')}_growth_v2`);
-const getClaimedNewbie = () => readSet(`fvn_ev_${(store.charName || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_')}_newbie`);
+const getClaimedGrowth = () => store.serverClaimedGrowth;
+const getClaimedNewbie = () => store.serverClaimedNewbie;
+
+function applyServerEventState(data) {
+  if (!data || typeof data !== 'object') return;
+  const claimedObj = data.claimed && typeof data.claimed === 'object' ? data.claimed : null;
+  if (claimedObj) {
+    const gSet = new Set();
+    const nSet = new Set();
+    for (const [k, v] of Object.entries(claimedObj)) {
+      if (v !== true) continue;
+      if (k.startsWith('growth:')) gSet.add(k.slice(7));
+      else if (k.startsWith('newbie:')) {
+        const d = Number(k.slice(7));
+        if (Number.isFinite(d) && d > 0) nSet.add(d);
+      }
+    }
+    store.serverClaimedGrowth = gSet;
+    store.serverClaimedNewbie = nSet;
+  }
+  if (Number.isFinite(Number(data.login_days)) && Number(data.login_days) >= 1) {
+    store.serverLoginDays = Math.max(1, Math.floor(Number(data.login_days)));
+  }
+  store.eventsLoaded = true;
+}
+
+let _eventsFetchPromise = null;
+let _eventsWantAutoPickNewbie = false;
+
+async function loadEventsState(rerender = true, autoPickNewbie = false) {
+  if (autoPickNewbie) _eventsWantAutoPickNewbie = true;
+  if (_eventsFetchPromise) return _eventsFetchPromise;
+  store.eventsLoading = true;
+  _eventsFetchPromise = (async () => {
+    try {
+      const res = await fetch('/api/events/state', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
+        applyServerEventState(data);
+        store.eventsAccountId = store.charAccountId || store.eventsAccountId;
+        if (_eventsWantAutoPickNewbie) {
+          _eventsWantAutoPickNewbie = false;
+          const nextIdx = NEWBIE_STAGES.findIndex(st => store.serverLoginDays >= st.day && !store.serverClaimedNewbie.has(st.day));
+          if (nextIdx >= 0) store.newbiePick = nextIdx;
+        }
+        refreshBadges();
+        if (!overlay.hidden && (store.activeTab === 'growth' || store.activeTab === 'newbie')) {
+          renderModal();
+        }
+      }
+    } catch {}
+    finally {
+      store.eventsLoading = false;
+      _eventsFetchPromise = null;
+    }
+  })();
+  return _eventsFetchPromise;
+}
+// Preload immediately if session cookie is already present.
+loadEventsState(false, false);
 
 function isTabDue(tabId) {
   const today = new Date().getDate();
@@ -278,7 +343,11 @@ function isTabDue(tabId) {
     const claimed = getClaimedGrowth();
     return GROWTH_ROWS.some(r => store.charLevel >= r.level && !claimed.has(r.id));
   }
-  if (tabId === 'newbie') return !getClaimedNewbie().has(1);
+  if (tabId === 'newbie') {
+    const claimed = getClaimedNewbie();
+    const days = Math.max(1, Number(store.serverLoginDays) || 1);
+    return NEWBIE_STAGES.some(st => days >= st.day && !claimed.has(st.day));
+  }
   if (tabId === 'first') return true;
   return false;
 }
@@ -1898,6 +1967,7 @@ function renderGrowthPanel() {
   stage.append(tx(`Cấp hiện tại: Lv.${store.charLevel}`, 46, 114, { size: 14, color: '#ffe878', weight: 900 }));
 
   const claimed = getClaimedGrowth();
+  if (!store.eventsLoaded && !store.eventsLoading) loadEventsState(true, false);
   const list = el('div', 'fvn-grow-list');
   for (const row of GROWTH_ROWS) {
     const item = el('div', 'fvn-grow-row');
@@ -1926,7 +1996,8 @@ function renderGrowthPanel() {
             return;
           }
           claimed.add(row.id);
-          writeSet(`fvn_ev_${(store.charName || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_')}_growth_v2`, claimed);
+          if (out?.claimed || out?.login_days) applyServerEventState(out);
+          if (out?.wallet) window.fvnSyncLiveWallet?.(out.wallet);
           showToast(out?.message || `Đã nhận Quà Trưởng Thành (${row.title})!`);
           if (out?.success) playItemAcquire(row.rewards.map(([name, qty, icon]) => ({ name, quantity: qty, iconUrl: icon })));
           refreshBadges();
@@ -1948,7 +2019,7 @@ function renderNewbiePanel() {
   const stage = makeStage(813, 543, `${P}/nb_frame.png`);
   stage.append(sprBtn(`${P}/nb_close.png`, 776, 31, 24, 24, 'Đóng', closeModal));
   const claimed = getClaimedNewbie();
-  const loginDays = Math.max(1, getSignedDays().size || 1);
+  const loginDays = Math.max(1, Number(store.serverLoginDays) || 1);
 
   NEWBIE_STAGES.forEach((st, idx) => {
     const [bx, by, isBig] = NEWBIE_BOXES[idx];
@@ -2019,7 +2090,7 @@ function renderNewbiePanel() {
           return;
         }
         claimed.add(picked.day);
-        writeSet(`fvn_ev_${(store.charName || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_')}_newbie`, claimed);
+        if (out?.claimed || out?.login_days) applyServerEventState(out);
         if (out?.wallet) window.fvnSyncLiveWallet?.(out.wallet);
         showToast(out?.message || `Đã nhận Quà Tân Thủ Ngày ${picked.day}!`);
         if (out?.success) playItemAcquire(picked.rewards.slice(0, 6).map(([name, qty, iconUrl]) => ({ name, quantity: qty, iconUrl, isGold: picked.day >= 7 })));
@@ -2369,6 +2440,8 @@ window.fvnOpenEvents = (tabId) => {
   overlay.hidden = false;
   renderModal();
   if (store.activeTab === 'vip') loadVipStatus(true);
+  if (store.activeTab === 'growth') loadEventsState(true, false);
+  if (store.activeTab === 'newbie') loadEventsState(true, true);
   if (store.activeTab === 'christmas' || store.activeTab === 'bonfire') loadChristmasStatus(false);
 };
 
@@ -3564,7 +3637,12 @@ window.fvnSyncLobbyState = (state) => {
     store.vipPoints = 0;
     store.vipClaimed = [];
     store.vipDaysLeft = 0;
+    store.eventsLoaded = false;
+    store.serverClaimedGrowth = new Set();
+    store.serverClaimedNewbie = new Set();
+    store.serverLoginDays = 1;
     loadVipStatus(false);
+    loadEventsState(false, false);
     window.fvnRestartLobbyChat?.();
   } else {
     const wsPts = Number(ch.vipPoints) || 0;
@@ -3572,6 +3650,9 @@ window.fvnSyncLobbyState = (state) => {
     const explicitLv = Number(ch.vipLevel ?? ch.vip);
     if (Number.isFinite(explicitLv) && explicitLv > (store.vipLevel || 0)) {
       store.vipLevel = explicitLv;
+    }
+    if (!store.eventsLoaded || (acctId && store.eventsAccountId !== acctId)) {
+      loadEventsState(false, false);
     }
   }
   refreshBadges();

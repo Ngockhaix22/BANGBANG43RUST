@@ -2457,15 +2457,64 @@ impl DbStore {
     }
 
     pub fn list_public_hero_ranks(&self) -> Vec<serde_json::Value> {
+        let mut rows: Vec<(u64, i64, serde_json::Value)> = self
+            .list_all_public_hero_rows_with_tank_cnt();
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        rows.into_iter()
+            .enumerate()
+            .map(|(idx, (_, _, mut v))| {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.insert("char_rank".into(), serde_json::json!(idx + 1));
+                }
+                v
+            })
+            .collect()
+    }
+
+    pub fn list_all_public_hero_map(&self) -> std::collections::HashMap<u64, serde_json::Value> {
+        self.list_all_public_hero_rows_with_tank_cnt()
+            .into_iter()
+            .map(|(pid, _, v)| (pid, v))
+            .collect()
+    }
+
+    fn list_all_public_hero_rows_with_tank_cnt(&self) -> Vec<(u64, i64, serde_json::Value)> {
         let conn = self.conn.lock().expect("db mutex poisoned");
         let mut out = Vec::new();
+        // Fast single-pass aggregation of tank counts + primary tank per profile (no N+1, no LIMIT 100).
+        let mut tank_counts: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+        let mut primary_tanks: std::collections::HashMap<i64, (u32, u32, u32, u32)> =
+            std::collections::HashMap::new();
+        if let Ok(mut gstmt) =
+            conn.prepare("SELECT profile_id, tank_id, data FROM garage ORDER BY profile_id ASC, ordinal ASC")
+        {
+            if let Ok(grows) = gstmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)? as u32,
+                    r.get::<_, String>(2)?,
+                ))
+            }) {
+                for (pid, tid, d) in grows.flatten() {
+                    *tank_counts.entry(pid).or_insert(0) += 1;
+                    primary_tanks.entry(pid).or_insert_with(|| {
+                        let dv: serde_json::Value =
+                            serde_json::from_str(&d).unwrap_or_else(|_| serde_json::json!({}));
+                        (
+                            tid,
+                            dv.get("level").and_then(|x| x.as_u64()).unwrap_or(1) as u32,
+                            dv.get("external_id").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
+                            dv.get("halo_id").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
+                        )
+                    });
+                }
+            }
+        }
         let Ok(mut stmt) = conn.prepare(
-            "SELECT c.profile_id, c.username, w.state,
-                    (SELECT COUNT(*) FROM garage g WHERE g.profile_id = c.profile_id) AS tank_cnt
+            "SELECT c.profile_id, c.username, COALESCE(w.state, '{}')
              FROM characters c
-             JOIN worlds w ON w.profile_id = c.profile_id
-             ORDER BY tank_cnt DESC, c.profile_id ASC
-             LIMIT 100",
+             LEFT JOIN worlds w ON w.profile_id = c.profile_id
+             ORDER BY c.profile_id ASC",
         ) else {
             return out;
         };
@@ -2474,54 +2523,43 @@ impl DbStore {
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
-                r.get::<_, i64>(3)?,
             ))
         }) else {
             return out;
         };
-        for (idx, (pid, uname, st, tank_cnt)) in rows.flatten().enumerate() {
+        for (pid, uname, st) in rows.flatten() {
             let prof = Self::parse_world_state_db(&conn, pid as u64, &uname, &st);
-            // Look up primary tank in garage
-            let (main_tank, main_lv, main_ext, halo_id) = conn
-                .query_row(
-                    "SELECT tank_id, data FROM garage WHERE profile_id = ?1 ORDER BY ordinal ASC LIMIT 1",
-                    params![pid],
-                    |r| Ok((r.get::<_, i64>(0)? as u32, r.get::<_, String>(1)?)),
-                )
-                .ok()
-                .map(|(tid, d)| {
-                    let dv: serde_json::Value =
-                        serde_json::from_str(&d).unwrap_or_else(|_| serde_json::json!({}));
-                    (
-                        tid,
-                        dv.get("level").and_then(|x| x.as_u64()).unwrap_or(1) as u32,
-                        dv.get("external_id").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
-                        dv.get("halo_id").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
-                    )
-                })
+            let tank_cnt = tank_counts.get(&pid).copied().unwrap_or(0);
+            let (main_tank, main_lv, main_ext, halo_id) = primary_tanks
+                .get(&pid)
+                .copied()
                 .unwrap_or((DEFAULT_TANK_ID, 1, 0, 0));
             let stars = (tank_cnt.max(1) * 3) as u64;
-            out.push(serde_json::json!({
-                "char_rank": idx + 1,
-                "char_oid": pid,
-                "char_uuid": prof.char_uuid,
-                "char_name": prof.name,
-                "char_level": prof.level,
-                "char_sex": prof.sex,
-                "char_avatar": prof.avatar_id,
-                "char_vip": prof.vip_level,
-                "char_elo": prof.elo,
-                "char_point": stars,
-                "all_point": stars,
-                "military_name": if stars >= 30 { "Đại Tướng" } else if stars >= 15 { "Trung Tá" } else { "Thiếu Úy" },
-                "guild_name": "",
-                "team_name": "",
-                "char_teamname": "",
-                "char_maintank": main_tank,
-                "char_maintank_l": main_lv,
-                "char_maintank_e": main_ext,
-                "halo_id": halo_id,
-            }));
+            out.push((
+                pid as u64,
+                tank_cnt,
+                serde_json::json!({
+                    "char_rank": 0,
+                    "char_oid": pid,
+                    "char_uuid": prof.char_uuid,
+                    "char_name": prof.name,
+                    "char_level": prof.level,
+                    "char_sex": prof.sex,
+                    "char_avatar": prof.avatar_id,
+                    "char_vip": prof.vip_level,
+                    "char_elo": prof.elo,
+                    "char_point": stars,
+                    "all_point": stars,
+                    "military_name": if stars >= 30 { "Đại Tướng" } else if stars >= 15 { "Trung Tá" } else { "Thiếu Úy" },
+                    "guild_name": "",
+                    "team_name": "",
+                    "char_teamname": "",
+                    "char_maintank": main_tank,
+                    "char_maintank_l": main_lv,
+                    "char_maintank_e": main_ext,
+                    "halo_id": halo_id,
+                }),
+            ));
         }
         out
     }

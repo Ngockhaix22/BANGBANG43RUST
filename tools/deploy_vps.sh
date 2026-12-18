@@ -116,23 +116,37 @@ if [ "$UPLOAD_COUNT" -gt 0 ]; then
   echo "[deploy] upload done"
 fi
 
-# 3b. Ensure nginx proxies custom halo JS & JSON catalogs to Rust (idempotent, zero downtime)
+# 3b. Ensure nginx proxies all web_override HTML5 JS/Kurama assets & halo JSON catalogs on BOTH / and /html5/
 ssh -o BatchMode=yes "$VPS_HOST" "python3 -" <<'PY'
-import pathlib, subprocess
+import pathlib, re, subprocess
 
 cfg_path = pathlib.Path('/etc/nginx/sites-available/bangbang')
 if cfg_path.is_file():
-    s = cfg_path.read_text(encoding='utf-8')
-    old_re = 'location ~ ^/html5/(?:battle_view|fvn_events|m81327_pve_room|m81337_rooms_ui|m84_flow|m84_shop|m8_account_ui|m8_garage|m8_ui)\\.js$ {'
-    new_re = 'location ~ ^/html5/(?:(?:battle_view|fvn_events|m812_halos|m81327_pve_room|m81337_rooms_ui|m83_battle_halo|m84_flow|m84_shop|m8_account_ui|m8_garage|m8_ui)\\.js|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {'
-    if old_re in s:
-        s = s.replace(old_re, new_re, 1)
-        cfg_path.write_text(s, encoding='utf-8')
-        subprocess.run(['nginx', '-t'], check=True)
-        subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
-        print('[deploy] nginx updated & reloaded for custom halo catalogs!')
-    elif 'm812_halo_catalog' in s:
-        print('[deploy] nginx custom halo proxy already active')
+    orig = cfg_path.read_text(encoding='utf-8')
+    new_block = '''    location ~ ^/(?:html5/)?(?:kurama/.+|(?:battle_view|fvn_events|m6_assets|m7_robo_hud|m8_assets|m812_halos|m81327_pve_room|m81337_rooms_ui|m81343_guild_skills|m81_military|m83_battle_halo|m84_flow|m84_shop|m8_account_ui|m8_garage|m8_ui|tank_level_evolution)\\.js|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {
+        proxy_pass http://127.0.0.1:18083;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }'''
+    pattern = re.compile(
+        r'    location ~ \^/(?:\(\?:html5/\)\?|html5/)\(\?:[^\n]*m8_account_ui[^\n]*\)\$ \{\n.*?\n    \}',
+        re.S,
+    )
+    if pattern.search(orig):
+        s = pattern.sub(new_block, orig, count=1)
+        if s != orig:
+            cfg_path.write_text(s, encoding='utf-8')
+            subprocess.run(['nginx', '-t'], check=True)
+            subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
+            print('[deploy] nginx updated & reloaded for root + /html5/ overrides, halos & kurama!')
+        else:
+            print('[deploy] nginx root + /html5/ override proxy already up to date')
+    else:
+        print('[deploy] WARN: nginx override location block not matched; please inspect /etc/nginx/sites-available/bangbang')
 PY
 
 # 4. Build & restart ONLY when Rust/Cargo changed (or --force-build)

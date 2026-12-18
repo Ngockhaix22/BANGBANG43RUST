@@ -14,10 +14,10 @@ function aborted(store, generation) {
 
 /** Called after M7's asset preparation and awaited by the existing C552 gate. */
 export async function prepareM83BattleHalo(store, prepared, scene,
-  {catalogUrl = './m83_battle_halo_catalog.json?v=bb43-aurora-1'} = {}) {
+  {catalogUrl = './m83_battle_halo_catalog.json?v=bb43-halo-2'} = {}) {
   if (!prepared?.supported) return prepared;
   const generation = store.sceneGeneration;
-  const response = await fetch(catalogUrl, {cache: 'default', signal: store.abortController?.signal});
+  const response = await fetch(catalogUrl, {cache: 'no-store', signal: store.abortController?.signal});
   if (!response.ok) throw new Error('Không tải được tài nguyên vòng sáng của tank.');
   const extension = await response.json();
   aborted(store, generation);
@@ -70,6 +70,7 @@ export async function prepareM83BattleHalo(store, prepared, scene,
     store.pinnedUrls.add(asset.url);
     store.activeLogical.add(resource.logical);
     await store.loadResource(resource, true); // M6 verifies the atlas SHA256.
+    if (!store.image(asset)) await store.loadImage(asset);
     aborted(store, generation);
     if (!store.image(asset)) throw new Error('Chưa giải mã được vòng sáng của tank.');
     (prepared.graphicsWarmUrls ||= []).push(asset.url);

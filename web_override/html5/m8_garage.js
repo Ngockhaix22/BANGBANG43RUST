@@ -1,3 +1,4 @@
+import {KURAMA,foxName,foxIcon} from './kurama/skin.js';
 import {renderNativePaging} from './m81_num_paging.js';
 import {renderGarageWizard} from './m81_garage_wizard.js';
 import {nativeGarageSkinState} from './m83_tank_presentation.js';
@@ -26,7 +27,7 @@ export function garageSkillDisplay(catalog,tank) {
   const ids=catalog.tanks?.[tank.tankId]?.skills||{},overrides=catalog.skinAttributes?.[tank.externalId]?.skills||{};
   return [ids.nSkill4?'nSkill4':'nSkill3','nSkill1','nSkill2'].map(key=>{
     const base=catalog.skills?.[`${ids[key]}:1`],visual=catalog.skills?.[`${overrides[key]}:1`]||base;
-    return base?{...base,name:visual?.name||base.name,icon:visual?.icon||base.icon}:null;
+    return base?{...base,foxIcon:foxIcon(tank.externalId,ids[key]),name:visual?.name||base.name,icon:visual?.icon||base.icon}:null;
   });
 }
 
@@ -139,6 +140,9 @@ export function tankProgression(catalog, tank, meta) {
   });
   return { kind, reason: '', costs, affordable: costs.every((cost) => cost.owned >= cost.count), nextTank, successRate: rate };
 }
+
+// Kurama uses a level token instead of a bag item, but has a skin rank.
+const rankedSkin=row=>row.itemId||row.externalId===KURAMA;
 
 export function ownedTankSkins(catalog, meta, tank) {
   const definitions = new Map((catalog.skins || []).filter((skin) => skin.tankId === tank.tankId)
@@ -333,6 +337,7 @@ export class M8Garage {
   external(tank) { return this.assets.tankExternal(tank); }
   name(tank) {
     const ext=this.external(tank);
+    if(Number(ext)===KURAMA)return foxName;
     const skin=(this.catalog.skins||[]).find(row=>row.externalId===ext);
     return nativeText(this.catalog.items?.[skin?.itemId]?.name||this.catalog.tanks?.[tank.tankId]?.name||this.assets.tankName(tank.tankId));
   }
@@ -540,7 +545,7 @@ export class M8Garage {
     garageSkillDisplay(this.catalog,tank).forEach((skill, index) => {
       const x = [415, 475, 534][index], y = index === 0 ? 409 : 410;
       if (skill) {
-        const img = assetImage(this.assets.get(skill.icon), skill.name);
+        const img = assetImage(skill.foxIcon||this.assets.get(skill.icon), skill.name);
         img.tabIndex = 0;
         img.dataset.testid=`garage-skill-${index}`;
         stage.append(positioned(img, x, y, 50, 50));
@@ -580,6 +585,14 @@ export class M8Garage {
       stage.append(positioned(this.image(tank.skinFrameType===2?'garage.skinPreviewOrange':'garage.skinPreviewPurple'),697,427));
     const clock=this.client.lastClock,serverSeconds=clock?clock.packet.serverTimeSeconds+Math.max(0,performance.now()-clock.receivedAt)/1000:null;
     const skinState=nativeGarageSkinState(this.assets.presentation,this.catalog,tank,this.snapshot.meta,serverSeconds);
+    if(Number(tank.tankId)===10000044){
+      const fox=nativeSkinGallery(this.catalog,this.snapshot.meta,tank,this.assets.presentation,serverSeconds)
+        .find(row=>row.externalId===KURAMA);
+      if(fox){
+        skinState.qualities.add(fox.quality);
+        if(fox.owned&&!tank.unowned)skinState.activeQualities.add(fox.quality);
+      }
+    }
     if(skinState.recommendedExternalId)stage.append(positioned(this.portrait({...tank,externalId:skinState.recommendedExternalId},100,'m8-garage-skin-preview'),712,431,100,100));
     [['A',2,836,424],['S',3,904,424],['SS',4,836,462],['SSS',5,904,462]].forEach(([label,quality,x,y])=>{
       if(!skinState.qualities.has(quality))return;
@@ -857,7 +870,7 @@ export class M8Garage {
     const clock=this.client.lastClock,seconds=clock?clock.packet.serverTimeSeconds+Math.max(0,performance.now()-clock.receivedAt)/1000:null;
     this.ensureShopSkinOffers();
     const all=nativeSkinGallery(this.catalog,this.snapshot.meta,tank,this.assets.presentation,seconds);
-    const quality=this.skinQuality||0,available=new Set(all.filter(row=>row.itemId).map(row=>row.quality));
+    const quality=this.skinQuality||0,available=new Set(all.filter(rankedSkin).map(row=>row.quality));
     const countBagItem=(tid)=>{
       let total=0;
       for(const cont of Object.values(this.snapshot?.meta?.containers||{})){
@@ -901,15 +914,17 @@ export class M8Garage {
     });
     art('tank_skin_attr_total_t',66,51);
     dialog.append(textBlock('HP +0%  TC +0%',32,77,205,{fontSize:'14px',fontWeight:'700',textAlign:'center',color:'#ffe000'}));
+    const ownedQualities=new Set(all.filter(row=>rankedSkin(row)&&row.owned&&
+      (row.externalId!==KURAMA||!tank.unowned)).map(row=>row.quality));
     SKIN_QUALITIES.filter(([value])=>value).forEach(([value,label],index)=>{
-      const owned=all.some(row=>row.itemId&&row.quality===value&&row.owned),y=99+index*49;
+      const owned=ownedQualities.has(value),y=99+index*49;
       dialog.append(textBlock(`Có skin cấp ${label}`,32,y,154,{fontSize:'14px',fontWeight:'700',color:owned?'#fff':'#a5c5da'}),
         textBlock('Không cộng chỉ số',32,y+25,205,{fontSize:'12px',fontWeight:'700',color:owned?'#fff':'#a5c5da'}));
       dialog.append(textBlock(owned?'Đã sở\nhữu':'Chưa sở\nhữu',204,y+2,39,{fontSize:'8px',fontWeight:'700',textAlign:'center',
         whiteSpace:'pre-line',lineHeight:'9.5px',height:'19px',overflow:'hidden',color:owned?'#ffa866':'#a5c5da'}));
     });
     art('tank_skin_attr_other_t',76,311);
-    const ownedQualities=new Set(all.filter(row=>row.itemId&&row.owned).map(row=>row.quality));
+
     const frame=tank.skinFrameType===2?'Khung Cam':tank.skinFrameType===1?'Khung Tím':'Chưa có khung';
     dialog.append(textBlock(`Sở hữu ${ownedQualities.size} cấp skin`,32,351,207,{fontSize:'14px',fontWeight:'700',color:'#ffa866'}),
       textBlock(frame,32,378,207,{fontSize:'14px',fontWeight:'700',color:'#ffa866'}),

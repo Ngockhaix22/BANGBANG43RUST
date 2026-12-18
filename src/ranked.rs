@@ -690,14 +690,7 @@ fn resolve_season_id(conn: &rusqlite::Connection, season_arg: &str) -> i64 {
 }
 
 fn collect_ranked_rows(db: &DbStore, season_arg: &str) -> (i64, Vec<serde_json::Value>) {
-    let hero_map: std::collections::HashMap<u64, serde_json::Value> = db
-        .list_public_hero_ranks()
-        .into_iter()
-        .filter_map(|v| {
-            let oid = v.get("char_oid").and_then(|x| x.as_u64())?;
-            Some((oid, v))
-        })
-        .collect();
+    let hero_map = db.list_all_public_hero_map();
     db.with_conn(|conn| {
         let season_id = resolve_season_id(conn, season_arg);
         if season_id <= 0 {
@@ -756,14 +749,13 @@ fn collect_ranked_rows(db: &DbStore, season_arg: &str) -> (i64, Vec<serde_json::
                 continue;
             };
             let sec = section_for_rating(rating);
-            let tier = tier_for_rating(rating);
             let rank_no = out.len() + 1;
             let mut row = base.clone();
             if let Some(obj) = row.as_object_mut() {
                 obj.insert("char_rank".into(), serde_json::json!(rank_no));
                 obj.insert("char_point".into(), serde_json::json!(rating));
-                obj.insert("rank_name".into(), serde_json::json!(tier.label));
-                obj.insert("rank_type".into(), serde_json::json!(sec.id));
+                obj.insert("rank_name".into(), serde_json::json!(sec.name));
+                obj.insert("rank_type".into(), serde_json::json!(sec.section_type));
                 obj.insert("wins".into(), serde_json::json!(wins));
                 obj.insert("played".into(), serde_json::json!(played));
                 obj.insert("is_bot".into(), serde_json::json!(false));
@@ -1020,6 +1012,52 @@ mod tests {
         assert_eq!(season_number(SEASON_ANCHOR), 1);
         assert_eq!(season_number(SEASON_ANCHOR + SEASON_SECS), 2);
         assert_eq!(season_number(SEASON_ANCHOR + 5 * SEASON_SECS), 6);
+    }
+
+    #[test]
+    fn ranked_leaderboard_includes_all_real_players_and_valid_section_badge_types() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_ranked_lb_test_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        // Register 105 accounts so the last player would have been truncated by the old LIMIT 100.
+        let mut last_pid = 0u64;
+        for i in 0..105 {
+            let s = db
+                .register(&format!("lb_user_{:03}", i), "secret123")
+                .expect("register");
+            last_pid = s.profile_id;
+        }
+        // Promote the 105th player to Kim Cương (1686) via record_ranked_match + rating update.
+        record_ranked_match(&db, last_pid, RankOutcome::Win, false, None).expect("record win");
+        let sid = db.with_conn(|c| Ok(resolve_season_id(c, "current"))).unwrap();
+        db.with_conn_mut(|c| {
+            c.execute(
+                "UPDATE rank_entries SET rating = 1686, wins = 34, played = 40 WHERE season_id = ?1 AND profile_id = ?2",
+                params![sid, last_pid as i64],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .expect("seed diamond entry");
+
+        let lb = leaderboard_json(&db, "current", 0, 10);
+        assert_eq!(lb["amount"].as_u64(), Some(105));
+        let top = &lb["rank"][0];
+        assert_eq!(top["char_oid"].as_u64(), Some(last_pid));
+        assert_eq!(top["char_rank"].as_u64(), Some(1));
+        assert_eq!(top["char_point"].as_i64(), Some(1686));
+        // Kim Cương II -> section_type = 5 (NOT sec.id = 14)
+        assert_eq!(top["rank_type"].as_u64(), Some(5));
+        assert_eq!(top["rank_name"].as_str(), Some("Kim Cương II"));
+        // Second row (1000 ELO) -> Đồng I -> section_type = 1
+        assert_eq!(lb["rank"][1]["rank_type"].as_u64(), Some(1));
+
+        let own = own_rank_json(&db, "current", "", Some(last_pid));
+        assert_eq!(own["total_rank"].as_u64(), Some(1));
+
+        let _ = std::fs::remove_file(&tmp);
     }
 
     #[test]

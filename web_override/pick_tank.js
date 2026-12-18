@@ -50,7 +50,8 @@
 
   function init(){
     const tanks=window.bbPickCatalog;
-    const byId=id=>tanks.find(t=>t.id===Number(id));
+    const byId=id=>tanks.find(t=>t.id===Number(id))||
+      (Number(id)===10000044?{id:10000044,name:'Naruto',cat:1,skins:{},skills:[],img:''}:undefined);
     const labels=['Tất Cả','Tấn Công','Phòng Thủ','Hỗ Trợ','Đặc Biệt'];
     const art='/login_override/pick_tank/ui/';
     const img=(src,alt='',cls='')=>`<img class="${cls}" src="${src}" alt="${alt}" draggable="false">`;
@@ -142,6 +143,13 @@
         const assets=ui?.assets||previewAssets;
         const meta=ui?.state?.meta;
         const tank=meta?.tanks?.find(x=>x.tankId===t.id&&x.containerType===0)||{tankId:t.id,level:Number(lv.slice(3))||1};
+        if(t.id===10000044&&assets?.garage){
+          const keys=['b','e','k','r'];
+          const skills=[318101,318201,318301,318401].map((id,i)=>Number(tank.externalId)===3004416
+            ? '/html5/kurama/'+keys[i]+'.webp'
+            : assets.get(assets.garage.skills[id+':1']?.icon)?.url);
+          t={...t,skills:skills.filter(Boolean),img:assets.get(assets.garage.tanks[t.id]?.microIcon)?.url||t.img};
+        }
         const key=[t.id,lv,tank.externalId,meta?.revision,!!assets?.garage,!!displayStats].join('/');
         if(active===key)return;
         active=key;

@@ -1,3 +1,4 @@
+import {KURAMA,foxBody,foxCannon,foxEvents,foxEffects,foxBullet,foxVortex,foxPruneEffects} from './kurama/skin.js';
 import {SpriteSurface, rendererPreference, saveRendererPreference, isLowGraphicsQuality, graphicsOptions, setDynamicLowFx} from './sprite_surface.js';
 import {createBattleGeometry} from './battle_geometry.js';
 import {BattleInput} from './battle_input.js';
@@ -300,7 +301,7 @@ export class BattleView {
     if (!state || !this.geometry || $('battle-panel').hidden || !this.prepared?.supported) return;
     if (this.combatSeen !== state) {
       this.recovery.clear();
-      this.combatSeen = state; this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();
+      this.combatSeen = state; this.foxBursts=[]; this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();
       this.positions.clear(); this.buffFirstSeen.clear(); this.bodyTimelines.clear();
       this.nativeBodies.clear(); this.companionClocks.clear(); this.skillNames?.reset();
       this.pveBossHud.reset();
@@ -392,7 +393,7 @@ export class BattleView {
       this.pveBossHud.reset();
       this.nativeStatuses.clear(); this.nativeSpeedTrails.clear(); this.nativeCannons.clear();
       this.lastFrameAt = null;
-      this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();
+      this.foxBursts=[]; this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();
       this.surface.clear(); this.context.clearRect(0, 0, this.width || 1, this.height || 1);
       $('battle-result').hidden = true; this.resultSeen = null; this.resultViewport = null;
       this.postmatch.reset(); this.countdown.reset(); this.countdownStartedFor = null;
@@ -493,7 +494,7 @@ export class BattleView {
     }
     if (this.combatSeen !== state) {
       this.recovery.clear();
-      this.combatSeen = state; this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();
+      this.combatSeen = state; this.foxBursts=[]; this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();
       this.positions.clear(); this.buffFirstSeen.clear(); this.bodyTimelines.clear();
       this.nativeBodies.clear(); this.companionClocks.clear(); this.skillNames?.reset();
       this.pveBossHud.reset();
@@ -557,7 +558,9 @@ export class BattleView {
       this.pveBossHud.consume(events, state, this.prepared.catalog);
       if (this.roboActive) this.roboWorld.consume(events);
       this.skillNames?.consume(events, state);
+      foxEvents(this,state,events,now,projectileDestination,visualProjectilePosition);
       this.effects.consume(events, state, this.geometry);
+      foxPruneEffects(this.effects, state, now);
       this.effects.announcer.tick(now);
       this.shakeOffset = (isLowGraphicsQuality() || !graphicsOptions().screenShake) ? {x: 0, y: 0} : this.shake.sample(now);
       this.store.beginFrame?.(); this.linkDiagnostics = [];
@@ -575,13 +578,36 @@ export class BattleView {
       this.drawPortals(state, now);
       // ActiveObjectLayer puts itemLayer under tankLayer. Native zero-HP
       // SceneItems stay until a server deletion vector; no local expiry.
+      const vortexObjects = Object.values(state.objects).filter(
+        o => !o.removed && (o.objectId >>> 26) === 4 && Number(o.templateId) === 318304
+      );
+      const hasFoxVortex = vortexObjects.some(
+        o => Number(o.ownerExternalIdAtSnapshot ?? state.actors[String(o.ownerId)]?.externalId) === KURAMA
+      );
+      let vortexCursor = 0;
+      const sceneDrawSequence = hasFoxVortex
+        ? (sequence, index, x, y, rotation, alpha, options) => {
+            if (sequence?.source?.logical === 'zh_CN/swf/sceneItem/si_xuanwo_k01.swf') {
+              while (vortexCursor < vortexObjects.length
+                && (vortexObjects[vortexCursor].x !== x || vortexObjects[vortexCursor].y !== y)) {
+                vortexCursor += 1;
+              }
+              const obj = vortexObjects[vortexCursor];
+              if (obj) {
+                vortexCursor += 1;
+                if (foxVortex(this, state, obj, now, isLowGraphicsQuality())) return true;
+              }
+            }
+            return this.drawSequence(sequence, index, x, y, rotation, alpha, options);
+          }
+        : this.drawSequence;
       this.sceneItems.draw(state, now, {
         isVisible: (x, y, halfEdge) => {
           const screen = this.screenPoint(x, y), edge = halfEdge * this.camera.zoom;
           return screen.x >= -edge && screen.y >= -edge
             && screen.x <= this.width + edge && screen.y <= this.height + edge;
         },
-        drawSequence: this.drawSequence,
+        drawSequence: sceneDrawSequence,
         drawCircle: (source, x, y) => {
           const screen = this.screenPoint(x, y);
           this.surface.draw(source, {sw: source.width, sh: source.height,
@@ -608,6 +634,7 @@ export class BattleView {
       for (const object of underSky.sort((a, b) => a.y - b.y || a.x - b.x)) this.drawNpc(object, now);
       if (this.prepared.map.sky) this.drawMapImage(this.prepared.map.sky);
       this.drawProjectiles(state, now, 'above-actors');
+      foxEffects(this,now);
       this.effects.draw('above-actors', now, this.drawSequence);
       this.skillNames?.draw(now, this.drawSequence);
       this.drawLinkBuffs(state, now);
@@ -1106,7 +1133,8 @@ export class BattleView {
     transform(presentation.objectScale, () => {
       this.drawBuffs(actor, position, facing, cannon, now, true, alpha);
       transform(presentation.componentScale, () => {
-        let bodyDraw, engineDraw, cannonDraw;
+        let bodyDraw, engineDraw, cannonDraw, foxReady=false;
+        const foxTime=(nativeStatus?.staticState ?? flags.staticState)?0:now;
         const row = this.positions.get(actor.objectId);
         const lowGfx = isLowGraphicsQuality();
         const filtered = (component, draw) => {
@@ -1129,6 +1157,10 @@ export class BattleView {
         };
         filtered('body', drawAlpha => {
           if (speedTrail?.layer === 'under-body') drawTrail(drawAlpha);
+          if(Number(external)===KURAMA){
+            bodyDraw=foxBody(this,position,facing,foxTime,drawAlpha,lowGfx,Object.values(actor.buffs||{}));
+            if(bodyDraw){foxReady=true;if(speedTrail?.layer!=='under-body')drawTrail(drawAlpha);return;}
+          }
           // Sidecar tanks (Hắc Bạch Vô Thường): a 1-heading animated layer under the body, rotated to its angle.
           if (appearance.underlay) this.drawPart(appearance.underlay, position.x, position.y, facing, bodyMoving, now,
             null, drawAlpha, {startedAt: this.animationStart});
@@ -1142,6 +1174,10 @@ export class BattleView {
           if (speedTrail?.layer !== 'under-body') drawTrail(drawAlpha);
         });
         filtered('cannon', drawAlpha => {
+          if(foxReady){
+            cannonDraw=foxCannon(this,position,cannon,foxTime,drawAlpha,foxTime?componentFire:null,facing);
+            return;
+          }
           // Sidecar alternate turret shown while a buff is on (Hắc Bạch Vô Thường: Hắc form 397102)
           let cannonPart = appearance.cannon;
           if (appearance.cannonAlt?.whenBuff) {
@@ -1374,6 +1410,7 @@ export class BattleView {
       const sequence = resourceSequence(this.store, exhibit.resources?.szBulletImage, {kind: 'bullet', exhibit});
       const destination = projectileDestination(bullet, this.prepared.catalog.skills[String(bullet.templateId)], this.geometry);
       const position = visualProjectilePosition(bullet, now, destination);
+      if(foxBullet(this,state,bullet,position,destination,now))continue;
       if (!sequence) {
         this.effects.offlinePve.drawProjectile(this, state, bullet, exhibit, position, now);
         continue;

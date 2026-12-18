@@ -684,7 +684,7 @@ async fn test_e2e_preview_proxy_8080_to_rust_9001() {
         });
     let pilot_tank_id = pilot_tank.map(|t| t.tank_id).unwrap_or(DEFAULT_TANK_ID);
     let ironman = catalog.tank_or_default(pilot_tank_id);
-    let info = bangbang_rust_backend::player_loadout::load_player_info(
+    let mut info = bangbang_rust_backend::player_loadout::load_player_info(
         &db,
         account_id as u64,
         "e2e_pilot",
@@ -693,6 +693,9 @@ async fn test_e2e_preview_proxy_8080_to_rust_9001() {
         pilot_tank.map(|t| t.external_id).unwrap_or(0),
         pilot_tank.map(|t| t.halo_id).unwrap_or(0),
     );
+    // Match live battle server: Quân hàm stat bonuses are disabled globally.
+    info.extra.insert("military_star".into(), serde_json::json!(0));
+    info.extra.remove("military");
     let mut reference = bangbang_rust_backend::engine::data::tank_stats(
         pilot_tank_id as i64,
         info.tank_level,

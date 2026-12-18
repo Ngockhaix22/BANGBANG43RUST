@@ -1,5 +1,5 @@
 import {createCharacterAppearance} from './m84_character.js';
-import {renderNativeShop} from './m84_shop.js?v=3';
+import {renderNativeShop} from './m84_shop.js';
 import {renderCosmeticInventory} from './m84_inventory.js';
 import {renderAccountPaging,ACCOUNT_PAGER_GEOMETRY} from './m81_account_paging.js';
 import {renderGuildMove} from './m81_guild_move.js';
@@ -215,7 +215,7 @@ export class M8AccountUI {
     if(this.disposed)return;
     this.queryTickets ||= {};
     const query=JSON.stringify([route,params]);
-    if(!force&&this.queryTickets[key]?.query===query&&(this.loading.has(key)||Object.hasOwn(this.cache,key)))return;
+    if(!force&&this.queryTickets[key]?.query===query&&(this.loading.has(key)||(key!=='leaderboard'&&key!=='ownRank'&&Object.hasOwn(this.cache,key))))return;
     const epoch=this.epoch,ticket={query};this.queryTickets[key]=ticket;delete this.cache[key];this.loading.add(key);this.render();
     const current=()=>!this.disposed&&epoch===this.epoch&&this.queryTickets[key]===ticket;
     try {const value=await this.client.publicQuery(route,params);if(current())this.cache[key]=key==='normalShop'?validateNormalShopCatalog(value):value;}
@@ -228,7 +228,7 @@ export class M8AccountUI {
     if(this.section==='inventory')this.queryServer('inventoryProfile','observechar.php',{charoid:this.identity});
     if(this.section==='inventory'||this.section==='shop'&&normalShopType(this.shopType))this.queryServer('normalShop','capi/normalshopquery.php');
     if(this.section==='profile')this.queryServer('profile','observechar.php',{charoid:this.profileIdentity||this.identity});
-    if(this.section==='leaderboard')loadLeaderboard(this);
+    if(this.section==='leaderboard')loadLeaderboard(this,true);
     if(this.section==='guild'&&!this.snapshot?.account?.guild)this.queryServer('guildList','cGuildJoinList.php',this.guildListParams());
   }
   refresh() {
@@ -794,8 +794,7 @@ export class M8AccountUI {
     const nextRank=(this.catalog.military||[]).find(row=>row.stars>military.stars&&row.rankId!==military.current?.rankId);
     content.append(makeTable(['Thông tin','Hiện tại'],[['Cấp nhân vật',numberText(char.level)],['Tank sở hữu',numberText((this.snapshot.meta?.tanks||[]).filter(t=>t.containerType===0).length)],
       ['Guild',this.snapshot.account?.guild?.name||'Chưa tham gia'],['Quân hàm kế tiếp',nextRank?`${nativeText(nextRank.name)} · ${numberText(nextRank.stars)} sao`:'Đã đạt mốc cao nhất']]));
-    const attrs=Object.entries(military.totals).map(([key,value])=>{const [type,valueType]=key.split(':').map(Number);return [MILITARY_ATTRS[type]||'Thuộc tính',militaryAttributeText(value,valueType)];});
-    if(attrs.length){content.append(element('h3','Thuộc tính quân hàm'),makeTable(['Thuộc tính','Tổng cộng'],attrs));}
+    // Chỉ số quân hàm đã bị tắt toàn máy chủ (chỉ giữ danh hiệu hiển thị).
     if(data?.queryError)content.append(note(data.queryError,'error'));
     else if(this.loading.has('profile'))content.append(note('Đang tải hồ sơ…'));
     else if(data?.state===1){content.append(note(`Tank chủ chiến: ${this.assets?.tankName?.(data.char_tank?.[0]?.tank_tplt_id)||'—'}`));}
@@ -896,7 +895,7 @@ export class M8AccountUI {
       const learn=levels.find(row=>row.nLevel===learned+1),research=levels.find(row=>row.nLevel===researched+1);const card=element('article',null,'m8-account-skill');
       card.append(this.image(base.icon,nativeText(base.name)),element('h4',nativeText(base.name)),note(`Đã học ${learned} · Guild ${researched}`),note(nativeText((levels.find(row=>row.nLevel===learned)||base).description)));
       if(learn)card.append(this.button(`Học Lv ${learn.nLevel} · ${numberText(learn.nNeedMerit)}`,()=>this.confirm('Học '+nativeText(base.name),`Lv ${learn.nLevel} · ${numberText(learn.nNeedMerit)} cống hiến.`,()=>this.client.guildAction('learn',{skillId}),{image:base.icon,success:'Đã học kỹ năng Guild.'}),
-        {disabled:!this.canMutate()||learn.nLevel>researched||Number(this.snapshot.meta?.character?.level||0)<learn.nCharLevelMin||Number(member?.merit||0)<learn.nNeedMerit,testId:`guild-learn-${skillId}`,title:`Cần nhân vật cấp ${learn.nCharLevelMin}, Guild nghiên cứu cấp ${learn.nLevel}.`}));
+        {disabled:!this.canMutate()||learn.nLevel>researched||Number(member?.merit||0)<learn.nNeedMerit,testId:`guild-learn-${skillId}`,title:`Guild nghiên cứu cấp ${learn.nLevel}.`}));
       if(officer&&research)card.append(this.button(`Nghiên cứu Lv ${research.nLevel} · ${numberText(research.nResearchFee)}`,()=>this.confirm('Nghiên cứu '+nativeText(base.name),`Lv ${research.nLevel} · ${numberText(research.nResearchFee)} quỹ Guild.`,()=>this.client.guildAction('research',{skillId}),{image:base.icon,success:'Đã nghiên cứu kỹ năng Guild.'}),
         {disabled:!this.canMutate()||account.guild.level<research.nNeedGuildLevel||account.guild.coin<research.nResearchFee,testId:`guild-research-${skillId}`,title:`Cần Guild cấp ${research.nNeedGuildLevel}.`}));
       grid.append(card);

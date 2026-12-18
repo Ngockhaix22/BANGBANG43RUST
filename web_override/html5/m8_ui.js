@@ -328,7 +328,7 @@ export class M8UI {
     if(screen==='loading')this.buildLoading();
     try {
       if(screen==='garage'||screen==='crystals') {
-        const module=await import(screen==='garage'?'./m8_garage.js?v=4':'./m8_crystals.js');
+        const module=await import(screen==='garage'?'./m8_garage.js':'./m8_crystals.js');
         if(this.screenToken!==token)return;
         const Constructor=screen==='garage'?module.M8Garage:module.M8Crystals;
         this.controller=new Constructor({host:this.content,client:this.client,
@@ -347,7 +347,7 @@ export class M8UI {
         this.controller=new M81330WorldBoss({host:this.content,client:this.client,assets:this.assets,run:this.run,
           onClose:()=>this.navigate('lobby'),onInventory:()=>this.navigate('inventory')});
       } else if(['inventory','shop','profile','military','leaderboard','guild'].includes(screen)) {
-        const {M8AccountUI}=await import('./m8_account_ui.js?v=5');if(this.screenToken!==token)return;
+        const {M8AccountUI}=await import('./m8_account_ui.js');if(this.screenToken!==token)return;
         const accountReturn=previousScreen==='worldboss'?'worldboss':'lobby';
         const profileIdentity=screen==='profile'?this.pendingProfileIdentity||null:null;
         if(screen==='profile')this.pendingProfileIdentity=null;

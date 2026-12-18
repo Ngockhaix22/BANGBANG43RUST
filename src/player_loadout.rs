@@ -613,8 +613,23 @@ pub fn load_player_info(
                     info.extra.insert("booster".into(), b.clone());
                 }
                 if guild.is_null() {
-                    if let Some(gb) = ws.get("guild_build").filter(|v| v.is_object() && !v.as_object().unwrap().is_empty()) {
-                        guild = gb.clone();
+                    let has_guild_table = conn
+                        .query_row(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='guild_members'",
+                            [],
+                            |r| r.get::<_, i64>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
+                        .is_some();
+                    if !has_guild_table {
+                        if let Some(gb) = ws
+                            .get("guild_build")
+                            .filter(|v| v.is_object() && !v.as_object().unwrap().is_empty())
+                        {
+                            guild = gb.clone();
+                        }
                     }
                 }
             }

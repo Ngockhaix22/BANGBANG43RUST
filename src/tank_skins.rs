@@ -277,6 +277,10 @@ pub fn level_look_entries(tank_id: i64) -> Vec<(u32, u8)> {
         return vec![];
     };
     let mut out = vec![(base, 1u8)];
+    // Naruto: Kurama is a separate cosmetic choice, never a default evolution.
+    if tank_id == 10000044 {
+        out.push((3004416, 1));
+    }
     if lv4 != 0 && lv4 != base {
         out.push((lv4, 4));
     }
@@ -753,6 +757,13 @@ pub fn translate_packet(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kurama_is_naruto_only() {
+        let token = "level-look:3004416";
+        assert_eq!(level_look_external(10000044, 1, token).unwrap(), 3004416);
+        assert!(level_look_external(10000043, 6, token).is_err());
+    }
 
     #[test]
     fn level_look_rules_enforce_required_level() {

@@ -5668,6 +5668,9 @@ fn start_engine_match(
             v.external_id,
             v.halo_id,
         );
+        // Xóa bỏ toàn bộ chỉ số cộng thêm từ Quân hàm trong trận (chỉ giữ danh hiệu hiển thị).
+        info.extra.insert("military_star".into(), serde_json::json!(0));
+        info.extra.remove("military");
         if map_id == crate::world_boss_store::MAP as u32 {
             let char_uuid = db
                 .with_conn(|c| {
