@@ -18,6 +18,9 @@ pub const EFFECT_SETTING: &str = "skin_effect_maps";
 /// - `3000952`: Phiếu Đổi Skin Cao Cấp (hạng SSS — `iQuality >= 5`)
 pub const SKIN_TICKET_NORMAL_ID: u64 = 3000151;
 pub const SKIN_TICKET_SSS_ID: u64 = 3000952;
+/// Custom SSS skin: Naruto · Cửu Vĩ Lục Đạo (requires 10 SSS tickets to own permanently).
+pub const KURAMA_SKIN_ITEM_ID: u64 = 3004416;
+pub const KURAMA_TANK_ID: i64 = 10000044;
 
 pub fn ticket_cost_for_quality(quality: i64) -> (u64, i64) {
     match quality {
@@ -57,18 +60,28 @@ pub fn exchange_skin_with_ticket(
         return Err("Mã skin không hợp lệ.".into());
     }
     db.with_conn(|conn| {
-        let (n_type, quality, tank_id, ext_id, skin_name): (i64, i64, i64, i64, String) = conn
-            .query_row(
-                "SELECT CAST(COALESCE(NULLIF(nType,''),'0') AS INTEGER), \
-                 CAST(COALESCE(NULLIF(iQuality,''),'0') AS INTEGER), \
-                 CAST(COALESCE(NULLIF(iReuseA,''),'0') AS INTEGER), \
-                 CAST(COALESCE(NULLIF(iReuseB,''),'0') AS INTEGER), \
-                 COALESCE(szName,'') \
-                 FROM client_ItemTemplate_table WHERE nItemId=?1 ORDER BY _ordinal DESC LIMIT 1",
-                [skin_item_id.to_string()],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
-            .map_err(|_| "Không tìm thấy trang phục này trong dữ liệu game.".to_string())?;
+        let (n_type, quality, tank_id, ext_id, skin_name): (i64, i64, i64, i64, String) =
+            if skin_item_id == KURAMA_SKIN_ITEM_ID {
+                (
+                    29,
+                    5,
+                    KURAMA_TANK_ID,
+                    KURAMA_SKIN_ITEM_ID as i64,
+                    "Naruto · Cửu Vĩ Lục Đạo".to_string(),
+                )
+            } else {
+                conn.query_row(
+                    "SELECT CAST(COALESCE(NULLIF(nType,''),'0') AS INTEGER), \
+                     CAST(COALESCE(NULLIF(iQuality,''),'0') AS INTEGER), \
+                     CAST(COALESCE(NULLIF(iReuseA,''),'0') AS INTEGER), \
+                     CAST(COALESCE(NULLIF(iReuseB,''),'0') AS INTEGER), \
+                     COALESCE(szName,'') \
+                     FROM client_ItemTemplate_table WHERE nItemId=?1 ORDER BY _ordinal DESC LIMIT 1",
+                    [skin_item_id.to_string()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .map_err(|_| "Không tìm thấy trang phục này trong dữ liệu game.".to_string())?
+            };
         if n_type != 29 {
             return Err("Vật phẩm này không phải trang phục tank.".into());
         }
@@ -277,10 +290,6 @@ pub fn level_look_entries(tank_id: i64) -> Vec<(u32, u8)> {
         return vec![];
     };
     let mut out = vec![(base, 1u8)];
-    // Naruto: Kurama is a separate cosmetic choice, never a default evolution.
-    if tank_id == 10000044 {
-        out.push((3004416, 1));
-    }
     if lv4 != 0 && lv4 != base {
         out.push((lv4, 4));
     }
@@ -389,6 +398,12 @@ pub fn equip_skin_c207(
                         continue;
                     }
                     let tpl_id = it.get("template_id").and_then(|v| v.as_i64()).unwrap_or(0);
+                    if tpl_id == KURAMA_SKIN_ITEM_ID as i64
+                        && tank_id == KURAMA_TANK_ID
+                        && ext == KURAMA_SKIN_ITEM_ID as u32
+                    {
+                        return Ok(ext);
+                    }
                     if let Ok((n_type, reuse_a, reuse_b)) = conn.query_row(
                         "SELECT CAST(nType AS INTEGER), CAST(COALESCE(NULLIF(iReuseA,''),'0') AS INTEGER), \
                          CAST(COALESCE(NULLIF(iReuseB,''),'0') AS INTEGER) \
@@ -439,6 +454,12 @@ pub fn equip_skin_c207(
                 return Err("Skin này đã hết hạn sử dụng.".into());
             }
             let tpl_id = item.get("template_id").and_then(|v| v.as_i64()).unwrap_or(0);
+            if tpl_id == KURAMA_SKIN_ITEM_ID as i64 {
+                if tank_id != KURAMA_TANK_ID {
+                    return Err("Skin không thuộc tank này.".into());
+                }
+                return Ok(KURAMA_SKIN_ITEM_ID as u32);
+            }
             let row: (i64, i64, i64) = conn
                 .query_row(
                     "SELECT CAST(nType AS INTEGER), CAST(COALESCE(NULLIF(iReuseA,''),'0') AS INTEGER), \
@@ -759,10 +780,65 @@ mod tests {
     use super::*;
 
     #[test]
-    fn kurama_is_naruto_only() {
-        let token = "level-look:3004416";
-        assert_eq!(level_look_external(10000044, 1, token).unwrap(), 3004416);
-        assert!(level_look_external(10000043, 6, token).is_err());
+    fn kurama_is_naruto_only_and_requires_sss_ticket_exchange() {
+        // Not a free level-look anymore
+        assert!(level_look_external(10000044, 6, "level-look:3004416").is_err());
+        assert!(level_look_external(10000043, 6, "level-look:3004416").is_err());
+
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_kurama_sss_test_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("kurama_tester", "secret123").expect("register");
+        // Grant Naruto (10000044) in garage
+        let naruto_uuid = "tank-naruto-kurama-test";
+        db.with_conn_mut(|conn| {
+            conn.execute(
+                "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, 99, ?2, 10000044, ?3)",
+                rusqlite::params![
+                    sess.profile_id as i64,
+                    naruto_uuid,
+                    json!({"uuid": naruto_uuid, "tank_id": 10000044, "level": 5, "cont_type": 0, "external_id": 0}).to_string()
+                ],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .expect("seed naruto");
+        let naruto = db
+            .load_garage_tanks(sess.profile_id)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.tank_id == 10000044)
+            .expect("naruto in garage");
+
+        // Equipping before owning fails
+        assert!(equip_skin_c207(&db, sess.profile_id, &naruto.uuid, "skin-3004416", 0, false).is_err());
+        // Exchanging without 10 SSS tickets fails
+        assert!(exchange_skin_with_ticket(&db, sess.profile_id, KURAMA_SKIN_ITEM_ID).is_err());
+
+        // Grant 10 SSS tickets (3000952) and exchange
+        db.with_conn_mut(|conn| {
+            crate::py_storage::add_item_to_container(conn, sess.profile_id, 2, SKIN_TICKET_SSS_ID, 10)
+        })
+        .expect("grant sss tickets");
+        let ex = exchange_skin_with_ticket(&db, sess.profile_id, KURAMA_SKIN_ITEM_ID).expect("exchange");
+        assert_eq!(ex["success"], json!(true));
+        assert_eq!(ex["ticketCost"], json!(10));
+        assert_eq!(ex["premiumCount"], json!(0));
+
+        // Now equipping succeeds via container 6 item UUID
+        let skin_uuid = db
+            .load_bag_container(sess.profile_id, 6)
+            .into_iter()
+            .find(|it| it.template_id == KURAMA_SKIN_ITEM_ID as u32)
+            .expect("kurama item in container 6")
+            .uuid;
+        let eq = equip_skin_c207(&db, sess.profile_id, &naruto.uuid, &skin_uuid, 0, false).expect("equip");
+        assert_eq!(eq.external_id, KURAMA_SKIN_ITEM_ID as u32);
+
+        let _ = std::fs::remove_file(&tmp);
     }
 
     #[test]

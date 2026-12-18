@@ -141,8 +141,32 @@ export function tankProgression(catalog, tank, meta) {
   return { kind, reason: '', costs, affordable: costs.every((cost) => cost.owned >= cost.count), nextTank, successRate: rate };
 }
 
-// Kurama uses a level token instead of a bag item, but has a skin rank.
 const rankedSkin=row=>row.itemId||row.externalId===KURAMA;
+
+function skinGalleryWithCustom(catalog, meta, tank, presentation, serverSeconds) {
+  const rows = nativeSkinGallery(catalog, meta, tank, presentation, serverSeconds);
+  if (Number(tank?.tankId) === 10000044 && !rows.some((r) => Number(r.externalId) === KURAMA)) {
+    const ownedItem = (meta?.containers?.['6']?.items || []).find(
+      (it) => Number(it.templateId) === KURAMA && Number(it.count || 0) > 0 && Number(it.lifeTime || 0) === 0
+    );
+    const active = Boolean(ownedItem) && Number(tank?.externalId) === KURAMA;
+    rows.push({
+      itemId: KURAMA,
+      externalId: KURAMA,
+      tankId: 10000044,
+      name: foxName,
+      quality: 5,
+      levelLook: false,
+      owned: Boolean(ownedItem),
+      active,
+      usable: true,
+      itemUuid: ownedItem?.uuid || '',
+      equipmentToken: ownedItem?.uuid || `skin-${KURAMA}`,
+      lifeTime: Number(ownedItem?.lifeTime || 0),
+    });
+  }
+  return rows;
+}
 
 export function ownedTankSkins(catalog, meta, tank) {
   const definitions = new Map((catalog.skins || []).filter((skin) => skin.tankId === tank.tankId)
@@ -586,7 +610,7 @@ export class M8Garage {
     const clock=this.client.lastClock,serverSeconds=clock?clock.packet.serverTimeSeconds+Math.max(0,performance.now()-clock.receivedAt)/1000:null;
     const skinState=nativeGarageSkinState(this.assets.presentation,this.catalog,tank,this.snapshot.meta,serverSeconds);
     if(Number(tank.tankId)===10000044){
-      const fox=nativeSkinGallery(this.catalog,this.snapshot.meta,tank,this.assets.presentation,serverSeconds)
+      const fox=skinGalleryWithCustom(this.catalog,this.snapshot.meta,tank,this.assets.presentation,serverSeconds)
         .find(row=>row.externalId===KURAMA);
       if(fox){
         skinState.qualities.add(fox.quality);
@@ -869,7 +893,7 @@ export class M8Garage {
     overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}});
     const clock=this.client.lastClock,seconds=clock?clock.packet.serverTimeSeconds+Math.max(0,performance.now()-clock.receivedAt)/1000:null;
     this.ensureShopSkinOffers();
-    const all=nativeSkinGallery(this.catalog,this.snapshot.meta,tank,this.assets.presentation,seconds);
+    const all=skinGalleryWithCustom(this.catalog,this.snapshot.meta,tank,this.assets.presentation,seconds);
     const quality=this.skinQuality||0,available=new Set(all.filter(rankedSkin).map(row=>row.quality));
     const countBagItem=(tid)=>{
       let total=0;

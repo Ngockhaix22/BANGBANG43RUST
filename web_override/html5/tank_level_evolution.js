@@ -132,7 +132,6 @@ export function tankLevelLookChoices(tank, baseName = "", ownedByExternal = null
   const tiers = [[rule.base, 1, baseName || "Gốc", 0]];
   if (rule[4]) tiers.push([rule[4], 4, rule.n2 || `${baseName} 2`, 2]);
   if (rule[5]) tiers.push([rule[5], 5, rule.n3 || `${baseName} 3`, 3]);
-  if (Number(tank.tankId) === 10000044) tiers.push([KURAMA, 1, foxName, 5]);
   return tiers.map(([externalId, requiredLevel, displayName, quality]) => {
     const unlockedByLevel = Number.isInteger(level) && level >= requiredLevel;
     const ownedItem = ownedByExternal?.get?.(externalId) || null;
