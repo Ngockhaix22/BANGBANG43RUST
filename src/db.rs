@@ -8,11 +8,12 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SESSION_TTL_SECS: f64 = 3600.0 * 24.0;
 const NATIVE_TOKEN_TTL_SECS: f64 = 300.0;
+const HERO_RANK_CACHE_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthSession {
@@ -201,10 +202,29 @@ pub struct BlockedIpRow {
     pub expires_at: i64,
 }
 
+#[derive(Debug)]
+struct HeroRankCache {
+    built_at: Instant,
+    ranks: Arc<Vec<serde_json::Value>>,
+    by_pid: Arc<std::collections::HashMap<u64, serde_json::Value>>,
+}
+
+#[derive(Debug)]
+struct RankedBoardCache {
+    built_at: Instant,
+    season_id: i64,
+    rows: Arc<Vec<serde_json::Value>>,
+}
+
 #[derive(Debug, Clone)]
 pub struct DbStore {
     conn: Arc<Mutex<Connection>>,
     path: PathBuf,
+    hero_rank_cache: Arc<RwLock<Option<HeroRankCache>>>,
+    hero_rank_refresh_lock: Arc<Mutex<()>>,
+    hero_rank_refreshing: Arc<std::sync::atomic::AtomicBool>,
+    ranked_board_cache: Arc<RwLock<std::collections::HashMap<String, RankedBoardCache>>>,
+    ranked_board_refresh_lock: Arc<Mutex<()>>,
 }
 
 fn now_secs_f64() -> f64 {
@@ -324,7 +344,41 @@ impl DbStore {
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path_buf,
+            hero_rank_cache: Arc::new(RwLock::new(None)),
+            hero_rank_refresh_lock: Arc::new(Mutex::new(())),
+            hero_rank_refreshing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            ranked_board_cache: Arc::new(RwLock::new(std::collections::HashMap::new())),
+            ranked_board_refresh_lock: Arc::new(Mutex::new(())),
         })
+    }
+
+    /// Opens a separate read-only SQLite connection for heavy SELECT queries (WAL lets readers
+    /// run completely concurrently without contending on `self.conn`). Returns `None` for
+    /// `:memory:` / non-file DBs so callers can fall back to `self.conn`.
+    fn open_read_conn(&self) -> Option<Connection> {
+        let p = self.path.as_os_str();
+        if p.is_empty() || p == ":memory:" || !self.path.is_file() {
+            return None;
+        }
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(&self.path, flags).ok()?;
+        let _ = conn.execute_batch("PRAGMA busy_timeout = 2000; PRAGMA query_only = ON;");
+        Some(conn)
+    }
+
+    /// Runs a read-only closure on a dedicated read-only SQLite connection when backed by a file,
+    /// falling back to `self.conn` for `:memory:` databases.
+    pub fn with_read_conn<T, F>(&self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&Connection) -> Result<T, String>,
+    {
+        if let Some(conn) = self.open_read_conn() {
+            f(&conn)
+        } else {
+            let conn = self.conn.lock().expect("db mutex poisoned");
+            f(&conn)
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -900,7 +954,10 @@ impl DbStore {
             exp: u("n_exp", 0) as u32,
             ext_flag: u("ext_flag", 0) as u32,
             strengthen_level: u("stth_level", 0) as u8,
-            external_id: u("external_id", 0) as u32,
+            external_id: crate::tank_skins::sanitize_external_id(
+                tank_id as i64,
+                u("external_id", 0) as u32,
+            ),
             war_count: u("war_count", 0) as u32,
             week_war_count: u("week_war_count", 0) as u32,
             container_type: u("cont_type", 0) as u8,
@@ -1855,25 +1912,19 @@ impl DbStore {
 
         let mut profile = Self::parse_world_state_db(&tx, profile_id, &username, &state_str);
 
-        // Determine canonical target container for non-tank items from offer or ItemTemplate_table.xml
+        // Determine canonical target container for non-tank items from ItemTemplate_table.xml
+        // (prevents materials/booster chips from landing in VP container 2 when a shop offer defaults to 2).
         let target_container: u32 = if offer.grant_kind == "tank" {
             0
         } else if offer.grant_kind == "skin" {
             6
-        } else if offer.container_type > 0 {
-            offer.container_type
-        } else if crate::player_loadout::CUSTOM_HALOS.contains(&(offer.item_id as u32)) {
-            9
         } else {
-            tx.query_row(
-                "SELECT CAST(nContType AS INTEGER) FROM client_ItemTemplate_table WHERE nItemId = ?1 ORDER BY _ordinal DESC LIMIT 1",
-                params![offer.item_id as i64],
-                |r| r.get::<_, i64>(0),
-            )
-            .ok()
-            .filter(|&c| c > 0)
-            .map(|c| c as u32)
-            .unwrap_or(2)
+            let fallback = if offer.container_type > 0 {
+                offer.container_type
+            } else {
+                2
+            };
+            crate::py_storage::canonical_item_container(&tx, offer.item_id, fallback)
         };
 
         // Pre-check permanent ownership before deducting currency (matches normal_shop.py)
@@ -2457,83 +2508,379 @@ impl DbStore {
     }
 
     pub fn list_public_hero_ranks(&self) -> Vec<serde_json::Value> {
-        let mut rows: Vec<(u64, i64, serde_json::Value)> = self
-            .list_all_public_hero_rows_with_tank_cnt();
-        rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        rows.into_iter()
-            .enumerate()
-            .map(|(idx, (_, _, mut v))| {
-                if let Some(obj) = v.as_object_mut() {
-                    obj.insert("char_rank".into(), serde_json::json!(idx + 1));
-                }
-                v
-            })
-            .collect()
+        self.hero_rank_snapshot().0.as_ref().clone()
+    }
+
+    pub fn list_public_hero_ranks_arc(&self) -> Arc<Vec<serde_json::Value>> {
+        self.hero_rank_snapshot().0
+    }
+
+    /// Stale-while-revalidate snapshot for HTTP handlers: returns the cached snapshot immediately
+    /// even if expired, and sets the returned bool to `true` (at most once per refresh cycle) so
+    /// the caller can trigger `refresh_hero_rank_cache()` on a background blocking thread.
+    /// On a completely cold cache, computes once synchronously on the caller's thread (prefer
+    /// calling inside `tokio::task::spawn_blocking`).
+    pub fn list_public_hero_ranks_swr(&self) -> (Arc<Vec<serde_json::Value>>, bool) {
+        if let Ok(guard) = self.hero_rank_cache.read() {
+            if let Some(cache) = guard.as_ref() {
+                let stale = cache.built_at.elapsed() >= HERO_RANK_CACHE_TTL;
+                let trigger = stale
+                    && self
+                        .hero_rank_refreshing
+                        .compare_exchange(
+                            false,
+                            true,
+                            std::sync::atomic::Ordering::AcqRel,
+                            std::sync::atomic::Ordering::Acquire,
+                        )
+                        .is_ok();
+                return (Arc::clone(&cache.ranks), trigger);
+            }
+        }
+        (self.hero_rank_snapshot().0, false)
     }
 
     pub fn list_all_public_hero_map(&self) -> std::collections::HashMap<u64, serde_json::Value> {
-        self.list_all_public_hero_rows_with_tank_cnt()
-            .into_iter()
-            .map(|(pid, _, v)| (pid, v))
-            .collect()
+        self.hero_rank_snapshot().1.as_ref().clone()
     }
 
-    fn list_all_public_hero_rows_with_tank_cnt(&self) -> Vec<(u64, i64, serde_json::Value)> {
-        let conn = self.conn.lock().expect("db mutex poisoned");
-        let mut out = Vec::new();
-        // Fast single-pass aggregation of tank counts + primary tank per profile (no N+1, no LIMIT 100).
-        let mut tank_counts: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
-        let mut primary_tanks: std::collections::HashMap<i64, (u32, u32, u32, u32)> =
-            std::collections::HashMap::new();
-        if let Ok(mut gstmt) =
-            conn.prepare("SELECT profile_id, tank_id, data FROM garage ORDER BY profile_id ASC, ordinal ASC")
-        {
-            if let Ok(grows) = gstmt.query_map([], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)? as u32,
-                    r.get::<_, String>(2)?,
-                ))
-            }) {
-                for (pid, tid, d) in grows.flatten() {
-                    *tank_counts.entry(pid).or_insert(0) += 1;
-                    primary_tanks.entry(pid).or_insert_with(|| {
-                        let dv: serde_json::Value =
-                            serde_json::from_str(&d).unwrap_or_else(|_| serde_json::json!({}));
-                        (
-                            tid,
-                            dv.get("level").and_then(|x| x.as_u64()).unwrap_or(1) as u32,
-                            dv.get("external_id").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
-                            dv.get("halo_id").and_then(|x| x.as_u64()).unwrap_or(0) as u32,
+    pub fn list_all_public_hero_map_arc(
+        &self,
+    ) -> Arc<std::collections::HashMap<u64, serde_json::Value>> {
+        self.hero_rank_snapshot().1
+    }
+
+    /// Returns cached hero map immediately even if expired, plus a single-flight flag indicating
+    /// whether the caller should refresh in the background via `refresh_hero_rank_cache()`.
+    pub fn list_all_public_hero_map_swr(
+        &self,
+    ) -> (Arc<std::collections::HashMap<u64, serde_json::Value>>, bool) {
+        if let Ok(guard) = self.hero_rank_cache.read() {
+            if let Some(cache) = guard.as_ref() {
+                let stale = cache.built_at.elapsed() >= HERO_RANK_CACHE_TTL;
+                let trigger = stale
+                    && self
+                        .hero_rank_refreshing
+                        .compare_exchange(
+                            false,
+                            true,
+                            std::sync::atomic::Ordering::AcqRel,
+                            std::sync::atomic::Ordering::Acquire,
                         )
-                    });
+                        .is_ok();
+                return (Arc::clone(&cache.by_pid), trigger);
+            }
+        }
+        (self.hero_rank_snapshot().1, false)
+    }
+
+    pub(crate) fn cached_ranked_board(
+        &self,
+        season_arg: &str,
+    ) -> Option<(i64, Arc<Vec<serde_json::Value>>)> {
+        let guard = self.ranked_board_cache.read().ok()?;
+        let entry = guard.get(season_arg)?;
+        if entry.built_at.elapsed() < HERO_RANK_CACHE_TTL {
+            Some((entry.season_id, Arc::clone(&entry.rows)))
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn store_ranked_board(
+        &self,
+        season_arg: &str,
+        season_id: i64,
+        rows: Arc<Vec<serde_json::Value>>,
+    ) {
+        if let Ok(mut guard) = self.ranked_board_cache.write() {
+            guard.insert(
+                season_arg.to_string(),
+                RankedBoardCache {
+                    built_at: Instant::now(),
+                    season_id,
+                    rows,
+                },
+            );
+        }
+    }
+
+    pub(crate) fn ranked_board_refresh_lock(&self) -> &Arc<Mutex<()>> {
+        &self.ranked_board_refresh_lock
+    }
+
+    /// Rebuilds the hero leaderboard cache off the shared `self.conn` mutex (for file-backed DBs).
+    pub fn refresh_hero_rank_cache(&self) {
+        let _guard = self.hero_rank_refresh_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let rows = self.compute_public_hero_rows();
+        let built = Self::build_hero_rank_cache(rows);
+        if let Ok(mut cache) = self.hero_rank_cache.write() {
+            *cache = Some(built);
+        }
+        self.hero_rank_refreshing
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+
+    fn hero_rank_snapshot(
+        &self,
+    ) -> (
+        Arc<Vec<serde_json::Value>>,
+        Arc<std::collections::HashMap<u64, serde_json::Value>>,
+    ) {
+        if let Ok(guard) = self.hero_rank_cache.read() {
+            if let Some(cache) = guard.as_ref() {
+                if cache.built_at.elapsed() < HERO_RANK_CACHE_TTL {
+                    return (Arc::clone(&cache.ranks), Arc::clone(&cache.by_pid));
                 }
             }
         }
-        let Ok(mut stmt) = conn.prepare(
+        let _refresh_guard = self
+            .hero_rank_refresh_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // Double-check after acquiring the single-flight lock.
+        if let Ok(guard) = self.hero_rank_cache.read() {
+            if let Some(cache) = guard.as_ref() {
+                if cache.built_at.elapsed() < HERO_RANK_CACHE_TTL {
+                    return (Arc::clone(&cache.ranks), Arc::clone(&cache.by_pid));
+                }
+            }
+        }
+        let rows = self.compute_public_hero_rows();
+        let built = Self::build_hero_rank_cache(rows);
+        let res = (Arc::clone(&built.ranks), Arc::clone(&built.by_pid));
+        if let Ok(mut guard) = self.hero_rank_cache.write() {
+            *guard = Some(built);
+        }
+        self.hero_rank_refreshing
+            .store(false, std::sync::atomic::Ordering::Release);
+        res
+    }
+
+    fn build_hero_rank_cache(mut rows: Vec<(u64, i64, serde_json::Value)>) -> HeroRankCache {
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let mut ranks = Vec::with_capacity(rows.len());
+        let mut by_pid = std::collections::HashMap::with_capacity(rows.len());
+        for (idx, (pid, _, mut v)) in rows.into_iter().enumerate() {
+            let mut map_val = v.clone();
+            if let Some(obj) = map_val.as_object_mut() {
+                obj.insert("char_rank".into(), serde_json::json!(0));
+            }
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert("char_rank".into(), serde_json::json!(idx + 1));
+            }
+            ranks.push(v);
+            by_pid.insert(pid, map_val);
+        }
+        HeroRankCache {
+            built_at: Instant::now(),
+            ranks: Arc::new(ranks),
+            by_pid: Arc::new(by_pid),
+        }
+    }
+
+    fn compute_public_hero_rows(&self) -> Vec<(u64, i64, serde_json::Value)> {
+        if let Some(conn) = self.open_read_conn() {
+            Self::list_all_public_hero_rows_with_tank_cnt_conn(&conn)
+        } else {
+            let conn = self.conn.lock().expect("db mutex poisoned");
+            Self::list_all_public_hero_rows_with_tank_cnt_conn(&conn)
+        }
+    }
+
+    fn list_all_public_hero_rows_with_tank_cnt_conn(
+        conn: &Connection,
+    ) -> Vec<(u64, i64, serde_json::Value)> {
+        #[derive(Deserialize, Default)]
+        struct GaragePick {
+            #[serde(default)]
+            level: Option<u64>,
+            #[serde(default)]
+            external_id: Option<u64>,
+            #[serde(default)]
+            halo_id: Option<u64>,
+            #[serde(default)]
+            ext_flag: Option<u64>,
+        }
+        #[derive(Deserialize, Default)]
+        struct CosmeticAvatar {
+            #[serde(default)]
+            avatar: Option<u64>,
+        }
+        #[derive(Deserialize, Default)]
+        struct HeroWorldState {
+            #[serde(default)]
+            name: Option<String>,
+            #[serde(default)]
+            char_uuid: Option<String>,
+            #[serde(default)]
+            level: Option<u64>,
+            #[serde(default)]
+            sex: Option<u64>,
+            #[serde(default)]
+            avatar: Option<u64>,
+            #[serde(default)]
+            vip_level: Option<u64>,
+            #[serde(default)]
+            vip: Option<u64>,
+            #[serde(default, rename = "vipLevel")]
+            vip_level_camel: Option<u64>,
+            #[serde(default)]
+            elo: Option<i64>,
+            #[serde(default)]
+            selected_tank_uuid: Option<String>,
+            #[serde(default)]
+            tank_id: Option<u64>,
+        }
+
+        // 1. Load characters + worlds ONCE with typed deserialization (no read_wallet/read_inventory).
+        let mut chars: Vec<(i64, String, HeroWorldState)> = Vec::new();
+        let mut sel_hints: std::collections::HashMap<i64, (String, u32)> =
+            std::collections::HashMap::new();
+        if let Ok(mut stmt) = conn.prepare(
             "SELECT c.profile_id, c.username, COALESCE(w.state, '{}')
              FROM characters c
              LEFT JOIN worlds w ON w.profile_id = c.profile_id
              ORDER BY c.profile_id ASC",
-        ) else {
-            return out;
-        };
-        let Ok(rows) = stmt.query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        }) else {
-            return out;
-        };
-        for (pid, uname, st) in rows.flatten() {
-            let prof = Self::parse_world_state_db(&conn, pid as u64, &uname, &st);
+        ) {
+            if let Ok(rows) = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            }) {
+                for (pid, uname, st) in rows.flatten() {
+                    let st_val: HeroWorldState =
+                        serde_json::from_str(&st).unwrap_or_default();
+                    let sel_uuid = st_val.selected_tank_uuid.clone().unwrap_or_default();
+                    let sel_tid = st_val.tank_id.unwrap_or(0) as u32;
+                    if !sel_uuid.is_empty() || sel_tid > 0 {
+                        sel_hints.insert(pid, (sel_uuid, sel_tid));
+                    }
+                    chars.push((pid, uname, st_val));
+                }
+            }
+        }
+        if chars.is_empty() {
+            return Vec::new();
+        }
+
+        // 2. Single-pass garage scan keeping only tank_count + highest-priority primary tank per pid.
+        // Priority: 0 = (ext_flag & 2) != 0, 1 = sel_uuid match, 2 = sel_tid match, 3 = first row.
+        let mut tank_counts: std::collections::HashMap<i64, i64> =
+            std::collections::HashMap::with_capacity(chars.len());
+        let mut best_tank: std::collections::HashMap<i64, (u8, (u32, u32, u32, u32))> =
+            std::collections::HashMap::with_capacity(chars.len());
+        if let Ok(mut gstmt) = conn.prepare(
+            "SELECT profile_id, uuid, tank_id, data FROM garage ORDER BY profile_id ASC, ordinal ASC",
+        ) {
+            if let Ok(grows) = gstmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)? as u32,
+                    r.get::<_, String>(3)?,
+                ))
+            }) {
+                for (pid, uuid, tid, d) in grows.flatten() {
+                    *tank_counts.entry(pid).or_insert(0) += 1;
+                    let dv: GaragePick = serde_json::from_str(&d).unwrap_or_default();
+                    let ext_flag = dv.ext_flag.unwrap_or(0) as u32;
+                    let rank = if (ext_flag & 2) != 0 {
+                        0
+                    } else if let Some((sel_uuid, sel_tid)) = sel_hints.get(&pid) {
+                        if !sel_uuid.is_empty() && uuid == *sel_uuid {
+                            1
+                        } else if *sel_tid > 0 && tid == *sel_tid {
+                            2
+                        } else {
+                            3
+                        }
+                    } else {
+                        3
+                    };
+                    let should_replace = match best_tank.get(&pid) {
+                        None => true,
+                        Some((cur_rank, _)) => rank < *cur_rank,
+                    };
+                    if should_replace {
+                        best_tank.insert(
+                            pid,
+                            (
+                                rank,
+                                (
+                                    tid,
+                                    dv.level.unwrap_or(1) as u32,
+                                    dv.external_id.unwrap_or(0) as u32,
+                                    dv.halo_id.unwrap_or(0) as u32,
+                                ),
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+
+        // 3. Batch-load cosmetic_shop_profile avatars so leaderboard avatar matches Profile/Gara.
+        let mut cosmetic_avatars: std::collections::HashMap<i64, u32> =
+            std::collections::HashMap::with_capacity(chars.len());
+        if let Ok(mut cstmt) = conn.prepare(
+            "SELECT name, value FROM settings WHERE name LIKE 'profile:%:cosmetic_shop_profile'",
+        ) {
+            if let Ok(crows) = cstmt.query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            }) {
+                for (name, val) in crows.flatten() {
+                    let mut parts = name.split(':');
+                    let _ = parts.next();
+                    if let Some(pid_s) = parts.next() {
+                        if parts.next().is_some() {
+                            if let Ok(pid) = pid_s.parse::<i64>() {
+                                if let Ok(v) = serde_json::from_str::<CosmeticAvatar>(&val) {
+                                    if let Some(av) = v.avatar.filter(|&a| a > 0) {
+                                        cosmetic_avatars.insert(pid, av as u32);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut out = Vec::with_capacity(chars.len());
+        for (pid, uname, st_val) in chars {
+            let name = st_val
+                .name
+                .filter(|s| !s.is_empty())
+                .unwrap_or(uname);
+            let char_uuid = st_val
+                .char_uuid
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("char-{}", pid));
+            let level = st_val.level.unwrap_or(30) as u8;
+            let sex = st_val.sex.unwrap_or(1) as u8;
+            let prof_avatar = st_val
+                .avatar
+                .map(|n| n as u32)
+                .filter(|&n| n > 0)
+                .unwrap_or(DEFAULT_AVATAR_ID);
+            let vip_level = st_val
+                .vip_level
+                .unwrap_or(0)
+                .max(st_val.vip.unwrap_or(0))
+                .max(st_val.vip_level_camel.unwrap_or(0)) as u8;
+            let elo = st_val.elo.unwrap_or(1200) as i32;
             let tank_cnt = tank_counts.get(&pid).copied().unwrap_or(0);
-            let (main_tank, main_lv, main_ext, halo_id) = primary_tanks
+            let (main_tank, main_lv, main_ext, halo_id) = best_tank
+                .get(&pid)
+                .map(|(_, row)| *row)
+                .unwrap_or((DEFAULT_TANK_ID, 1, 0, 0));
+            let avatar_id = cosmetic_avatars
                 .get(&pid)
                 .copied()
-                .unwrap_or((DEFAULT_TANK_ID, 1, 0, 0));
+                .unwrap_or(prof_avatar);
             let stars = (tank_cnt.max(1) * 3) as u64;
             out.push((
                 pid as u64,
@@ -2541,13 +2888,13 @@ impl DbStore {
                 serde_json::json!({
                     "char_rank": 0,
                     "char_oid": pid,
-                    "char_uuid": prof.char_uuid,
-                    "char_name": prof.name,
-                    "char_level": prof.level,
-                    "char_sex": prof.sex,
-                    "char_avatar": prof.avatar_id,
-                    "char_vip": prof.vip_level,
-                    "char_elo": prof.elo,
+                    "char_uuid": char_uuid,
+                    "char_name": name,
+                    "char_level": level,
+                    "char_sex": sex,
+                    "char_avatar": avatar_id,
+                    "char_vip": vip_level,
+                    "char_elo": elo,
                     "char_point": stars,
                     "all_point": stars,
                     "military_name": if stars >= 30 { "Đại Tướng" } else if stars >= 15 { "Trung Tá" } else { "Thiếu Úy" },
@@ -2803,10 +3150,12 @@ impl DbStore {
                 }
             }
         }
-        let mut top1_map: std::collections::HashMap<u32, (u64, String, i64)> =
+        // Tuple: (uid, pname, pts, top1_level, top1_external_id, top1_halo_id)
+        let mut top1_map: std::collections::HashMap<u32, (u64, String, i64, u32, u32, u32)> =
             std::collections::HashMap::new();
         if let Ok(mut stmt) = conn.prepare(
-            "SELECT m.tank_id, m.user_id, m.mastery_points, w.state
+            "SELECT m.tank_id, m.user_id, m.mastery_points, w.state,
+                    (SELECT g.data FROM garage g WHERE g.profile_id = m.user_id AND g.tank_id = m.tank_id ORDER BY g.ordinal ASC LIMIT 1)
              FROM tank_mastery m
              LEFT JOIN worlds w ON w.profile_id = m.user_id
              WHERE m.mastery_points > 0
@@ -2818,9 +3167,10 @@ impl DbStore {
                     r.get::<_, i64>(1)? as u64,
                     r.get::<_, i64>(2)?,
                     r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
                 ))
             }) {
-                for (tid, uid, pts, st_opt) in rows.flatten() {
+                for (tid, uid, pts, st_opt, gdata_opt) in rows.flatten() {
                     if top1_map.contains_key(&tid) {
                         continue;
                     }
@@ -2828,7 +3178,23 @@ impl DbStore {
                         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
                         .and_then(|v| v.get("name")?.as_str().map(|s| s.to_string()))
                         .unwrap_or_else(|| format!("Player {}", uid));
-                    top1_map.insert(tid, (uid, pname, pts));
+                    let gval = gdata_opt
+                        .as_deref()
+                        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok());
+                    let top1_lv = gval
+                        .as_ref()
+                        .and_then(|v| v.get("level")?.as_u64())
+                        .unwrap_or(5)
+                        .max(1) as u32;
+                    let top1_ext = gval
+                        .as_ref()
+                        .and_then(|v| v.get("external_id")?.as_u64())
+                        .unwrap_or(0) as u32;
+                    let top1_halo = gval
+                        .as_ref()
+                        .and_then(|v| v.get("halo_id")?.as_u64())
+                        .unwrap_or(0) as u32;
+                    top1_map.insert(tid, (uid, pname, pts, top1_lv, top1_ext, top1_halo));
                 }
             }
         }
@@ -2842,11 +3208,21 @@ impl DbStore {
             .map(|tid| {
                 let name = Self::tank_display_name(tid);
                 let top1_entry = top1_map.get(&tid);
-                let top1 = top1_entry.map(|(uid, pname, pts)| {
-                    serde_json::json!({ "profileId": uid, "name": pname, "points": pts })
+                let top1 = top1_entry.map(|(uid, pname, pts, lv, ext, halo)| {
+                    serde_json::json!({
+                        "profileId": uid,
+                        "name": pname,
+                        "points": pts,
+                        "level": lv,
+                        "externalId": ext,
+                        "haloId": halo,
+                    })
                 });
-                let top1_name = top1_entry.map(|(_, pname, _)| pname.as_str()).unwrap_or("");
-                let top1_pts = top1_entry.map(|(_, _, pts)| *pts).unwrap_or(0);
+                let top1_name = top1_entry.map(|(_, pname, _, _, _, _)| pname.as_str()).unwrap_or("");
+                let top1_pts = top1_entry.map(|(_, _, pts, _, _, _)| *pts).unwrap_or(0);
+                let top1_lv = top1_entry.map(|(_, _, _, lv, _, _)| *lv).unwrap_or(0);
+                let top1_ext = top1_entry.map(|(_, _, _, _, ext, _)| *ext).unwrap_or(0);
+                let top1_halo = top1_entry.map(|(_, _, _, _, _, halo)| *halo).unwrap_or(0);
                 let (pts, wins, played) = own_map.get(&tid).copied().unwrap_or((0, 0, 0));
                 serde_json::json!({
                     "tankId": tid,
@@ -2857,6 +3233,9 @@ impl DbStore {
                     "matches_played": played,
                     "top1Name": top1_name,
                     "top1Points": top1_pts,
+                    "top1Level": top1_lv,
+                    "top1ExternalId": top1_ext,
+                    "top1HaloId": top1_halo,
                     "top1": top1,
                 })
             })
@@ -2873,142 +3252,178 @@ impl DbStore {
         let page = page.max(1);
         let limit = limit.clamp(1, 50);
         let offset = (page - 1) * limit;
-        let conn = self.conn.lock().expect("db mutex poisoned");
-        let total: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM tank_mastery WHERE tank_id = ?1 AND mastery_points > 0",
-                params![tank_id as i64],
-                |r| r.get(0),
-            )
-            .unwrap_or(0);
-        let mut stmt = conn
-            .prepare(
-                "SELECT m.user_id, m.mastery_points, m.wins, m.matches_played, w.state
-                 FROM tank_mastery m
-                 LEFT JOIN worlds w ON w.profile_id = m.user_id
-                 WHERE m.tank_id = ?1 AND m.mastery_points > 0
-                 ORDER BY m.mastery_points DESC, m.wins DESC, m.user_id ASC
-                 LIMIT ?2 OFFSET ?3",
-            )
-            .map_err(|e| e.to_string())?;
-        let tank_name = Self::tank_display_name(tank_id);
-        let mut rows_out = Vec::new();
-        let iter = stmt
-            .query_map(params![tank_id as i64, limit as i64, offset as i64], |r| {
-                Ok((
-                    r.get::<_, i64>(0)? as u64,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, i64>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, Option<String>>(4)?,
-                ))
-            })
-            .map_err(|e| e.to_string())?;
-        for (i, row) in iter.flatten().enumerate() {
-            let rank = offset + i + 1;
-            let (uid, pts, wins, played, st_opt) = row;
-            let st_val = st_opt
-                .as_deref()
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok());
-            let pname = st_val
-                .as_ref()
-                .and_then(|v| v.get("name")?.as_str().map(|s| s.to_string()))
-                .unwrap_or_else(|| format!("Player {}", uid));
-            let vip_lv = st_val
-                .as_ref()
-                .map(|v| {
-                    v.get("vip_level")
-                        .and_then(|x| x.as_u64())
-                        .unwrap_or(0)
-                        .max(v.get("vip").and_then(|x| x.as_u64()).unwrap_or(0))
-                        .max(v.get("vipLevel").and_then(|x| x.as_u64()).unwrap_or(0))
-                })
-                .unwrap_or(0);
-            let tank_lv: i64 = conn
+        self.with_read_conn(|conn| {
+            let total: i64 = conn
                 .query_row(
-                    "SELECT data FROM garage WHERE profile_id=?1 AND tank_id=?2 LIMIT 1",
-                    params![uid as i64, tank_id as i64],
-                    |r| r.get::<_, String>(0),
-                )
-                .ok()
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                .and_then(|v| v.get("level").and_then(|x| x.as_i64()))
-                .unwrap_or(5);
-            let win_rate = if played > 0 {
-                ((wins as f64) * 100.0 / (played as f64)).round() as i64
-            } else {
-                0
-            };
-            let badge = if rank <= 3 {
-                Some(serde_json::json!({
-                    "rank": rank,
-                    "tankId": tank_id,
-                    "tankName": tank_name,
-                    "label": format!("Top {} {}", rank, tank_name),
-                    "points": pts,
-                }))
-            } else {
-                None
-            };
-            rows_out.push(serde_json::json!({
-                "rank": rank,
-                "userId": uid,
-                "profileId": uid,
-                "name": pname,
-                "vipLevel": vip_lv,
-                "tankLevel": tank_lv,
-                "points": pts,
-                "masteryPoints": pts,
-                "wins": wins,
-                "matches": played,
-                "winRate": win_rate,
-                "badge": badge,
-            }));
-        }
-        let own = self_profile_id.and_then(|pid| {
-            let (pts, wins, played): (i64, i64, i64) = conn
-                .query_row(
-                    "SELECT mastery_points, wins, matches_played FROM tank_mastery WHERE user_id = ?1 AND tank_id = ?2",
-                    params![pid as i64, tank_id as i64],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .ok()?;
-            if pts <= 0 {
-                return None;
-            }
-            let ahead: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM tank_mastery WHERE tank_id = ?1 AND (mastery_points > ?2 OR (mastery_points = ?2 AND wins > ?3) OR (mastery_points = ?2 AND wins = ?3 AND user_id < ?4))",
-                    params![tank_id as i64, pts, wins, pid as i64],
+                    "SELECT COUNT(*) FROM tank_mastery WHERE tank_id = ?1 AND mastery_points > 0",
+                    params![tank_id as i64],
                     |r| r.get(0),
                 )
                 .unwrap_or(0);
-            Some(serde_json::json!({
-                "rank": ahead + 1,
-                "points": pts,
-                "wins": wins,
-                "matches": played,
+            let mut stmt = conn
+                .prepare(
+                    "SELECT m.user_id, m.mastery_points, m.wins, m.matches_played, w.state
+                     FROM tank_mastery m
+                     LEFT JOIN worlds w ON w.profile_id = m.user_id
+                     WHERE m.tank_id = ?1 AND m.mastery_points > 0
+                     ORDER BY m.mastery_points DESC, m.wins DESC, m.user_id ASC
+                     LIMIT ?2 OFFSET ?3",
+                )
+                .map_err(|e| e.to_string())?;
+            let page_rows: Vec<(u64, i64, i64, i64, Option<String>)> = stmt
+                .query_map(params![tank_id as i64, limit as i64, offset as i64], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)? as u64,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .collect();
+            let mut garage_by_uid: std::collections::HashMap<u64, serde_json::Value> =
+                std::collections::HashMap::with_capacity(page_rows.len());
+            if !page_rows.is_empty() {
+                let placeholders = (0..page_rows.len())
+                    .map(|i| format!("?{}", i + 2))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let sql = format!(
+                    "SELECT profile_id, data FROM garage
+                     WHERE tank_id = ?1 AND profile_id IN ({})
+                     ORDER BY profile_id ASC, ordinal ASC",
+                    placeholders
+                );
+                let mut gparams: Vec<rusqlite::types::Value> = Vec::with_capacity(page_rows.len() + 1);
+                gparams.push(rusqlite::types::Value::Integer(tank_id as i64));
+                for (uid, _, _, _, _) in &page_rows {
+                    gparams.push(rusqlite::types::Value::Integer(*uid as i64));
+                }
+                if let Ok(mut gstmt) = conn.prepare(&sql) {
+                    if let Ok(grows) = gstmt.query_map(rusqlite::params_from_iter(gparams), |r| {
+                        Ok((r.get::<_, i64>(0)? as u64, r.get::<_, String>(1)?))
+                    }) {
+                        for (uid, raw) in grows.flatten() {
+                            if !garage_by_uid.contains_key(&uid) {
+                                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                                    garage_by_uid.insert(uid, v);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let tank_name = Self::tank_display_name(tank_id);
+            let mut rows_out = Vec::with_capacity(page_rows.len());
+            for (i, (uid, pts, wins, played, st_opt)) in page_rows.into_iter().enumerate() {
+                let rank = offset + i + 1;
+                let st_val = st_opt
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok());
+                let pname = st_val
+                    .as_ref()
+                    .and_then(|v| v.get("name")?.as_str().map(|s| s.to_string()))
+                    .unwrap_or_else(|| format!("Player {}", uid));
+                let vip_lv = st_val
+                    .as_ref()
+                    .map(|v| {
+                        v.get("vip_level")
+                            .and_then(|x| x.as_u64())
+                            .unwrap_or(0)
+                            .max(v.get("vip").and_then(|x| x.as_u64()).unwrap_or(0))
+                            .max(v.get("vipLevel").and_then(|x| x.as_u64()).unwrap_or(0))
+                    })
+                    .unwrap_or(0);
+                let gval = garage_by_uid.get(&uid);
+                let tank_lv: i64 = gval
+                    .and_then(|v| v.get("level").and_then(|x| x.as_i64()))
+                    .unwrap_or(5);
+                let tank_ext: u32 = gval
+                    .and_then(|v| v.get("external_id").and_then(|x| x.as_u64()))
+                    .unwrap_or(0) as u32;
+                let tank_halo: u32 = gval
+                    .and_then(|v| v.get("halo_id").and_then(|x| x.as_u64()))
+                    .unwrap_or(0) as u32;
+                let win_rate = if played > 0 {
+                    ((wins as f64) * 100.0 / (played as f64)).round() as i64
+                } else {
+                    0
+                };
+                let badge = if rank <= 3 {
+                    Some(serde_json::json!({
+                        "rank": rank,
+                        "tankId": tank_id,
+                        "tankName": tank_name,
+                        "label": format!("Top {} {}", rank, tank_name),
+                        "points": pts,
+                    }))
+                } else {
+                    None
+                };
+                rows_out.push(serde_json::json!({
+                    "rank": rank,
+                    "userId": uid,
+                    "profileId": uid,
+                    "name": pname,
+                    "vipLevel": vip_lv,
+                    "tankLevel": tank_lv,
+                    "externalId": tank_ext,
+                    "haloId": tank_halo,
+                    "points": pts,
+                    "masteryPoints": pts,
+                    "wins": wins,
+                    "matches": played,
+                    "winRate": win_rate,
+                    "badge": badge,
+                }));
+            }
+            let own = self_profile_id.and_then(|pid| {
+                let (pts, wins, played): (i64, i64, i64) = conn
+                    .query_row(
+                        "SELECT mastery_points, wins, matches_played FROM tank_mastery WHERE user_id = ?1 AND tank_id = ?2",
+                        params![pid as i64, tank_id as i64],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .ok()?;
+                if pts <= 0 {
+                    return None;
+                }
+                let ahead: i64 = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM tank_mastery WHERE tank_id = ?1 AND (mastery_points > ?2 OR (mastery_points = ?2 AND wins > ?3) OR (mastery_points = ?2 AND wins = ?3 AND user_id < ?4))",
+                        params![tank_id as i64, pts, wins, pid as i64],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                Some(serde_json::json!({
+                    "rank": ahead + 1,
+                    "points": pts,
+                    "wins": wins,
+                    "matches": played,
+                }))
+            });
+            let total_pages =
+                ((total as usize).saturating_add(limit.saturating_sub(1)) / limit.max(1)).max(1);
+            let own_rank = own
+                .as_ref()
+                .and_then(|o| o.get("rank").and_then(|r| r.as_i64()))
+                .unwrap_or(0);
+            Ok(serde_json::json!({
+                "success": true,
+                "tankId": tank_id,
+                "tankName": tank_name,
+                "total": total,
+                "page": page,
+                "limit": limit,
+                "totalPages": total_pages,
+                "ownRank": own_rank,
+                "entries": rows_out,
+                "rows": rows_out,
+                "own": own,
             }))
-        });
-        let total_pages =
-            ((total as usize).saturating_add(limit.saturating_sub(1)) / limit.max(1)).max(1);
-        let own_rank = own
-            .as_ref()
-            .and_then(|o| o.get("rank").and_then(|r| r.as_i64()))
-            .unwrap_or(0);
-        Ok(serde_json::json!({
-            "success": true,
-            "tankId": tank_id,
-            "tankName": tank_name,
-            "total": total,
-            "page": page,
-            "limit": limit,
-            "totalPages": total_pages,
-            "ownRank": own_rank,
-            "entries": rows_out,
-            "rows": rows_out,
-            "own": own,
-        }))
+        })
     }
 
     pub fn tank_mastery_top_badge(
@@ -3823,6 +4238,190 @@ mod tests {
             .map(|it| it.count)
             .sum();
         assert_eq!(rem_tickets, 0);
+
+        drop(db);
+        let _ = std::fs::remove_file(&tmp_path);
+        let _ = std::fs::remove_file(tmp_path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(tmp_path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn leaderboard_uses_primary_tank_and_mastery_top1_skin_and_halo() {
+        let tmp_path = std::env::temp_dir().join(format!(
+            "bangbang_rust_lb_skin_halo_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp_path).expect("open db");
+        let sess = db.register("top1_hero", "secret123").expect("register");
+        let pid = sess.profile_id;
+
+        // Add a second tank (Spider-Man 10000002) at ordinal=99 with level=5, skin=3000180, halo=5500014
+        let test_tid: u32 = 10000002;
+        let test_uuid = format!("tank2-test-{}", pid);
+        db.with_conn_mut(|c| {
+            c.execute(
+                "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, 99, ?2, ?3, ?4)",
+                params![
+                    pid as i64,
+                    test_uuid,
+                    test_tid as i64,
+                    serde_json::json!({
+                        "tank_id": test_tid,
+                        "level": 5,
+                        "ext_flag": 0,
+                        "external_id": 3000180,
+                        "halo_id": 5500014
+                    })
+                    .to_string()
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            c.execute(
+                "INSERT INTO tank_mastery(user_id, tank_id, mastery_points, wins, matches_played, updated_at)
+                 VALUES(?1, ?2, 500, 12, 15, 1)",
+                params![pid as i64, test_tid as i64],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .expect("seed tank2 + mastery");
+
+        // Set tank2 as Chủ Chiến
+        db.set_primary_tank(pid, &test_uuid).expect("set primary");
+
+        // 1. Bảng XH thường must expose tank2 + skin + halo (NOT starter tank ordinal=0)
+        let hero_map = db.list_all_public_hero_map();
+        let row = hero_map.get(&pid).expect("hero row present");
+        assert_eq!(row["char_maintank"], test_tid);
+        assert_eq!(row["char_maintank_l"], 5);
+        assert_eq!(row["char_maintank_e"], 3000180);
+        assert_eq!(row["halo_id"], 5500014);
+
+        // 2. Bảng XH Tank catalog must expose Top 1's skin, level & halo for tank2
+        let catalog = db.list_mastery_tanks_catalog(Some(pid));
+        let card = catalog
+            .iter()
+            .find(|v| v["tankId"] == test_tid)
+            .expect("tank2 card");
+        assert_eq!(card["top1Level"], 5);
+        assert_eq!(card["top1ExternalId"], 3000180);
+        assert_eq!(card["top1HaloId"], 5500014);
+
+        // 3. Bảng XH Tank leaderboard rows also carry externalId & haloId
+        let lb = db
+            .tank_mastery_leaderboard(test_tid, 1, 10, Some(pid))
+            .expect("mastery lb");
+        let top1_row = &lb["entries"][0];
+        assert_eq!(top1_row["tankLevel"], 5);
+        assert_eq!(top1_row["externalId"], 3000180);
+        assert_eq!(top1_row["haloId"], 5500014);
+
+        drop(db);
+        let _ = std::fs::remove_file(&tmp_path);
+        let _ = std::fs::remove_file(tmp_path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(tmp_path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn hero_rank_cache_serves_600_players_7000_tanks_under_5ms() {
+        let tmp_path = std::env::temp_dir().join(format!(
+            "bb_rust_hero_cache_{}_{}.sqlite3",
+            std::process::id(),
+            now_ms_i64()
+        ));
+        let db = DbStore::open(&tmp_path).expect("open tmp db");
+        db.with_conn(|c| {
+            let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+            for i in 1..=600_i64 {
+                let uname = format!("u{}", i);
+                tx.execute(
+                    "INSERT INTO users(username, salt, pw, created) VALUES(?1, 's', 'p', 1)",
+                    params![uname],
+                )
+                .map_err(|e| e.to_string())?;
+                let st = serde_json::json!({
+                    "name": format!("Pilot{}", i),
+                    "char_uuid": format!("char-{}", i),
+                    "level": 30,
+                    "sex": 1,
+                    "avatar": 3000001,
+                    "vip_level": (i % 5),
+                    "elo": 1000 + i,
+                    "tank_id": 10000001
+                })
+                .to_string();
+                tx.execute(
+                    "INSERT INTO worlds(profile_id, state) VALUES(?1, ?2)",
+                    params![i, st],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO characters(profile_id, username) VALUES(?1, ?2)",
+                    params![i, uname],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO settings(name, value) VALUES(?1, ?2)",
+                    params![
+                        format!("profile:{}:cosmetic_shop_profile", i),
+                        serde_json::json!({ "avatar": 3000010 + (i % 5) }).to_string()
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            for t in 0..7000_i64 {
+                let pid = (t % 600) + 1;
+                let ord = t / 600;
+                let is_primary = ord == 2;
+                let data = serde_json::json!({
+                    "tank_id": 10000001 + ord,
+                    "level": 5,
+                    "ext_flag": if is_primary { 2 } else { 0 },
+                    "external_id": if is_primary { 3000180 } else { 0 },
+                    "halo_id": if is_primary { 5500014 } else { 0 }
+                })
+                .to_string();
+                tx.execute(
+                    "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, ?2, ?3, ?4, ?5)",
+                    params![pid, ord, format!("g-{}-{}", pid, ord), 10000001 + ord, data],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .expect("seed 600x7000");
+
+        // Hold the main writer mutex while refreshing: proves read-only connection bypasses self.conn!
+        let cold_start = Instant::now();
+        {
+            let _writer_locked = db.conn.lock().expect("lock writer");
+            db.refresh_hero_rank_cache();
+        }
+        let cold_ms = cold_start.elapsed().as_secs_f64() * 1000.0;
+
+        // Cached read must finish well under 5ms (both ranks & map share the same snapshot).
+        let warm_start = Instant::now();
+        let ranks = db.list_public_hero_ranks_arc();
+        let map = db.list_all_public_hero_map_arc();
+        let warm_ms = warm_start.elapsed().as_secs_f64() * 1000.0;
+        eprintln!(
+            "hero_rank_cache benchmark: cold={:.2}ms warm(ranks+map)={:.4}ms",
+            cold_ms, warm_ms
+        );
+
+        assert_eq!(ranks.len(), 600);
+        assert_eq!(map.len(), 600);
+        assert_eq!(ranks[0]["char_rank"], 1);
+        assert_eq!(ranks[0]["char_maintank"], 10000003);
+        assert_eq!(ranks[0]["char_maintank_e"], 3000180);
+        assert_eq!(ranks[0]["halo_id"], 5500014);
+        assert_eq!(map[&1]["char_avatar"], 3000011);
+        assert!(
+            warm_ms < 5.0,
+            "expected cached hero rank lookup < 5ms, got {:.3}ms",
+            warm_ms
+        );
 
         drop(db);
         let _ = std::fs::remove_file(&tmp_path);

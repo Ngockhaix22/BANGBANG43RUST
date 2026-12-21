@@ -178,7 +178,11 @@ impl Kit for ThachSanh {
             }
         }
         contacts.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let wall = ar.geometry.wall_contact(start, end, 0.0, &[], false);
+        let wall = if f.through_walls || f.template == 338311 {
+            None
+        } else {
+            ar.geometry.wall_contact(start, end, 0.0, &[], false)
+        };
         let mut packets = Vec::new();
         for (hit, ident) in contacts {
             if wall.map_or(false, |w| hit >= w) {
@@ -252,7 +256,15 @@ impl Kit for ThachSanh {
                 dest,
                 now,
                 power * dl("1.5") * ratio,
-                Shot { basic: true, power: Some(power), speed_multiplier: 1.5, lifesteal, critical_display: critical, ..Default::default() },
+                Shot {
+                    basic: true,
+                    power: Some(power),
+                    speed_multiplier: 1.5,
+                    lifesteal,
+                    critical_display: critical,
+                    through_walls: template == 338311,
+                    ..Default::default()
+                },
             ));
             return packets;
         }
@@ -313,5 +325,92 @@ impl Kit for ThachSanh {
         packets.extend(stopped);
         packets.push(Scene { moves: vec![move_event(m.1, 720, 4, id)], skills: vec![ar.skill_ev(id, 338101, start, m.1, 0, 0)], ..Default::default() }.packet());
         packets
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::arena::{Arena, Info};
+    use super::super::super::geometry::BattleMap;
+    use super::super::super::protocol::W;
+
+    fn c503(scene_id: u32, target: u32, slot: u8, x: i16, y: i16) -> Vec<u8> {
+        W::default().u32(scene_id).u32(target).u8(slot).i16(x).i16(y).done()
+    }
+
+    #[test]
+    fn thach_sanh_space_arrows_pierce_walls_while_normal_arrows_stop() {
+        let conn = rusqlite::Connection::open("data/bangbang_test.sqlite3").expect("test db");
+        let _ = super::super::super::data::init(&conn);
+        let geom = BattleMap::load(&conn, 4).expect("map 4");
+        // Find a clear pair of positions separated by an inner wall within arrow range.
+        let mut pair = None;
+        'search: for y in (200..(geom.height as i32 - 200)).step_by(40) {
+            for x in (200..(geom.width as i32 - 500)).step_by(40) {
+                let p1 = (x as f64, y as f64);
+                let p2 = ((x + 300) as f64, y as f64);
+                if geom.wall_contact(p1, p1, 36.0, &[], false).is_none()
+                    && geom.wall_contact(p2, p2, 36.0, &[], false).is_none()
+                    && geom.wall_contact(p1, p2, 0.0, &[], false).is_some()
+                {
+                    pair = Some((p1, p2));
+                    break 'search;
+                }
+            }
+        }
+        let (p1, p2) = pair.expect("map 4 should have two open points separated by a wall");
+
+        let mut ar = Arena::new(1, geom, 1000);
+        let ts = ar.spawn_actor(
+            101,
+            Info {
+                acct_id: 101,
+                name: "ThachSanh".into(),
+                tank_id: 10000063,
+                tank_level: 5,
+                human: true,
+                in_room: true,
+                ..Default::default()
+            },
+            1,
+            p1,
+        );
+        let enemy = ar.spawn_actor(
+            102,
+            Info {
+                acct_id: 102,
+                name: "Enemy".into(),
+                tank_id: 10000001,
+                tank_level: 5,
+                human: true,
+                in_room: true,
+                ..Default::default()
+            },
+            2,
+            p2,
+        );
+
+        let t0 = 10_000i64;
+        let hp_before = ar.a(enemy).hp;
+
+        // 1. Normal basic shot (338100) must stop at the wall and deal 0 damage.
+        let _ = ar.handle(ts, 503, &c503(1, 0, 0, p2.0 as i16, p2.1 as i16), t0);
+        for dt in (20..=1500).step_by(20) {
+            let _ = ar.tick(t0 + dt);
+        }
+        assert_eq!(ar.a(enemy).hp, hp_before, "normal basic arrow should stop at wall");
+
+        // 2. Activate Space (slot 2 -> buff 338302), then shoot enhanced arrow (338311) through the wall.
+        let t1 = t0 + 2000;
+        let _ = ar.handle(ts, 503, &c503(1, 0, 2, p1.0 as i16, p1.1 as i16), t1);
+        assert!(ar.has_buff(ts, 338302, t1), "Space buff 338302 should be active");
+        let _ = ar.handle(ts, 503, &c503(1, 0, 0, p2.0 as i16, p2.1 as i16), t1 + 100);
+        for dt in (20..=1600).step_by(20) {
+            let _ = ar.tick(t1 + 100 + dt);
+        }
+        assert!(
+            ar.a(enemy).hp < hp_before,
+            "Space-enhanced arrow (338311) should pierce walls and damage enemy behind wall"
+        );
     }
 }

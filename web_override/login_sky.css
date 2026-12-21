@@ -699,72 +699,76 @@
   letter-spacing: 0.2px !important;
 }
 
-/* BangBang 3D Tank Halo Pedestal (glowing disc + spinning energy + rising light streaks like Garage LV.6 halo) */
-.bb-tm-ring {
-  position: absolute !important;
-  bottom: 2px !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
+/* ── Bảng XH Thường (X.HẠNG / QUÂN HÀM): tank + vòng sáng ở phía trước trên bục như trong Gara ── */
+.m8134-rank-preview > .m8134-rank-avatar {
+  z-index: 1 !important;
+}
+.m8134-rank-preview > .m8134-rank-tank {
+  z-index: 2 !important;
+  pointer-events: none;
+}
+.m8134-rank-preview-level,
+.m8134-rank-preview > .m84-native-button {
+  z-index: 4 !important;
+}
+
+/* ── Profile (XEM NHÂN VẬT): huy hiệu nhỏ "Chủ chiến" trên hàng đầu danh sách tank ── */
+.m84-profile-tank-row .bb-profile-main-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  z-index: 5;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffe259 0%, #ffa726 100%);
+  border: 1px solid #fff3b0;
+  color: #4a1e00;
+  font: 900 9px/1.2 Tahoma, Arial, sans-serif;
+  letter-spacing: 0.2px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+/* ── Bảng XH Tank: hiện tank skin + vòng sáng động thật của Top 1 giống Gara ── */
+.bb-tm-card {
+  overflow: visible !important;
+  height: 126px !important;
+  padding: 4px 6px 5px !important;
+}
+.bb-tm-card-stage {
+  position: relative !important;
   width: 96px !important;
-  height: 30px !important;
-  border-radius: 50% !important;
-  border: 2.5px solid rgba(155, 244, 255, 0.96) !important;
-  background: radial-gradient(ellipse at center, rgba(190, 248, 255, 0.85) 0%, rgba(36, 175, 255, 0.52) 55%, rgba(14, 116, 144, 0.08) 78%) !important;
-  box-shadow:
-    0 0 14px rgba(72, 235, 255, 0.92),
-    0 0 26px rgba(24, 160, 255, 0.55),
-    inset 0 0 12px rgba(220, 254, 255, 0.85) !important;
+  height: 82px !important;
+  overflow: visible !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.bb-tm-card-stage > .m8-portrait {
+  position: relative !important;
+  z-index: 2 !important;
   overflow: visible !important;
   pointer-events: none !important;
-  z-index: 1 !important;
-  animation: bbTmRingPulse 2.0s ease-in-out infinite !important;
 }
-.bb-tm-ring::before {
+/* Subtle garage-like ground shadow when Top 1 has no equipped halo */
+.bb-tm-card-stage:not(.has-real-halo)::before {
   content: '' !important;
   position: absolute !important;
-  inset: -4px !important;
+  bottom: 6px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: 68px !important;
+  height: 20px !important;
   border-radius: 50% !important;
-  border: 2px dashed rgba(210, 252, 255, 0.9) !important;
-  box-shadow: 0 0 10px rgba(100, 238, 255, 0.8) !important;
-  animation: bbTmRingOrbit 2.4s linear infinite !important;
+  background: radial-gradient(ellipse at center, rgba(6, 26, 54, 0.45) 0%, rgba(6, 26, 54, 0) 72%) !important;
   pointer-events: none !important;
+  z-index: 1 !important;
 }
-/* Rising vertical light rays like Screenshot 2 */
-.bb-tm-ring::after {
-  content: '' !important;
-  position: absolute !important;
-  left: 8px !important;
-  right: 8px !important;
-  bottom: 8px !important;
-  height: 44px !important;
-  background:
-    linear-gradient(to top, rgba(225, 252, 255, 0.95), transparent) 8% 100% / 2px 34px no-repeat,
-    linear-gradient(to top, rgba(165, 242, 255, 0.9), transparent) 24% 100% / 2px 24px no-repeat,
-    linear-gradient(to top, rgba(235, 254, 255, 0.95), transparent) 78% 100% / 2px 38px no-repeat,
-    linear-gradient(to top, rgba(165, 242, 255, 0.85), transparent) 92% 100% / 2px 26px no-repeat !important;
-  filter: drop-shadow(0 0 4px rgba(120, 240, 255, 0.95)) !important;
-  animation: bbTmRaysRise 1.6s ease-in-out infinite !important;
-  pointer-events: none !important;
-}
-.bb-tm-card.is-selected .bb-tm-ring {
-  border-color: #ffe875 !important;
-  background: radial-gradient(ellipse at center, rgba(255, 244, 155, 0.88) 0%, rgba(255, 170, 0, 0.5) 56%, rgba(255, 110, 0, 0.08) 78%) !important;
-  box-shadow:
-    0 0 18px rgba(255, 215, 55, 0.98),
-    0 0 30px rgba(255, 140, 0, 0.62),
-    inset 0 0 12px rgba(255, 250, 200, 0.9) !important;
-}
-.bb-tm-card.is-selected .bb-tm-ring::before {
-  border-color: rgba(255, 246, 175, 0.98) !important;
-  box-shadow: 0 0 12px rgba(255, 215, 65, 0.92) !important;
-}
-.bb-tm-card.is-selected .bb-tm-ring::after {
-  background:
-    linear-gradient(to top, rgba(255, 250, 205, 0.98), transparent) 8% 100% / 2px 36px no-repeat,
-    linear-gradient(to top, rgba(255, 224, 95, 0.92), transparent) 24% 100% / 2px 26px no-repeat,
-    linear-gradient(to top, rgba(255, 250, 205, 0.98), transparent) 78% 100% / 2px 40px no-repeat,
-    linear-gradient(to top, rgba(255, 224, 95, 0.9), transparent) 92% 100% / 2px 28px no-repeat !important;
-  filter: drop-shadow(0 0 5px rgba(255, 210, 45, 0.95)) !important;
+
+/* Keep legacy .bb-tm-ring hidden if cached markup still injects it */
+.bb-tm-ring {
+  display: none !important;
 }
 
 @keyframes bbTmRingOrbit {

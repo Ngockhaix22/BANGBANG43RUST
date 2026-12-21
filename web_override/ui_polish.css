@@ -617,3 +617,313 @@
 .m7-relive-tank .m7-relive-vip {
   top: 176px !important;
 }
+
+/* 8. Lobby Periodic Discord Promo Marquee Banner (center, elongated, 2 loops, lobby-only) */
+.bb-promo-ticker {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  width: clamp(340px, 34vw, 640px);
+  aspect-ratio: 1524 / 165;
+  z-index: 1350;
+  transform: translate(-50%, -26px) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1), opacity 0.42s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  filter: drop-shadow(0 4px 10px rgba(7, 42, 92, 0.45)) drop-shadow(0 0 12px rgba(255, 214, 92, 0.38));
+}
+.bb-promo-ticker.is-visible {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+  animation: bbPromoGlowPulse 3.2s ease-in-out infinite;
+}
+.bb-promo-ticker.is-visible:hover {
+  transform: translate(-50%, -1px) scale(1.015);
+  filter: drop-shadow(0 6px 14px rgba(7, 42, 92, 0.52)) drop-shadow(0 0 18px rgba(255, 224, 102, 0.78));
+}
+.bb-promo-ticker-link {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  text-decoration: none;
+  cursor: pointer;
+  overflow: visible;
+}
+.bb-promo-ticker-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  display: block;
+}
+/* Diagonal glass sheen sweeping smoothly across the golden pill */
+.bb-promo-ticker-sheen {
+  position: absolute;
+  inset: 10% 2.2%;
+  border-radius: 999px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.bb-promo-ticker-sheen::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -30%;
+  width: 22%;
+  background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.52) 48%, rgba(255, 245, 195, 0.75) 54%, transparent 100%);
+  transform: skewX(-22deg);
+  animation: bbPromoSheen 4.6s ease-in-out infinite;
+}
+/* Twinkling golden stars around the left rocket/crown & right clouds */
+.bb-promo-sparkle {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  color: #fff3a1;
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 6px #ffd13b, 0 0 10px rgba(255, 255, 255, 0.9);
+  animation: bbPromoTwinkle 1.9s ease-in-out infinite;
+}
+.bb-promo-sparkle.sp-1 { left: 10.5%; top: 10%; font-size: 11px; animation-delay: 0s; }
+.bb-promo-sparkle.sp-2 { left: 3%; bottom: 14%; font-size: 10px; animation-delay: 0.75s; }
+.bb-promo-sparkle.sp-3 { right: 3.5%; top: 12%; font-size: 12px; animation-delay: 0.4s; }
+.bb-promo-sparkle.sp-4 { right: 6.8%; bottom: 16%; font-size: 9px; animation-delay: 1.2s; }
+
+/* Inner recessed blue marquee track (pixel-aligned to 14.3%..93.7% of 1524x165 banner) */
+.bb-promo-viewport {
+  position: absolute;
+  left: 14.4%;
+  right: 6.4%;
+  top: 23%;
+  bottom: 23%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  z-index: 3;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+.bb-promo-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  padding-left: 100%;
+  font: 800 clamp(11.5px, 1.05vw, 14px)/1.2 Tahoma, "Segoe UI", Arial, sans-serif;
+  color: #09305c;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85), 0 0 8px rgba(255, 255, 255, 0.55);
+  will-change: transform;
+  animation: bbPromoMarquee var(--bb-promo-loop-dur, 9.5s) linear 2 forwards;
+}
+.bb-promo-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6b7cff 0%, #4e5de0 100%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  color: #ffffff;
+  font-size: 0.88em;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  text-shadow: 0 1px 2px rgba(15, 23, 72, 0.65);
+  box-shadow: 0 1px 4px rgba(45, 58, 168, 0.45);
+}
+.bb-promo-hi {
+  color: #b83b00;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(255, 250, 220, 0.92);
+}
+.bb-promo-cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe066 0%, #f59e0b 100%);
+  border: 1px solid #fff6c2;
+  color: #522000;
+  font-size: 0.86em;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  box-shadow: 0 1px 3px rgba(146, 64, 14, 0.35);
+}
+
+/* Admin Server-Wide Broadcast running on the exact same golden marquee bar (Sảnh, Phòng & Trong Trận) */
+.bb-srv-notify.bb-promo-ticker.is-admin {
+  top: 8px;
+  min-width: 0;
+  max-width: none;
+  width: clamp(340px, 34vw, 640px);
+  aspect-ratio: 1524 / 165;
+  z-index: 2147482500 !important;
+  pointer-events: none !important;
+}
+.bb-srv-notify.bb-promo-ticker.is-admin.is-open,
+.bb-srv-notify.bb-promo-ticker.is-admin.is-visible {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+  pointer-events: none !important;
+  animation: bbPromoGlowPulse 2.6s ease-in-out infinite;
+}
+.bb-srv-notify.bb-promo-ticker.is-admin .bb-promo-ticker-link {
+  cursor: default;
+  pointer-events: none !important;
+}
+.bb-srv-notify.bb-promo-ticker.is-admin .bb-promo-track {
+  animation: bbPromoMarquee var(--bb-promo-loop-dur, 9.5s) linear infinite;
+}
+.bb-promo-tag.is-admin {
+  background: linear-gradient(180deg, #ff5e4d 0%, #d41f15 100%);
+  border: 1px solid #fff0b3;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(96, 8, 4, 0.75);
+  box-shadow: 0 1px 5px rgba(185, 28, 28, 0.55);
+}
+.bb-promo-admin-msg {
+  color: #08274d;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 8px rgba(255, 250, 215, 0.65);
+}
+@media (max-width: 960px), (max-height: 500px) {
+  .bb-srv-notify.bb-promo-ticker.is-admin {
+    top: 4px;
+    width: clamp(290px, 56vw, 440px);
+  }
+}
+
+@keyframes bbPromoMarquee {
+  0%   { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-100%, 0, 0); }
+}
+@keyframes bbPromoGlowPulse {
+  0%, 100% { filter: drop-shadow(0 4px 10px rgba(7, 42, 92, 0.42)) drop-shadow(0 0 10px rgba(255, 214, 92, 0.35)); }
+  50%      { filter: drop-shadow(0 5px 12px rgba(7, 42, 92, 0.5)) drop-shadow(0 0 18px rgba(255, 226, 118, 0.72)); }
+}
+@keyframes bbPromoSheen {
+  0%, 62% { left: -34%; opacity: 0; }
+  70%     { opacity: 1; }
+  94%     { left: 118%; opacity: 0.9; }
+  100%    { left: 122%; opacity: 0; }
+}
+@keyframes bbPromoTwinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.65) rotate(0deg); }
+  50%      { opacity: 1; transform: scale(1.2) rotate(22deg); }
+}
+
+@media (max-width: 960px), (max-height: 500px) {
+  .bb-promo-ticker {
+    top: 4px;
+    width: clamp(290px, 56vw, 440px);
+  }
+  .bb-promo-track {
+    font-size: 10.5px;
+  }
+}
+
+/* 9. Multi-item Sell Mode inside Túi (Inventory) */
+.m8-account-bag-slot.is-sell-picked {
+  outline: 2.5px solid #ffe047 !important;
+  outline-offset: -2px !important;
+  box-shadow: 0 0 12px rgba(255, 214, 51, 0.9), inset 0 0 10px rgba(255, 224, 71, 0.38) !important;
+  z-index: 3;
+}
+.bb-sell-pick-check {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #6de22f 0%, #24960c 100%);
+  border: 1.5px solid #e6ffbd;
+  color: #ffffff;
+  font: 900 11px/15px Arial, sans-serif;
+  text-align: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 6;
+}
+.bb-sell-mode-bar {
+  position: absolute;
+  left: 280px;
+  top: 481px;
+  width: 412px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1.5px solid #ffe066;
+  background: linear-gradient(180deg, rgba(14, 74, 124, 0.94) 0%, rgba(7, 44, 80, 0.96) 100%);
+  box-shadow: 0 4px 12px rgba(0, 14, 34, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  z-index: 30;
+}
+.bb-sell-mode-text {
+  flex: 1;
+  min-width: 0;
+  font: 800 12px/1.2 Tahoma, Arial, sans-serif;
+  color: #fff3b0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bb-sell-bar-btn {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  height: 25px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font: 900 11.5px/1 Tahoma, Arial, sans-serif;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+.bb-sell-bar-btn::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 1px;
+  height: 45%;
+  border-radius: 6px 6px 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.04) 100%);
+  pointer-events: none;
+}
+.bb-sell-bar-btn.is-gold {
+  border: 1.5px solid #fff0a8;
+  background: linear-gradient(180deg, #ffcf40 0%, #f5940c 58%, #d46b00 100%);
+  box-shadow: 0 3px 0 #8a4200;
+}
+.bb-sell-bar-btn.is-red {
+  border: 1.5px solid #ffc0c0;
+  background: linear-gradient(180deg, #ff6c6c 0%, #dc2626 58%, #ad1414 100%);
+  box-shadow: 0 3px 0 #6e0b0b;
+}
+.bb-sell-bar-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+.bb-sell-bar-btn:active:not(:disabled) {
+  transform: translateY(1.5px);
+}
+.bb-sell-bar-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

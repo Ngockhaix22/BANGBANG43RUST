@@ -223,8 +223,9 @@ pub fn build_s1016(conn: &Connection, profile_id: u64) -> Option<Vec<u8>> {
         .optional()
         .ok()
         .flatten()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(45);
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(135)
+        .max(135);
     head[118..120]
         .copy_from_slice(&((grocery - 45).clamp(0, u16::MAX as i64) as u16).to_le_bytes());
     let name = state.get("name").and_then(|v| v.as_str()).unwrap_or("");

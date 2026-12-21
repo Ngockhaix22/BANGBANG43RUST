@@ -476,9 +476,63 @@ pub trait Kit: Sync {
     fn blocks_projectile(&self, ar: &Arena, id: u32, source: u32, now: i64) -> bool {
         false
     }
+    fn dodge_projectile(&self, ar: &mut Arena, id: u32, now: i64) -> bool {
+        false
+    }
     fn reflect_projectile(&self, ar: &mut Arena, id: u32, f: &Flight, now: i64) {}
+    /// Returns true if the projectile was reflected and consumed (Tsubasa/Kakashi 386111).
+    fn try_reflect_projectile(&self, ar: &mut Arena, id: u32, f: &Flight, now: i64) -> bool {
+        false
+    }
     fn uses_inverse_armor(&self) -> bool {
         false
+    }
+    fn uses_inverse_armor_at(
+        &self,
+        ar: &Arena,
+        id: u32,
+        basic: bool,
+        school: School,
+        now: i64,
+    ) -> bool {
+        let _ = (ar, id, basic, now);
+        school == School::Physical && self.uses_inverse_armor()
+    }
+    fn clear_hidden_traps(&self, ar: &mut Arena, id: u32, center: P, radius: f64, now: i64) -> Packets {
+        vec![]
+    }
+    fn restore_hp_scale(&self, ar: &Arena, id: u32, now: i64) -> Dec {
+        Dec::ONE
+    }
+    fn defer_heal(&self, ar: &mut Arena, id: u32, potential_heal: Dec, now: i64) -> Option<Packets> {
+        None
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn defer_hit(
+        &self,
+        ar: &mut Arena,
+        id: u32,
+        hit: HitResult,
+        now: i64,
+        source: u32,
+        school: School,
+        source_generation: Option<u32>,
+        transferred: bool,
+        credit_override: Option<(u32, u32)>,
+    ) -> HitResult {
+        hit
+    }
+    fn skill_cooldown_override(
+        &self,
+        ar: &Arena,
+        id: u32,
+        duration: i64,
+        slot: Option<u8>,
+    ) -> Option<i64> {
+        None
+    }
+    fn position_override(&self, ar: &Arena, id: u32, now: i64) -> Option<P> {
+        None
     }
     fn projectile_targetable(
         &self,

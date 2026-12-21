@@ -860,6 +860,8 @@ export class M8UI {
         return;
       }
       if(this.state?.play?.busy||this.state?.flow?.lockedAccountIds?.includes(this.state?.accountId))return;
+      const selTid=Number(this.state?.play?.selection?.selectedTankId||0);
+      if(selTid&&this.rankedTeammateLockedSet(this.state).has(selTid))return;
       this.run(()=>this.client.confirmTank());
     },641,442,{testId:'m8-confirm',className:'m8-confirm-btn'});
     this.confirmLabel=place(assetImage(this.assets.ui.assets['selection.confirmed'],''),15,8,106,36);this.confirm.append(this.confirmLabel);
@@ -883,6 +885,29 @@ export class M8UI {
     this.selectionTileButtons=new Map();
     this.selectionRosterCards=new Map();
     this.lastKey='';
+  }
+  rankedTeammateLockedSet(s) {
+    const bp=s?.multiplayer?.room?.ban_pick||null;
+    const isBanPhase=!!(bp&&bp.phase==='ban');
+    const isRanked=!!(s?.multiplayer?.room?.ranked||Number(s?.flow?.roomType)===9||bp);
+    if(!isRanked||isBanPhase)return new Set();
+    const roster=s?.flow?.roster||[];
+    const selfId=Number(s?.accountId||0);
+    const ownCamp=roster.find(c=>Number(c.accountId)===selfId)?.camp||1;
+    const lockedIds=new Set((s?.flow?.lockedAccountIds||[]).map(Number));
+    const selfLocked=lockedIds.has(selfId);
+    const selfTid=Number(s?.play?.selection?.selectedTankId||0);
+    const taken=new Set();
+    for(const t of (bp?.team_locked_tanks?.[String(ownCamp)]||[])){
+      const tid=Number(t);
+      if(tid>0&&!(selfLocked&&tid===selfTid))taken.add(tid);
+    }
+    for(const c of roster){
+      const aid=Number(c.accountId||0);
+      if(aid===selfId||c.camp!==ownCamp)continue;
+      if(lockedIds.has(aid)&&Number(c.tankId)>0)taken.add(Number(c.tankId));
+    }
+    return taken;
   }
   updateSelection() {
     const s=this.state,selection=s.play.selection;if(!selection)return;
@@ -918,9 +943,7 @@ export class M8UI {
       this.selectionTileKey='';this.renderSelectionTiles();
     }
     this.updateBanPickBar(s,bp);
-    const ownCampForTaken=s.flow.roster.find(c=>c.accountId===s.accountId)?.camp||1;
-    const rawTaken=bp?.team_locked_tanks?.[String(ownCampForTaken)]||[];
-    const takenSet=new Set(isBanPhase?[]:rawTaken.map(Number).filter(t=>!(locked&&t===Number(selection.selectedTankId))));
+    const takenSet=this.rankedTeammateLockedSet(s);
     this.syncSelectionTileStates(isBanPhase?this.pendingBanTankId:selection.selectedTankId,locked,bannedSet,isBanPhase,takenSet);
     const detailText=`${this.assets.tankName(selection.selectedTankId)}\nLv.${s.meta.tanks.find(t=>t.tankId===selection.selectedTankId)?.level||1}${locked?' · Đã chốt':''}`;
     if(this.selectionDetail.textContent!==detailText)this.selectionDetail.replaceChildren(element('div',detailText));
@@ -1037,8 +1060,10 @@ export class M8UI {
       this.skipBanBtn.hidden=!inBan;
       this.skipBanBtn.disabled=!canStillBan||!!s.play.busy;
     }
+    const selTaken=!inBan&&!locked&&takenSet.has(Number(selection.selectedTankId||0));
     this.confirm.classList.toggle('is-ban-mode',inBan);
-    this.confirm.disabled=inBan?(!canStillBan||!this.pendingBanTankId):locked;
+    this.confirm.disabled=inBan?(!canStillBan||!this.pendingBanTankId):(locked||selTaken);
+    this.confirm.title=selTaken?'Đồng đội đã khóa tank này, hãy chọn tank khác.':'';
     this.updateCountdown();
   }
   updateBanPickBar(s,bp) {
@@ -1157,9 +1182,7 @@ export class M8UI {
           this.updateSelection();
           return;
         }
-        const ownCampClick=this.state?.flow?.roster?.find(c=>c.accountId===this.state?.accountId)?.camp||1;
-        const teamLocked=(bp?.team_locked_tanks?.[String(ownCampClick)]||[]).map(Number);
-        if(teamLocked.includes(Number(tank.tankId)))return;
+        if(this.rankedTeammateLockedSet(this.state).has(Number(tank.tankId)))return;
         if(this.state?.play?.selection?.selectedTankId===tank.tankId)return;
         this.run(()=>this.client.selectTank(tank.tankId));
       },

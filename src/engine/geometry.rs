@@ -216,6 +216,61 @@ pub struct BattleMap {
     walk_cache: RefCell<HashMap<(i64, i64), bool>>,
 }
 
+/// Authored `-1` terrain walls for Map 12 (`data12_c.map`, "Tranh đoạt mỏ khoáng" / "Tinh Khoáng"),
+/// merged from its 1,703 solid 24px grid cells (`980,928 px²`, identical to client `battle_geometry.js`).
+/// `settings['battle_map_12']` in SQLite historically imported only the 99 static NPC rects and omitted
+/// these terrain walls, causing jump/dash skills to land inside client walls and freeze players.
+const MAP12_TERRAIN_WALLS: [Rect; 48] = [
+    (0.0, 0.0, 1992.0, 168.0),
+    (0.0, 168.0, 96.0, 528.0),
+    (1176.0, 168.0, 1560.0, 240.0),
+    (1872.0, 168.0, 1992.0, 312.0),
+    (1152.0, 240.0, 1560.0, 264.0),
+    (1128.0, 264.0, 1560.0, 312.0),
+    (816.0, 312.0, 840.0, 504.0),
+    (1152.0, 312.0, 1560.0, 336.0),
+    (1920.0, 312.0, 1992.0, 480.0),
+    (576.0, 336.0, 600.0, 528.0),
+    (1440.0, 336.0, 1536.0, 384.0),
+    (1464.0, 384.0, 1536.0, 408.0),
+    (1464.0, 408.0, 1560.0, 432.0),
+    (1512.0, 432.0, 1560.0, 504.0),
+    (1896.0, 480.0, 1992.0, 720.0),
+    (792.0, 504.0, 864.0, 552.0),
+    (1128.0, 504.0, 1152.0, 528.0),
+    (0.0, 528.0, 264.0, 576.0),
+    (480.0, 528.0, 624.0, 576.0),
+    (1104.0, 528.0, 1176.0, 576.0),
+    (0.0, 576.0, 96.0, 864.0),
+    (1128.0, 576.0, 1440.0, 600.0),
+    (1128.0, 600.0, 1512.0, 624.0),
+    (1344.0, 624.0, 1368.0, 648.0),
+    (1416.0, 624.0, 1512.0, 648.0),
+    (1704.0, 720.0, 1752.0, 768.0),
+    (1848.0, 720.0, 1992.0, 768.0),
+    (1704.0, 768.0, 1728.0, 840.0),
+    (1896.0, 768.0, 1992.0, 1056.0),
+    (0.0, 864.0, 264.0, 912.0),
+    (0.0, 912.0, 96.0, 1464.0),
+    (1032.0, 960.0, 1440.0, 1008.0),
+    (1704.0, 960.0, 1728.0, 1056.0),
+    (1032.0, 1008.0, 1056.0, 1080.0),
+    (1416.0, 1008.0, 1440.0, 1056.0),
+    (432.0, 1056.0, 864.0, 1080.0),
+    (1416.0, 1056.0, 1512.0, 1104.0),
+    (1680.0, 1056.0, 1992.0, 1104.0),
+    (432.0, 1080.0, 456.0, 1128.0),
+    (840.0, 1080.0, 864.0, 1272.0),
+    (1416.0, 1104.0, 1440.0, 1128.0),
+    (1896.0, 1104.0, 1992.0, 1464.0),
+    (1032.0, 1176.0, 1056.0, 1248.0),
+    (456.0, 1224.0, 720.0, 1248.0),
+    (1416.0, 1224.0, 1440.0, 1248.0),
+    (432.0, 1248.0, 720.0, 1464.0),
+    (1032.0, 1248.0, 1440.0, 1320.0),
+    (0.0, 1464.0, 1992.0, 1512.0),
+];
+
 impl BattleMap {
     /// `data` is `settings['battle_map_<id>']`.
     pub fn new(id: i64, data: serde_json::Value) -> BattleMap {
@@ -233,8 +288,8 @@ impl BattleMap {
             g(2, width - 72.0),
             g(3, height - 72.0),
         );
-        let walls = rects_of(data.get("walls"));
-        let movement_walls = rects_of(data.get("movement_walls"));
+        let mut walls = rects_of(data.get("walls"));
+        let mut movement_walls = rects_of(data.get("movement_walls"));
         let playable_exterior = if id == 7 {
             vec![(0.0, 0.0, width, 216.0), (0.0, 0.0, 216.0, 504.0)]
         } else {
@@ -287,6 +342,11 @@ impl BattleMap {
             if let Some(i) = terrain.iter().position(|r| r == o) {
                 terrain.remove(i);
             }
+        }
+        if id == 12 && terrain.is_empty() {
+            walls.extend_from_slice(&MAP12_TERRAIN_WALLS);
+            movement_walls.extend_from_slice(&MAP12_TERRAIN_WALLS);
+            terrain.extend_from_slice(&MAP12_TERRAIN_WALLS);
         }
         // Compute terrain-only reachable grid for PvE maps (`id >= 200`) so wall-piercing
         // dashes/blinks can never land in exterior oceans/voids outside ship/carrier decks.
@@ -440,7 +500,13 @@ impl BattleMap {
             );
         }
         let p = &pts[index % pts.len()];
-        (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0))
+        let raw = (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0));
+        if self.id == 12 && (!self.can_walk_to(raw) || !self.is_mobile(raw, &[])) {
+            if let Some(safe) = self.unstuck_position(raw, &[], &[], 192.0) {
+                return safe;
+            }
+        }
+        raw
     }
 
     pub fn inside(&self, p: P) -> bool {
@@ -1125,5 +1191,98 @@ mod tests {
         let far = (s.0 + 2000.0, s.1);
         let landed = m.clear_tank_landing(s, m.clip_tank_motion(s, far), &[], false, false);
         assert!(m.can_walk_to(landed));
+    }
+
+    #[test]
+    fn map12_terrain_walls_and_dash_landings() {
+        if !super::super::data::init_for_tests() {
+            return;
+        }
+        let src =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/bangbang_test.sqlite3");
+        let conn =
+            rusqlite::Connection::open_with_flags(&src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap();
+        let m = BattleMap::load(&conn, 12).expect("map 12");
+        let terrain = m.base_terrain_walls();
+        assert_eq!(terrain.len(), MAP12_TERRAIN_WALLS.len());
+        let area: f64 = terrain.iter().map(|r| (r.2 - r.0) * (r.3 - r.1)).sum();
+        assert_eq!(area, 980_928.0);
+        // Interior crystal wall and border walls must block walking and bullets.
+        assert!(!m.can_walk_to((1200.0, 200.0)));
+        assert!(!m.can_walk_to((600.0, 1300.0)));
+        assert!(m
+            .wall_contact((1100.0, 200.0), (1300.0, 200.0), 0.0, &[], true)
+            .is_some());
+        // Every spawn & respawn on Map 12 must be walkable and mobile.
+        for respawn in [false, true] {
+            for camp in [1u8, 2u8] {
+                for idx in 0..5 {
+                    let sp = m.spawn(camp, idx, respawn);
+                    assert!(
+                        m.can_walk_to(sp) && m.is_mobile(sp, &[]),
+                        "map12 spawn camp={camp} idx={idx} respawn={respawn} at {sp:?} must be clear & mobile"
+                    );
+                }
+            }
+        }
+        // Simulate dash/jump skills (e.g. Aquaman E 480px, wall-stop dashes, wall-piercing blinks)
+        // from walkable cells near every Map 12 wall in all 8 directions.
+        let dirs: [(f64, f64); 8] = [
+            (1.0, 0.0),
+            (-1.0, 0.0),
+            (0.0, 1.0),
+            (0.0, -1.0),
+            (0.7071, 0.7071),
+            (-0.7071, 0.7071),
+            (0.7071, -0.7071),
+            (-0.7071, -0.7071),
+        ];
+        // Sample real walkable cells adjacent to Map 12 walls across the entire arena
+        // and simulate dash/jump skills (Aquaman E 480px, wall-stop dashes, wall-piercing blinks)
+        // in all 8 directions.
+        let mut probes: Vec<P> = Vec::new();
+        let mut idx = 0usize;
+        for gy in (180..=1452).step_by(48) {
+            for gx in (108..=1884).step_by(48) {
+                let p = (gx as f64, gy as f64);
+                if m.can_walk_to(p)
+                    && m.wall_contact(p, p, 35.999, &[], false).is_none()
+                    && m.is_mobile(p, &[])
+                    && m.wall_contact(p, p, 96.0, &[], false).is_some()
+                {
+                    if idx % 4 == 0 {
+                        probes.push(p);
+                    }
+                    idx += 1;
+                }
+            }
+        }
+        assert!(probes.len() >= 30, "expected >= 30 near-wall probes, got {}", probes.len());
+        for &start in &probes {
+            for &(dx, dy) in &dirs {
+                for &dist_px in &[120.0, 300.0, 480.0] {
+                    let dest = (start.0 + dx * dist_px, start.1 + dy * dist_px);
+                    for &(ignore_walls, stop_at_walls) in
+                        &[(false, false), (false, true), (true, false)]
+                    {
+                        let landed = m.clear_tank_landing(
+                            start,
+                            dest,
+                            &[],
+                            ignore_walls,
+                            stop_at_walls,
+                        );
+                        assert!(
+                            m.in_playable_region(landed)
+                                && m.can_walk_to(landed)
+                                && m.wall_contact(landed, landed, 35.999, &[], false).is_none()
+                                && m.is_mobile(landed, &[]),
+                            "stuck landing on map12: start={start:?} dest={dest:?} ignore={ignore_walls} stop={stop_at_walls} -> {landed:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

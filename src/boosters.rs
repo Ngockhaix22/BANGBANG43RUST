@@ -438,6 +438,7 @@ fn handle_booster_inner(
                 .map_err(|_| "Gói nuôi trợ thủ không hợp lệ.".to_string())?
                 as i64;
             let (uuid, old_lv, new_lv) = db.with_conn_mut(|conn| {
+                let _ = py_storage::normalize_misplaced_bag_items(conn, profile_id);
                 let mut inv = py_storage::read_inventory(conn, profile_id)
                     .ok_or_else(|| "Không tìm thấy túi trợ thủ.".to_string())?;
                 let pet_idx = find_pet_index(&inv, Some(slot), None)?;
@@ -498,7 +499,7 @@ fn handle_booster_inner(
                 py_storage::write_inventory(conn, profile_id, &inv)?;
                 Ok((uuid, old_lv as i32, lv as i32))
             })?;
-            for cid in [3u32, 5u32] {
+            for cid in [2u32, 3u32, 5u32] {
                 let rows = db.load_bag_container(profile_id, cid);
                 out.push(sixcube::encode_s1100_container_rows(cid, &rows));
             }
@@ -531,6 +532,7 @@ fn handle_booster_inner(
                 2i64
             };
             let (action, success, uuid, old_val, new_val, currency) = db.with_conn_mut(|conn| {
+                let _ = py_storage::normalize_misplaced_bag_items(conn, profile_id);
                 let mut inv = py_storage::read_inventory(conn, profile_id)
                     .ok_or_else(|| "Không tìm thấy túi trợ thủ.".to_string())?;
                 let pet_idx = find_pet_index(&inv, Some(slot), None)?;
@@ -599,8 +601,9 @@ fn handle_booster_inner(
                         _ => 0,
                     };
                 }
-                // Consume base material from container 3
+                // Consume base material from container 3 (falling back to any container if still split)
                 py_storage::remove_item(&mut inv, crow.item_id as u64, Some(3), crow.item_count)
+                    .or_else(|_| py_storage::remove_item(&mut inv, crow.item_id as u64, None, crow.item_count))
                     .map_err(|_| "Không đủ nguyên liệu trợ thủ.".to_string())?;
                 // Consume selected rate slots
                 if !rate_slots.is_empty() {
@@ -657,7 +660,7 @@ fn handle_booster_inner(
                 ))
             })?;
             out.push(sixcube::encode_s1039_currency_updated(&currency));
-            for cid in [3u32, 5u32] {
+            for cid in [2u32, 3u32, 5u32] {
                 let rows = db.load_bag_container(profile_id, cid);
                 out.push(sixcube::encode_s1100_container_rows(cid, &rows));
             }
@@ -675,7 +678,7 @@ fn handle_booster_inner(
                 .map_err(|_| "Gói chuyển đổi trợ thủ không hợp lệ.".to_string())?
                 as i64;
             let uuid = db.with_conn_mut(|conn| {
-                let mut inv = py_storage::read_inventory(conn, profile_id)
+                let inv = py_storage::read_inventory(conn, profile_id)
                     .ok_or_else(|| "Không tìm thấy túi trợ thủ.".to_string())?;
                 let i1 = find_pet_index(&inv, Some(slot1), None)?;
                 let i2 = find_pet_index(&inv, Some(slot2), None)?;
@@ -699,7 +702,10 @@ fn handle_booster_inner(
                 }
                 let apt = lt.aptitude.max(rt.aptitude);
                 let stone_cnt = if apt <= 10 { 1 } else if apt <= 20 { 10 } else if apt <= 50 { apt / 5 - 1 } else { 10 };
+                let _ = py_storage::normalize_misplaced_bag_items(conn, profile_id);
+                let mut inv = py_storage::read_inventory(conn, profile_id).unwrap_or(inv);
                 py_storage::remove_item(&mut inv, 4000001, Some(3), stone_cnt)
+                    .or_else(|_| py_storage::remove_item(&mut inv, 4000001, None, stone_cnt))
                     .map_err(|_| "Không đủ nguyên liệu trợ thủ.".to_string())?;
                 if let Some(arr) = inv.get_mut("5").and_then(|v| v.as_array_mut()) {
                     for f in ["level", "exp", "up_level", "up_cost", "rank", "rank_cost"] {
@@ -710,7 +716,7 @@ fn handle_booster_inner(
                 py_storage::write_inventory(conn, profile_id, &inv)?;
                 Ok(left.get("uuid").and_then(|x| x.as_str()).unwrap_or("").to_string())
             })?;
-            for cid in [3u32, 5u32] {
+            for cid in [2u32, 3u32, 5u32] {
                 let rows = db.load_bag_container(profile_id, cid);
                 out.push(sixcube::encode_s1100_container_rows(cid, &rows));
             }
@@ -907,7 +913,8 @@ fn build_economy_quote(
     }
 
     if kind == "sell" || kind == "dismantle" {
-        let unit_price = if kind == "sell" { 1i64 } else { 10i64 };
+        // Tất cả vật phẩm/nguyên liệu & tách trợ thủ đều bán ra Bạc (wallet[1] = golden/silver)
+        let unit_price = if kind == "sell" { 100i64 } else { 1_000i64 };
         let req_items = intent
             .get("items")
             .and_then(|v| v.as_array())
@@ -916,7 +923,7 @@ fn build_economy_quote(
             return Err("Chưa chọn vật phẩm nào.".into());
         }
         let mut q_items = Vec::new();
-        let mut total_xu = 0i64;
+        let mut total_silver = 0i64;
         for row in req_items {
             let cid = v_i64(row, "container");
             let uuid = row.get("uuid").and_then(|v| v.as_str()).unwrap_or("");
@@ -934,7 +941,7 @@ fn build_economy_quote(
                 .ok_or("Vật phẩm đã thay đổi hoặc không đủ số lượng.")?;
             let tid = v_i64(found, "template_id");
             let cnt = v_i64(found, "count");
-            total_xu += qty * unit_price;
+            total_silver += qty * unit_price;
             q_items.push(json!({
                 "container": cid,
                 "uuid": uuid,
@@ -947,14 +954,15 @@ fn build_economy_quote(
         }
         let quote = json!({
             "kind": kind,
-            "currency": "cash",
+            "currency": "silver",
             "policy": "all_or_nothing",
-            "gold_xu": total_xu,
+            "gold_xu": total_silver,
+            "silver": total_silver,
             "unit_price": unit_price,
             "profile_id": profile_id,
             "items": q_items,
         });
-        return Ok((quote, String::new(), 0, 0, 0, total_xu));
+        return Ok((quote, String::new(), 0, 0, 0, total_silver));
     }
 
     Err("Loại giao dịch kho không được hỗ trợ.".into())
@@ -1133,8 +1141,9 @@ pub fn handle_economy_request(db: &DbStore, profile_id: u64, payload: &[u8]) -> 
 
             let mut updated_currency: Option<CurrencyState> = None;
             if gold_xu > 0 {
+                // Tất cả bán vật phẩm / tách trợ thủ cộng vào Bạc (wallet[1] = golden/silver)
                 let mut wallet = py_storage::read_wallet(conn, profile_id).unwrap_or([0; 6]);
-                wallet[0] = wallet[0].saturating_add(gold_xu);
+                wallet[1] = wallet[1].saturating_add(gold_xu);
                 py_storage::write_wallet(conn, profile_id, wallet)?;
                 updated_currency = Some(CurrencyState {
                     cash: wallet[0],
@@ -1244,6 +1253,71 @@ mod tests {
         w2.string("pet-uuid-1");
         let _ = handle_booster_packet(&db, pid, C_BOOSTER_EQUIP, &w2.finish());
         assert!(load_profile(&db, pid).active.is_empty());
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn sell_item_credits_silver_not_cash() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_sell_silver_{}.sqlite3",
+            sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("sell_silver_hero", "secret123").expect("register");
+        let pid = sess.profile_id;
+
+        db.with_conn_mut(|conn| {
+            let mut inv = py_storage::read_inventory(conn, pid).unwrap_or_default();
+            py_storage::add_item(&mut inv, 3000006, 3, 10, "selltest");
+            py_storage::write_inventory(conn, pid, &inv)
+        })
+        .expect("seed");
+
+        let bag3 = db.load_bag_container(pid, 3);
+        let item = bag3.iter().find(|i| i.template_id == 3000006).expect("item");
+        let before = db
+            .with_conn(|c| Ok(py_storage::read_wallet(c, pid).unwrap_or([0; 6])))
+            .unwrap();
+
+        let req = json!({
+            "v": 1,
+            "request_id": "req-sell-1",
+            "operation_id": "op-sell-1",
+            "action": "apply",
+            "intent": {
+                "kind": "sell",
+                "items": [{
+                    "container": 3,
+                    "uuid": item.uuid,
+                    "template_id": 3000006,
+                    "count": item.count,
+                    "slot_no": item.slot_no,
+                    "quantity": 4
+                }]
+            }
+        });
+        let mut w = BinWriter::new();
+        w.string(&req.to_string());
+        let frames = handle_economy_request(&db, pid, &w.finish());
+        assert!(!frames.is_empty());
+
+        let after = db
+            .with_conn(|c| Ok(py_storage::read_wallet(c, pid).unwrap_or([0; 6])))
+            .unwrap();
+        // Cash (wallet[0]) unchanged; Bạc (wallet[1]) increased by 4 * 100 = 400; Xu Khóa (wallet[2]) unchanged
+        assert_eq!(after[0], before[0], "Xu Vàng must NOT change when selling items");
+        assert_eq!(after[1], before[1] + 400, "Bạc must increase by 400");
+        assert_eq!(after[2], before[2], "Xu Khóa must NOT change");
+
+        // Remaining item count deducted from 10 -> 6
+        let bag3_after = db.load_bag_container(pid, 3);
+        let rem: i32 = bag3_after
+            .iter()
+            .filter(|i| i.template_id == 3000006)
+            .map(|i| i.count)
+            .sum();
+        assert_eq!(rem, 6);
 
         let _ = std::fs::remove_file(&tmp);
     }

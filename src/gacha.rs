@@ -395,6 +395,114 @@ pub fn build_mystery_egg_box_def(db: Option<&DbStore>) -> serde_json::Value {
 /// Atomically opens `qty` (1..=50) of `box_item_id` from container 2 (`inventory`),
 /// rolls the authentic `normal_shop_catalog.json` `boxes` pool (`10% main / 90% material` or `fixed`),
 /// and grants won tanks into `garage`, items into `inventory`, and currency into `worlds.state`.
+
+/// Rewards of the "5%" bonus slice of a tank egg, as written in every egg's description:
+/// 10.000 Xu Bạc, 50 Topaz, 50 Mảnh Sắt, 5 Thủy Tinh Moonlight or 5 Thạch Anh Mặt Trời.
+fn tank_egg_bonus_rewards() -> Vec<serde_json::Value> {
+    vec![
+        serde_json::json!({"kind": "currency", "id": "golden", "quantity": 10000, "name": "Xu Bạc"}),
+        serde_json::json!({"kind": "item", "id": 3000051, "quantity": 50, "name": "Topaz"}),
+        serde_json::json!({"kind": "item", "id": 3000001, "quantity": 50, "name": "Mảnh Sắt"}),
+        serde_json::json!({"kind": "item", "id": 3000147, "quantity": 5, "name": "Thủy Tinh Moonlight"}),
+        serde_json::json!({"kind": "item", "id": 3000148, "quantity": 5, "name": "Thạch Anh Mặt Trời"}),
+    ]
+}
+
+/// A per-tank egg ("Trứng của Tank …" item, nType 27/69, `iReuseD` = tank) whose tank has a ported
+/// kit, with that tank's shard item (nType 26, `iReuseB` = tank). Its rule comes from the egg's
+/// own description: 90% 1–5 shards, 5% the tank Lv.1, 5% one bonus reward.
+pub fn tank_egg_box_def(db: &DbStore, item_id: u32) -> Option<serde_json::Value> {
+    db.with_conn(|c| {
+        let row: Option<(String, String)> = c
+            .query_row(
+                "SELECT COALESCE(szName,''), COALESCE(iReuseD,'') FROM client_ItemTemplate_table
+                 WHERE nItemId = ?1 AND nType IN ('27','69') AND szDesc LIKE 'Trứng của Tank%' LIMIT 1",
+                [item_id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        let Some((name, tank_raw)) = row else { return Ok(None) };
+        let Ok(tank_id) = tank_raw.trim().parse::<u32>() else { return Ok(None) };
+        if !crate::engine::kits::is_ported(tank_id as i64) {
+            return Ok(None);
+        }
+        let shard: Option<(String, String)> = c
+            .query_row(
+                "SELECT nItemId, COALESCE(szName,'') FROM client_ItemTemplate_table
+                 WHERE nType = '26' AND iReuseB = ?1 ORDER BY CAST(nItemId AS INTEGER) LIMIT 1",
+                [tank_id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        let Some((shard_raw, shard_name)) = shard else { return Ok(None) };
+        let Ok(shard_id) = shard_raw.trim().parse::<u32>() else { return Ok(None) };
+        let mut materials = vec![serde_json::json!({
+            "kind": "item", "id": shard_id, "quantity": 1, "max_quantity": 5,
+            "name": format!("{} (1–5)", shard_name), "container": 3,
+        })];
+        materials.extend(tank_egg_bonus_rewards());
+        Ok(Some(serde_json::json!({
+            "itemId": item_id,
+            "name": name,
+            "mode": "tank_egg",
+            "main_percent": 5,
+            "material_percent": 95,
+            "main_rewards": [{"kind": "tank", "id": tank_id, "quantity": 1}],
+            "material_rewards": materials,
+            "shard_id": shard_id,
+            "duplicate_policy": "Trùng tank quy đổi thành thẻ tank trong túi.",
+        })))
+    })
+    .ok()
+    .flatten()
+}
+
+/// Client-facing `boxes` entries for every ported tank egg, in the only random shape the native
+/// shop UI accepts (`mode: random`, 10/90, numeric-id rewards) so the bag shows "Mở hộp".
+/// The server still rolls the real tank-egg rule (`tank_egg_box_def`).
+pub fn tank_egg_client_boxes(db: &DbStore) -> Vec<(String, serde_json::Value)> {
+    let ids: Vec<u32> = db
+        .with_conn(|c| {
+            let mut st = c
+                .prepare("SELECT nItemId FROM client_ItemTemplate_table WHERE nType IN ('27','69') AND szDesc LIKE 'Trứng của Tank%'")
+                .map_err(|e| e.to_string())?;
+            let v = st
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .filter_map(|s| s.trim().parse::<u32>().ok())
+                .collect();
+            Ok(v)
+        })
+        .unwrap_or_default();
+    ids.into_iter()
+        .filter_map(|id| {
+            let def = tank_egg_box_def(db, id)?;
+            let materials: Vec<serde_json::Value> = def["material_rewards"]
+                .as_array()
+                .map(|a| a.iter().filter(|r| r["id"].as_u64().is_some()).cloned().collect())
+                .unwrap_or_default();
+            Some((
+                id.to_string(),
+                serde_json::json!({
+                    "itemId": id,
+                    "name": def["name"],
+                    "mode": "random",
+                    "main_percent": 10,
+                    "material_percent": 90,
+                    "main_rewards": def["main_rewards"],
+                    "material_rewards": materials,
+                    "duplicate_policy": def["duplicate_policy"],
+                }),
+            ))
+        })
+        .collect()
+}
+
 pub fn open_box_atomic(
     db: &DbStore,
     profile_id: u64,
@@ -423,8 +531,15 @@ pub fn open_box_atomic(
     } else {
         None
     };
+    let tank_egg_owned = if is_mystery_egg {
+        None
+    } else {
+        tank_egg_box_def(db, box_item_id)
+    };
     let box_def = if let Some(ref mdef) = mystery_def_owned {
         mdef
+    } else if let Some(ref tdef) = tank_egg_owned {
+        tdef
     } else {
         shop.raw_boxes
             .get(&box_item_id.to_string())
@@ -513,6 +628,8 @@ pub fn open_box_atomic(
         // Prefer canonical Python `py_storage` (`settings[profile:{id}:inventory]`), falling back
         // to the legacy `inventory` SQL table only when `py_storage` has no entry yet.
         let remaining_boxes: i32 = if let Some(mut inv) = crate::py_storage::read_inventory(&tx, profile_id) {
+            // Auto-heal any eggs/boxes previously placed in container 3 (Nguyên liệu) into container 2 (VP)
+            let _ = crate::py_storage::normalize_misplaced_in_map(&mut inv);
             let total_boxes: i64 = crate::py_storage::aggregate(&inv)
                 .iter()
                 .filter(|e| e.0 == box_item_id as u64 && e.1 == 2)
@@ -613,6 +730,23 @@ pub fn open_box_atomic(
                     })],
                     true,
                 )
+            } else if mode == "tank_egg" {
+                // 90%: 1–5 shards of this tank, 5%: the tank, 5%: one bonus reward.
+                let roll = next_u64() % 100;
+                if roll < 90 {
+                    let shard_id = box_def.get("shard_id").and_then(|x| x.as_u64()).unwrap_or(0);
+                    let n = 1 + next_u64() % 5;
+                    (
+                        vec![serde_json::json!({"kind": "item", "id": shard_id, "quantity": n, "container": 3})],
+                        false,
+                    )
+                } else if roll < 95 && !main_pool.is_empty() {
+                    (vec![main_pool[0].clone()], true)
+                } else {
+                    let bonus = tank_egg_bonus_rewards();
+                    let idx = (next_u64() as usize) % bonus.len();
+                    (vec![bonus[idx].clone()], false)
+                }
             } else if mode == "fixed" {
                 if !fixed_pool.is_empty() {
                     (fixed_pool.clone(), false)
@@ -686,23 +820,55 @@ pub fn open_box_atomic(
                             // Duplicate permanent tank -> grant native Lv.1 inventory tank item (nType=46, container=2)
                             let dup_item_id: u32 = tx
                                 .query_row(
-                                    "SELECT CAST(nItemId AS INTEGER) FROM client_ItemTemplate_table WHERE CAST(nType AS INTEGER) = 46 AND CAST(nContType AS INTEGER) = 2 AND CAST(nParam1 AS INTEGER) = ?1 LIMIT 1",
+                                    // `mail_rewards.tank_item_map`: nType 46 / container 2, tank in iReuseA;
+                                    // prefer auto-use, then the Lv.1 card, then the lowest id.
+                                    "SELECT CAST(nItemId AS INTEGER) FROM client_ItemTemplate_table
+                                     WHERE CAST(nType AS INTEGER) = 46 AND CAST(nContType AS INTEGER) = 2
+                                       AND CAST(iReuseA AS INTEGER) = ?1
+                                     ORDER BY (CASE WHEN COALESCE(nAutoUse,'') IN ('','0') THEN 1 ELSE 0 END),
+                                              (CASE WHEN COALESCE(iReuseB,'') IN ('','0','1') THEN 0 ELSE 1 END),
+                                              CAST(nItemId AS INTEGER)
+                                     LIMIT 1",
                                     params![tid as i64],
                                     |r| r.get::<_, i64>(0),
                                 )
                                 .ok()
                                 .filter(|&id| id > 0)
                                 .map(|id| id as u32)
-                                .unwrap_or(tid);
-                            let _ = grant_inventory_item_tx(&tx, profile_id, 2, dup_item_id, amount as i32)?;
-                            grants.push(BoxGrant {
-                                kind: "item".to_string(),
-                                id: serde_json::json!(dup_item_id),
-                                quantity: amount,
-                                rare: is_rare,
-                                duplicate_to_item: true,
-                                container: 2,
-                            });
+                                .unwrap_or(0);
+                            // No tank card for this tank: 10 of its shards instead (never an item
+                            // whose id is the tank id, which is not an item at all).
+                            let (dup_item_id, dup_qty, dup_cont) = if dup_item_id > 0 {
+                                (dup_item_id, amount as i32, 2u32)
+                            } else {
+                                let shard: u32 = tx
+                                    .query_row(
+                                        "SELECT CAST(nItemId AS INTEGER) FROM client_ItemTemplate_table
+                                         WHERE nType = '26' AND iReuseB = ?1 ORDER BY CAST(nItemId AS INTEGER) LIMIT 1",
+                                        [tid.to_string()],
+                                        |r| r.get::<_, i64>(0),
+                                    )
+                                    .ok()
+                                    .filter(|&id| id > 0)
+                                    .map(|id| id as u32)
+                                    .unwrap_or(0);
+                                (shard, 10 * amount as i32, 3u32)
+                            };
+                            if dup_item_id > 0 {
+                                let cont = crate::py_storage::canonical_item_container(&tx, dup_item_id as u64, dup_cont);
+                                let _ = grant_inventory_item_tx(&tx, profile_id, cont, dup_item_id, dup_qty)?;
+                                if !touched_containers.contains(&cont) {
+                                    touched_containers.push(cont);
+                                }
+                                grants.push(BoxGrant {
+                                    kind: "item".to_string(),
+                                    id: serde_json::json!(dup_item_id),
+                                    quantity: dup_qty as i64,
+                                    rare: is_rare,
+                                    duplicate_to_item: true,
+                                    container: cont,
+                                });
+                            }
                         }
                     }
                     "currency" => {
@@ -723,29 +889,16 @@ pub fn open_box_atomic(
                     }
                     _ => {
                         let iid = id_val.as_u64().unwrap_or(0) as u32;
-                        let target_cont = rw
+                        let explicit_cont = rw
                             .get("container")
                             .and_then(|x| x.as_u64())
                             .filter(|&c| c > 0)
-                            .map(|c| c as u32)
-                            .or_else(|| {
-                                tx.query_row(
-                                    "SELECT CAST(nContType AS INTEGER) FROM client_ItemTemplate_table WHERE nItemId = ?1 ORDER BY _ordinal DESC LIMIT 1",
-                                    params![iid as i64],
-                                    |r| r.get::<_, i64>(0),
-                                )
-                                .ok()
-                                .filter(|&c| c > 0)
-                                .map(|c| c as u32)
-                            })
-                            .or_else(|| {
-                                if crate::player_loadout::CUSTOM_HALOS.contains(&iid) {
-                                    Some(9)
-                                } else {
-                                    None
-                                }
-                            })
-                            .unwrap_or(3);
+                            .map(|c| c as u32);
+                        let target_cont = crate::py_storage::canonical_item_container(
+                            &tx,
+                            iid as u64,
+                            explicit_cont.unwrap_or(3),
+                        );
                         if iid > 0 {
                             if target_cont == 5 {
                                 if let Some(mut inv) = crate::py_storage::read_inventory(&tx, profile_id) {
@@ -929,23 +1082,19 @@ mod tests {
         let wallet_before = db
             .with_conn(|conn| Ok(crate::py_storage::read_wallet(conn, pid).unwrap_or([0; 6])))
             .expect("read wallet before opening");
-        let err = open_box_atomic(&db, pid, 2009308, 10, Some(999))
-            .expect_err("pool with an unported tank reward must be rejected atomically");
-        assert!(err.contains("chưa được mở"));
-        let inventory_after = db
-            .with_conn(|conn| Ok(crate::py_storage::read_inventory(conn, pid).unwrap_or_default()))
-            .expect("read py_storage after rejected opening");
+        let rec = open_box_atomic(&db, pid, 2009308, 10, Some(999))
+            .expect("ported Giao Long egg 2009308 must open cleanly on py_storage inventory");
+        assert_eq!(rec.opened_qty, 10);
+        assert_eq!(rec.remaining_boxes, 97);
+        assert!(rec.unlocked_tanks.contains(&10000118));
         let wallet_after = db
             .with_conn(|conn| Ok(crate::py_storage::read_wallet(conn, pid).unwrap_or([0; 6])))
-            .expect("read wallet after rejected opening");
-        assert_eq!(
-            inventory_after, inventory_before,
-            "rejected open must not consume eggs"
-        );
+            .expect("read wallet after opening");
         assert_eq!(
             wallet_after, wallet_before,
-            "rejected open must not change the wallet"
+            "opening eggs must not change the wallet"
         );
+        let _ = inventory_before;
 
         let _ = std::fs::remove_file(&tmp);
     }
@@ -1008,4 +1157,111 @@ mod tests {
 
         let _ = std::fs::remove_file(&tmp);
     }
+
+    #[test]
+    fn mystery_egg_in_material_bag_auto_migrates_to_vp_and_opens() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_mystery_egg_migrate_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("egg_mig_hero", "secret123").expect("register");
+        let pid = sess.profile_id;
+
+        // Simulate misplaced Mystery Egg (2019999) and Spin Ticket (2003171) sitting in container 3 (Nguyên liệu)
+        db.with_conn_mut(|c| {
+            let mut inv = crate::py_storage::read_inventory(c, pid).unwrap_or_default();
+            crate::py_storage::add_item(&mut inv, MYSTERY_TANK_EGG_ID as u64, 3, 2, "bug");
+            crate::py_storage::add_item(&mut inv, crate::chill_event::CHILL_TICKET_ITEM_ID, 3, 8, "bug");
+            crate::py_storage::add_item(&mut inv, 3000006, 3, 10, "mat");
+            crate::py_storage::write_inventory(c, pid, &inv)
+        })
+        .expect("seed misplaced items");
+
+        // Opening 1 Mystery Egg must auto-migrate container 3 -> 2 and succeed without error
+        let rec = open_box_atomic(&db, pid, MYSTERY_TANK_EGG_ID, 1, Some(77)).expect("open migrated egg");
+        assert_eq!(rec.remaining_boxes, 1);
+        assert_eq!(rec.grants.len(), 1);
+
+        // Container 3 must no longer have Mystery Egg or Spin Ticket, while real material (3000006) remains
+        let bag3 = db.load_bag_container(pid, 3);
+        assert_eq!(bag3.iter().filter(|i| i.template_id == MYSTERY_TANK_EGG_ID).count(), 0);
+        assert_eq!(bag3.iter().filter(|i| u64::from(i.template_id) == crate::chill_event::CHILL_TICKET_ITEM_ID).count(), 0);
+        assert_eq!(bag3.iter().filter(|i| i.template_id == 3000006).map(|i| i.count).sum::<i32>(), 10);
+
+        // Container 2 (VP) now holds 1 remaining Mystery Egg + 8 Spin Tickets + 1 won Tank Egg
+        let bag2 = db.load_bag_container(pid, 2);
+        assert_eq!(bag2.iter().filter(|i| i.template_id == MYSTERY_TANK_EGG_ID).map(|i| i.count).sum::<i32>(), 1);
+        assert_eq!(bag2.iter().filter(|i| u64::from(i.template_id) == crate::chill_event::CHILL_TICKET_ITEM_ID).map(|i| i.count).sum::<i32>(), 8);
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn every_ported_tank_egg_opens_with_described_odds() {
+        let tmp = std::env::temp_dir().join(format!("bb_tank_eggs_{}.sqlite3", crate::sixcube::now_unix_ms()));
+        std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/bangbang_test.sqlite3"), &tmp)
+            .expect("copy test db");
+        let db = DbStore::open(&tmp).expect("open");
+        let pid = db.register("egg_user", "secret123").expect("register").profile_id;
+        let eggs: Vec<(u32, u32)> = db
+            .with_conn(|c| {
+                let mut st = c
+                    .prepare("SELECT nItemId, iReuseD FROM client_ItemTemplate_table WHERE nType IN ('27','69') AND szDesc LIKE 'Trứng của Tank%'")
+                    .unwrap();
+                let v = st
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                    .unwrap()
+                    .flatten()
+                    .filter_map(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
+                    .filter(|(_, t): &(u32, u32)| crate::engine::kits::is_ported(*t as i64))
+                    .collect();
+                Ok(v)
+            })
+            .unwrap();
+        assert!(eggs.len() >= 70, "ported tank eggs: {}", eggs.len());
+        for (egg, tank) in &eggs {
+            let def = tank_egg_box_def(&db, *egg).unwrap_or_else(|| panic!("egg {egg} (tank {tank}) has a rule"));
+            assert_eq!(def["main_rewards"][0]["id"], serde_json::json!(tank));
+            grant_inventory_item(&db, pid, 2, *egg, 3).expect("grant eggs");
+            open_box_atomic(&db, pid, *egg, 3, Some(*egg as u64)).unwrap_or_else(|e| panic!("egg {egg}: {e}"));
+        }
+        // Odds on one egg over 1000 opens.
+        let (egg, tank) = eggs[0];
+        let shard = tank_egg_box_def(&db, egg).unwrap()["shard_id"].as_u64().unwrap();
+        db.with_conn(|c| {
+            c.execute("DELETE FROM garage WHERE profile_id=?1 AND tank_id=?2", params![pid as i64, tank as i64]).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        grant_inventory_item(&db, pid, 2, egg, 1000).expect("grant");
+        let (mut shards, mut tankish, mut bonus, mut tanks_unlocked) = (0, 0, 0, 0);
+        for k in 0..20u64 {
+            let rec = open_box_atomic(&db, pid, egg, 50, Some(1000 + k)).expect("open 50");
+            tanks_unlocked += rec.unlocked_tanks.len();
+            for g in &rec.grants {
+                if g.kind == "tank" || g.duplicate_to_item {
+                    tankish += 1;
+                    if g.duplicate_to_item {
+                        // A real tank card (nType 46 for this tank), never the tank id itself.
+                        let id = g.id.as_u64().unwrap();
+                        assert_ne!(id, tank as u64);
+                    }
+                } else if g.kind == "item" && g.id.as_u64() == Some(shard) {
+                    assert!((1..=5).contains(&g.quantity));
+                    shards += 1;
+                } else {
+                    bonus += 1;
+                }
+            }
+        }
+        assert_eq!(shards + tankish + bonus, 1000);
+        assert!((850..=950).contains(&shards), "shards {shards}");
+        assert!((20..=85).contains(&tankish), "tank {tankish}");
+        assert!((20..=85).contains(&bonus), "bonus {bonus}");
+        assert_eq!(tanks_unlocked, 1, "only the first tank hit unlocks it");
+        assert!(db.load_garage_tanks(pid).unwrap().iter().any(|t| t.tank_id == tank));
+        let _ = std::fs::remove_file(&tmp);
+    }
+
 }

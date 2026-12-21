@@ -105,6 +105,36 @@ fn debug() -> bool {
     *D.get_or_init(|| std::env::var("BB_ENGINE_DEBUG").map_or(false, |v| v == "1"))
 }
 
+/// `wall_ms - engine clock_ms` per live room. The engine clock pauses while no human is in the
+/// battle (`advance_clock`), so after such a pause it runs behind wall time. The original
+/// re-bases every deadline to UTC (`multiplayer_battle._rebase_clock`); here instead S1003 in
+/// battle reports the engine clock, so the client's `serverTimeAt` (cooldowns, fire spacing,
+/// motion interpolation) always matches the deadlines the engine sends.
+fn room_clock_offsets() -> &'static std::sync::Mutex<std::collections::HashMap<u64, i64>> {
+    static OFFSETS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, i64>>> =
+        std::sync::OnceLock::new();
+    OFFSETS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// Current engine clock (epoch ms) of a room that is in its battle phase.
+pub fn engine_now_ms(room_id: u64) -> Option<i64> {
+    let off = *room_clock_offsets().lock().ok()?.get(&room_id)?;
+    Some(unix_ms() - off)
+}
+
+fn publish_room_clock(room_id: u64, offset: Option<i64>) {
+    if let Ok(mut m) = room_clock_offsets().lock() {
+        match offset {
+            Some(o) => {
+                m.insert(room_id, o);
+            }
+            None => {
+                m.remove(&room_id);
+            }
+        }
+    }
+}
+
 fn unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -206,6 +236,7 @@ impl Match {
         let geometry = self.geometry.take().expect("geometry");
         let mut ar = Arena::new(self.scene_id, geometry, rand::random::<u32>() as u64);
         ar.multiplayer = true;
+        ar.wide_turret_hitbox = true;
         ar.clock_ms = self.clock_ms;
         for m in &self.members {
             if !m.human {
@@ -335,11 +366,24 @@ impl Match {
         }
     }
 
+    /// `skin_effects.present_packets`: cosmetic skin IDs for every fighter, per viewer.
+    fn present(&self, object: u32, frames: Vec<(u16, Vec<u8>)>) -> Vec<(u16, Vec<u8>)> {
+        let Some(ar) = self.arena.as_ref() else {
+            return frames;
+        };
+        let catalog = crate::tank_skins::loaded_catalog()
+            .or_else(|| self.db.as_ref().map(crate::tank_skins::preload_effects));
+        match catalog {
+            Some(cat) => crate::tank_skins::translate_frames_for_arena(&cat, ar, object, frames),
+            None => frames,
+        }
+    }
+
     fn send(&self, profile: u64, packets: &[Packet]) {
         let Some(&object) = self.humans.get(&profile) else {
             return;
         };
-        let frames = for_viewer(packets, object);
+        let frames = self.present(object, for_viewer(packets, object));
         if !frames.is_empty() {
             let _ = self.out.send(ServerMessage::EngineFrames {
                 room_id: self.room_id,
@@ -863,7 +907,8 @@ pub fn spawn_recovered_match(
         .as_deref()
         .ok_or_else(|| "persisted match missing arena snapshot".to_string())?;
     let now_ms = unix_ms();
-    let ar = super::persistence::restore_arena(arena_json, geometry, now_ms)?;
+    let mut ar = super::persistence::restore_arena(arena_json, geometry, now_ms)?;
+    ar.wide_turret_hitbox = true;
     let map_id = ar.geometry.id;
     let scene_id = ar.scene_id;
     let mut members = Vec::new();
@@ -941,6 +986,13 @@ fn spawn_match_loop(
                         Some(EngineCmd::Loaded { profile, progress }) => m.loaded_cmd(profile, progress),
                         Some(EngineCmd::Entry { profile }) => {
                             let frames = m.entry_cmd(profile);
+                            if m.phase == Phase::Battle {
+                                publish_room_clock(room_id, Some(unix_ms() - m.clock_ms));
+                            }
+                            let frames = match m.humans.get(&profile).copied() {
+                                Some(object) => m.present(object, frames),
+                                None => frames,
+                            };
                             if !frames.is_empty() {
                                 let _ = m.out.send(ServerMessage::EngineFrames { room_id: m.room_id, profile, frames });
                             }
@@ -966,6 +1018,9 @@ fn spawn_match_loop(
                 }
                 _ = ticker.tick() => {
                     let keep = m.tick();
+                    if m.phase == Phase::Battle {
+                        publish_room_clock(room_id, Some(unix_ms() - m.clock_ms));
+                    }
                     m.maybe_checkpoint(false);
                     if m.settled {
                         m.retire_checkpoint("finished");
@@ -979,6 +1034,7 @@ fn spawn_match_loop(
                 }
             }
         }
+        publish_room_clock(room_id, None);
         m.retire_checkpoint(if m.settled { "finished" } else { "abandoned" });
         let _ = m.out.send(ServerMessage::BattleEnded {
             room_id,

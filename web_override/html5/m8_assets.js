@@ -1,4 +1,6 @@
 import {KURAMA,foxMenuPortrait} from './kurama/skin.js';
+import {DEKU,dekuPortrait} from './deku/skin.js';
+import {SASUKE_SSS,sasukePortrait} from './sasuke/skin.js';
 import {M7Assets} from './m7_assets.js';
 import {nativeHudFrames,nativeHudFrameGeometry} from './m7_robo_hud.js';
 import {element,assetImage} from './m8_ui_helpers.js';
@@ -26,7 +28,7 @@ import {loadM81348LongVuong,mergeM81348LongVuongMenus,isLongVuongExternal,create
 import {loadM81349XichLoi,mergeM81349XichLoiMenus} from './m81349_xichloi.js';
 import {loadM81350Madara,mergeM81350MadaraMenus} from './m81350_madara.js';
 import {loadM81351HacBach,mergeM81351HacBachMenus} from './m81351_hacbach.js';
-import {tankEvolutionExternalForLevel} from './tank_level_evolution.js';
+import {tankEvolutionExternalForLevel,sanitizeTankExternalId} from './tank_level_evolution.js';
 import {backgroundSafeDecode} from './background_ticker.js';
 
 /** Counts completed native hash-verified reads during the inherited asset gate.
@@ -268,16 +270,18 @@ export class M8UIAssets {
   }
   tankName(id) {return this.garage?.tanks?.[id]?.name||`Tank ${id}`;}
   tankExternal(tank) {
-    const explicit=Number(tank?.externalId||0);
+    const explicit=sanitizeTankExternalId(tank?.tankId,tank?.externalId||0);
     if(explicit>0)return explicit;
     const evolved=tankEvolutionExternalForLevel(tank?.tankId,tank?.level??tank?.tankLevel??1);
     if(evolved>0)return evolved;
-    const nativeExternal=this.garage?.levels?.[`${tank?.tankId}:${tank?.level||tank?.tankLevel||1}`]?.externalId
-      ||this.garage?.levels?.[`${tank?.tankId}:${tank?.level||tank?.tankLevel||1}`]?.defaultExternal||0;
+    const nativeExternal=sanitizeTankExternalId(tank?.tankId,
+      this.garage?.levels?.[`${tank?.tankId}:${tank?.level||tank?.tankLevel||1}`]?.externalId
+      ||this.garage?.levels?.[`${tank?.tankId}:${tank?.level||tank?.tankLevel||1}`]?.defaultExternal||0);
     return m81338VisualExternal(tank,nativeExternal);
   }
   portraitForTank(tank,options={}) {return this.createPortrait(this.tankExternal(tank),{...options,tank});}
   createPortrait(externalId,{size=200,className='',animate=true,tank=null,preferNative=size>=160,haloBehindBody=false,...options}={}) {
+    externalId=sanitizeTankExternalId(tank?.tankId,externalId);
     if(tank)externalId=m81338VisualExternal(tank,externalId);
     const host=element('span',null,`m8-portrait ${className}`);host.style.width=`${size}px`;host.style.height=`${size}px`;
     // AvatarView is not a 200px clipping mask. TankCellProxy adds its own hex mask.
@@ -303,19 +307,33 @@ export class M8UIAssets {
         content.append(surface.layer);host.dataset.haloLayer='behind-body';
       }
     }
-    let portrait=Number(externalId)===KURAMA?foxMenuPortrait(size,animate):this.hud?.portraits?.[String(externalId)];
+    let portrait=Number(externalId)===KURAMA?foxMenuPortrait(size,animate):Number(externalId)===DEKU?dekuPortrait(size,animate):Number(externalId)===SASUKE_SSS?sasukePortrait(size,animate):this.hud?.portraits?.[String(externalId)];
     if(!portrait&&tank?.tankId){
       const tid=String(tank.tankId);
       const levels=this.garage?.levels||{};
-      for(const lv of [6,5,4,3,2,1]){
-        const cand=levels[`${tid}:${lv}`]?.externalId;
+      for(const lv of [5,4,1]){
+        const evo=tankEvolutionExternalForLevel(tank.tankId,lv);
+        if(evo&&this.hud?.portraits?.[String(evo)]){externalId=evo;portrait=this.hud.portraits[String(evo)];break;}
+      }
+      if(!portrait)for(const lv of [6,5,4,3,2,1]){
+        const cand=sanitizeTankExternalId(tank.tankId,levels[`${tid}:${lv}`]?.externalId);
         if(cand&&this.hud?.portraits?.[String(cand)]){externalId=cand;portrait=this.hud.portraits[String(cand)];break;}
       }
       if(!portrait){
         const cands=(this.presentation?.skinCandidates?.[tid]||[]).slice().sort((a,b)=>(a.quality||99)-(b.quality||99));
         for(const row of cands){
-          if(row?.externalId&&this.hud?.portraits?.[String(row.externalId)]){
-            externalId=row.externalId;portrait=this.hud.portraits[String(row.externalId)];break;
+          const cand=sanitizeTankExternalId(tank.tankId,row?.externalId);
+          if(cand&&this.hud?.portraits?.[String(cand)]){
+            externalId=cand;portrait=this.hud.portraits[String(cand)];break;
+          }
+        }
+      }
+      if(!portrait){
+        for(const row of (this.garage?.skins||[])){
+          if(String(row.tankId)!==tid)continue;
+          const cand=sanitizeTankExternalId(tank.tankId,row.externalId);
+          if(cand&&this.hud?.portraits?.[String(cand)]){
+            externalId=cand;portrait=this.hud.portraits[String(cand)];break;
           }
         }
       }
@@ -398,7 +416,7 @@ export class M8UIAssets {
           continue;
         }
         entry.detachedTicks=0;
-        if(document.hidden||!entry.host.getClientRects().length)continue;
+        if(document.hidden||entry.host.closest('[hidden]')||!entry.host.getClientRects().length)continue;
         const interval=Math.min(...(entry.sequence.layers||[entry.sequence]).map(layer=>layer.frameMs||entry.sequence.frameMs||1000/24));
         const tick=Math.floor((now-entry.begun)/interval);
         if(tick!==entry.lastTick){entry.lastTick=tick;this.drawPortrait(entry,now-entry.begun);}

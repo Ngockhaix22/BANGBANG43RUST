@@ -1,4 +1,5 @@
 import {element,actionButton,assetImage,selectInput,setText} from './m8_ui_helpers.js';
+import {selectedPrimaryTank} from './m8_meta_state.js';
 import {isManagedWaitingRoom} from './m81337_rooms_protocol.js';
 import {ROOM_SIDEBAR_PLAYER_LAYOUT as SIDEBAR,roomOrnamentRect} from './m81330_room_layout.js';
 
@@ -15,8 +16,20 @@ export function campAcceptsHuman(room,camp){return !!room&&room.seats.some(row=>
 export function roomPerson(state,seat){
   if(!seat||seat.kind==='empty')return null;
   const native=state.flow.roster.find(row=>row.accountId===seat.account_id)||{};
-  return {accountId:seat.account_id,name:seat.name,level:seat.level,avatarId:seat.avatar_id,
-    tankId:seat.tank_id,tankLevel:seat.tank_level,externalId:seat.external_id,...native,camp:seat.camp,ready:seat.ready};
+  const ownTank=seat.kind==='human'&&seat.account_id===state.accountId&&state.meta?.character?.accountId===state.accountId
+    ? selectedPrimaryTank(state.meta) : null;
+  const hasSeatTank=Number.isInteger(seat.tank_id)&&seat.tank_id>0;
+  return {
+    ...native,
+    accountId:seat.account_id,name:seat.name,level:seat.level,avatarId:seat.avatar_id,
+    guildName:seat.guild_name||native.teamName||'',
+    tankId:ownTank?.tankId??(hasSeatTank?seat.tank_id:native.tankId),
+    tankLevel:ownTank?.level??(hasSeatTank?seat.tank_level:native.tankLevel),
+    externalId:ownTank!=null?ownTank.externalId:(hasSeatTank?(seat.external_id??0):native.externalId),
+    haloId:ownTank!=null?ownTank.haloId:(native.haloId??0),
+    skinFrameType:ownTank!=null?ownTank.skinFrameType:(native.skinFrameType??0),
+    camp:seat.camp,ready:seat.ready,
+  };
 }
 const onlineLabel=status=>({lobby:'Ở sảnh',waiting:'Trong phòng',room:'Trong phòng',selecting:'Chọn tank',battle:'Đang đấu',
   rank_queue:'Đang ghép trận',rank_reserved:'Đang ghép trận'}[status]||'Đang bận');

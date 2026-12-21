@@ -664,7 +664,7 @@ export class PveRoomView {
     const roster = Array.isArray(s.flow?.roster) ? s.flow.roster : [];
     const myId = Number(s.accountId || 0);
     const others = roster.filter(r => Number(r.accountId) !== myId);
-    const key = JSON.stringify(others.map(o => [o.accountId, o.name, o.level, o.avatarId, o.tankId, o.tankLevel, o.externalId, o.vipLevel, o.ready]));
+    const key = JSON.stringify(others.map(o => [o.accountId, o.name, o.level, o.avatarId, o.tankId, o.tankLevel, o.externalId, o.haloId, o.vipLevel, o.ready]));
     if (key === this.coopSlotsKey) return;
     this.coopSlotsKey = key;
     this.teamSlots.forEach((slotEl, idx) => {

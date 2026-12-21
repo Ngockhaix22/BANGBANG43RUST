@@ -687,11 +687,12 @@ function createRoomCard(ui,person,slot,camp,selfCamp,seat=null){
   root.append(art(ui,camp===selfCamp?'pvp5v5_playerbox_blueteam':'pvp5v5_playerbox_redteam'),art(ui,'pvp5v5_playerbox'));
   if(!person){
     const a=get(ui,'avatar_card_waitplayer_t');root.append(art(ui,'avatar_card_waitplayer_t',(158-a.width)/2,(159-a.height)/2));root.setAttribute('aria-label',`Phe ${camp} · Vị trí trống`);
-    if(managed&&host&&!managed.ranked_team){
+    const botCount=managed?managed.seats.filter(r=>r.kind==='bot').length:0;
+    if(managed&&host&&!managed.ranked_team&&botCount<1){
       const addBot=at(element('button','+ Thêm Bot','m84-add-bot-btn'),24,116,110,28);
       addBot.type='button';
       addBot.dataset.testid=`room-add-bot-${camp}-${slot}`;
-      addBot.title=`Thêm Bot AI vào Phe ${camp}`;
+      addBot.title=`Thêm Bot AI vào Phe ${camp} (tối đa 1 Bot)`;
       addBot.onclick=roomAction(ui,managed.room_id,()=>ui.client.addRoomBot(camp));
       root.append(addBot);mutations.push(addBot);
     }
@@ -707,7 +708,8 @@ function createRoomCard(ui,person,slot,camp,selfCamp,seat=null){
   const portrait=ui.assets.portraitForTank(tank,{size:100});root.append(at(portrait,29,51,100,100));
   const namePresentation=roomNamePresentation(person,ui.assets,{compact:true});
   root.append(art(ui,'avatar_card_name',13,39),
-    styleRoomPlayerName(label(person.name||'',...namePresentation.name,'m84-room-player-name'),namePresentation),levelBadge(ui,person.level,5,65));
+    styleRoomPlayerName(label((person.guildName?`[${Array.from(String(person.guildName).trim()).slice(0,4).join('')}] `:'')+(person.name||''),
+      ...namePresentation.name,'m84-room-player-name'),namePresentation),levelBadge(ui,person.level,5,65));
   if(namePresentation.vipAsset)root.append(at(assetImage(namePresentation.vipAsset,
     `${namePresentation.vipLevel>=100?'Super VIP':'VIP'} ${namePresentation.vipLevel%100}`,
     'm8-art m81331-room-vip'),...namePresentation.vip));
@@ -893,10 +895,12 @@ export function updateNativeRoom(ui){
   ui.roomSidebar?.update();
   ui.changeCamp.hidden=rankedTeam;
   ui.changeCamp.disabled=busy||rankedTeam||!isPKMap(mapId);
+  const botCount=managed?managed.seats.filter(r=>r.kind==='bot').length:0;
   if(ui.addBotQuick){
     const hasOpenSlot=!!managed&&managed.seats.some(r=>r.kind==='empty');
-    ui.addBotQuick.hidden=!managed||!owner||rankedTeam||!hasOpenSlot;
-    ui.addBotQuick.disabled=busy||!hasOpenSlot;
+    const canAddBot=hasOpenSlot&&botCount<1;
+    ui.addBotQuick.hidden=!managed||!owner||rankedTeam||!canAddBot;
+    ui.addBotQuick.disabled=busy||!canAddBot;
   }
   const preview=ui.assets.m3.maps[String(mapId)]?.preview;
   if(preview&&ui.roomMap.getAttribute('src')!==preview.url)ui.roomMap.src=preview.url;
@@ -951,7 +955,7 @@ export function updateNativeRoom(ui){
     // Readiness, latency and busy changes must not detach a running timeline.
     const appearance=JSON.stringify([person?.accountId,person?.name,person?.level,person?.tankId,person?.tankLevel,
       person?.externalId,person?.haloId,person?.decorateId,person?.vipLevel,selfCamp,s.flow.creatorAccountId,
-      managed?.room_id,managed?.owner_id,seat?.kind,rankedTeam]);
+      managed?.room_id,managed?.owner_id,seat?.kind,rankedTeam,botCount<1]);
     let card=ui.nativeRoomCards.get(key);
     if(!card||card.appearance!==appearance){
       const next=createRoomCard(ui,person,slot,camp,selfCamp,seat);next.appearance=appearance;

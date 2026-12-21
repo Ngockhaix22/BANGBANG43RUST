@@ -177,18 +177,128 @@ pub fn encode_s1304_pve_cities(db: &DbStore, profile_id: u64) -> Vec<u8> {
 /// Encodes native `S1027` (`pveThew`) stamina packet.
 pub fn encode_s1027_pve_thew(db: &DbStore, profile_id: u64) -> Vec<u8> {
     let st = load_pve_state(db, profile_id);
-    let thew = db
+    let (thew, thew_buy, thew_vip) = db
         .with_conn(|c| {
             let stam = load_py_pve_stamina(c, profile_id);
-            Ok(stam
+            let t = stam
                 .get("thew")
                 .and_then(|v| v.as_i64())
-                .unwrap_or(st.stamina as i64))
+                .unwrap_or(st.stamina as i64);
+            let tb = stam.get("thew_buy").and_then(|v| v.as_i64()).unwrap_or(0);
+            let tv = stam.get("thew_vip").and_then(|v| v.as_i64()).unwrap_or(0);
+            Ok((t, tb, tv))
         })
-        .unwrap_or(st.stamina as i64);
+        .unwrap_or((st.stamina as i64, 0, 0));
     let mut w = crate::sixcube::BinWriter::new();
-    w.i32((thew as i32).clamp(0, 32767)).i32(0).i32(0);
+    w.i32((thew as i32).clamp(0, 32767))
+        .i32((thew_buy as i32).clamp(0, 32767))
+        .i32((thew_vip as i32).clamp(0, 32767));
     crate::sixcube::encode_sixcube_frame(1027, &w.finish()).unwrap_or_default()
+}
+
+/// Atomic native `C78` stamina purchase (`pve_stamina.py`): 1 Xu vàng (`currency[0]`) buys +100 thể lực.
+/// Returns `[S1039, S1027]` on success, or `[S1501(request_id=78, msg)]` on rejection.
+pub fn buy_stamina_c78(db: &DbStore, profile_id: u64, payload: &[u8]) -> Vec<Vec<u8>> {
+    const CASH_INDEX: usize = 0; // currency[0] = Xu vàng (COIN_CASH = 1)
+    const PRICE: i64 = 1;
+    const GAIN: i64 = 100;
+    const MAX_THEW: i64 = 32767;
+
+    let tip = |msg: &str| -> Vec<Vec<u8>> {
+        let mut tw = crate::sixcube::BinWriter::new();
+        tw.u32(C_PVE_STAMINA_BUY as u32)
+            .i32(3997)
+            .u16(1)
+            .string(msg);
+        vec![crate::sixcube::encode_sixcube_frame(1501, &tw.finish()).unwrap_or_default()]
+    };
+
+    if payload.len() != 10 {
+        return tip("Mỗi lần mua 100 thể lực giá 1 xu vàng.");
+    }
+    let count = u16::from_le_bytes([payload[0], payload[1]]);
+    let coin_type = u32::from_le_bytes([payload[2], payload[3], payload[4], payload[5]]);
+    let price = i32::from_le_bytes([payload[6], payload[7], payload[8], payload[9]]);
+    if count != 1 || coin_type != 1 || price != 1 {
+        return tip("Mỗi lần mua 100 thể lực giá 1 xu vàng.");
+    }
+
+    let legacy_st = load_pve_state(db, profile_id);
+    let fallback_wallet = db
+        .load_profile(profile_id)
+        .ok()
+        .flatten()
+        .map(|p| {
+            [
+                p.currency.cash,
+                p.currency.golden,
+                p.currency.silver,
+                p.currency.honor,
+                p.currency.crystal,
+                p.currency.present_point,
+            ]
+        })
+        .unwrap_or([0; 6]);
+
+    let res: Result<([i64; 6], i64, i64, i64), String> = db.with_conn_mut(|c| {
+        let mut wallet = crate::py_storage::read_wallet(c, profile_id).unwrap_or(fallback_wallet);
+        if wallet[CASH_INDEX] < PRICE {
+            return Err("Bạn không đủ 1 xu vàng để mua 100 thể lực.".to_string());
+        }
+        let mut stam = load_py_pve_stamina(c, profile_id);
+        let thew = stam
+            .get("thew")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(legacy_st.stamina as i64)
+            .clamp(0, MAX_THEW);
+        let thew_buy = stam
+            .get("thew_buy")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0)
+            .clamp(0, MAX_THEW);
+        let thew_vip = stam
+            .get("thew_vip")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0)
+            .clamp(0, MAX_THEW);
+        if thew > MAX_THEW - GAIN || thew_buy >= MAX_THEW {
+            return Err("Thể lực đã gần giới hạn native (32767); chưa trừ xu.".to_string());
+        }
+        let new_thew = thew + GAIN;
+        let new_thew_buy = thew_buy + 1;
+        wallet[CASH_INDEX] -= PRICE;
+        crate::py_storage::write_wallet(c, profile_id, wallet)?;
+        stam["version"] = serde_json::json!(1);
+        stam["thew"] = serde_json::json!(new_thew);
+        stam["thew_buy"] = serde_json::json!(new_thew_buy);
+        stam["thew_vip"] = serde_json::json!(thew_vip);
+        save_py_pve_stamina(c, profile_id, &stam)?;
+        Ok((wallet, new_thew, new_thew_buy, thew_vip))
+    });
+
+    match res {
+        Ok((wallet, new_thew, new_thew_buy, thew_vip)) => {
+            let mut st = legacy_st;
+            st.stamina = new_thew as i32;
+            let _ = save_pve_state(db, profile_id, &st);
+            let cur = crate::db::CurrencyState {
+                cash: wallet[0],
+                golden: wallet[1],
+                silver: wallet[2],
+                honor: wallet[3],
+                crystal: wallet[4],
+                present_point: wallet[5],
+            };
+            let s1039 = crate::sixcube::encode_s1039_currency_updated(&cur);
+            let mut w = crate::sixcube::BinWriter::new();
+            w.i32(new_thew as i32)
+                .i32(new_thew_buy as i32)
+                .i32(thew_vip as i32);
+            let s1027 = crate::sixcube::encode_sixcube_frame(1027, &w.finish()).unwrap_or_default();
+            vec![s1039, s1027]
+        }
+        Err(msg) => tip(&msg),
+    }
 }
 
 /// Encodes native `S1516` (`pveRecord`) empty record packet.
@@ -1025,14 +1135,9 @@ pub fn sweep_stage_v2(
         cur[1] = cur[1].saturating_add(silver_gained);
         crate::py_storage::write_wallet(c, profile_id, cur)?;
 
-        // Credit Character EXP in worlds.state
-        if let Ok(state_raw) = c.query_row("SELECT state FROM worlds WHERE profile_id=?1", rusqlite::params![profile_id as i64], |r| r.get::<_, String>(0)) {
-            if let Ok(mut ws) = serde_json::from_str::<serde_json::Value>(&state_raw) {
-                let prev_exp = ws.get("exp").and_then(|v| v.as_i64()).unwrap_or(0);
-                ws["exp"] = serde_json::json!(prev_exp + exp_gained);
-                let _ = c.execute("UPDATE worlds SET state=?1 WHERE profile_id=?2", rusqlite::params![ws.to_string(), profile_id as i64]);
-            }
-        }
+        // Credit Character EXP with proper level-up rollover via CharLevelTemplate_table
+        let exp_info = crate::match_rewards::apply_character_exp(c, profile_id, exp_gained)
+            .unwrap_or_else(|_| serde_json::json!({}));
 
         // Update PvE clear counters & daily/weekly PvE quest progress
         let new_clears = stage_clears + count;
@@ -1069,6 +1174,12 @@ pub fn sweep_stage_v2(
             "silverGained": silver_gained,
             "exp_gained": exp_gained,
             "expGained": exp_gained,
+            "new_level": exp_info["newLevel"],
+            "newLevel": exp_info["newLevel"],
+            "new_exp": exp_info["newExp"],
+            "newExp": exp_info["newExp"],
+            "leveled_up": exp_info["leveledUp"],
+            "leveledUp": exp_info["leveledUp"],
             "exp_multiplier": exp_mult,
             "x2Active": x2_active,
             "currency": { "cash": cur[0], "silver": cur[1], "gift": cur[2] },
@@ -1289,6 +1400,57 @@ mod tests {
             .map(|i| i.count)
             .sum();
         assert_eq!(chip_after2, chip_after1 + 3);
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn buy_stamina_c78_deducts_cash_and_grants_100_thew_atomically() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_pve_buy_stamina_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("pve_stamina_tester", "secret123").expect("register");
+        let pid = sess.profile_id;
+
+        db.with_conn_mut(|c| {
+            crate::py_storage::write_wallet(c, pid, [5, 0, 1000, 0, 0, 0])?;
+            save_py_pve_stamina(
+                c,
+                pid,
+                &serde_json::json!({ "version": 1, "thew": 40, "thew_buy": 0, "thew_vip": 0 }),
+            )?;
+            Ok(())
+        })
+        .expect("seed wallet + stamina");
+
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&1u16.to_le_bytes());
+        payload.extend_from_slice(&1u32.to_le_bytes());
+        payload.extend_from_slice(&1i32.to_le_bytes());
+
+        let frames = buy_stamina_c78(&db, pid, &payload);
+        assert_eq!(frames.len(), 2, "must emit S1039 + S1027");
+        let wallet = db
+            .with_conn(|c| Ok(crate::py_storage::read_wallet(c, pid).unwrap_or([0; 6])))
+            .expect("wallet");
+        assert_eq!(wallet[0], 4, "must deduct 1 Xu vàng");
+        let stam = db
+            .with_conn(|c| Ok(load_py_pve_stamina(c, pid)))
+            .expect("stamina");
+        assert_eq!(stam["thew"].as_i64(), Some(140));
+        assert_eq!(stam["thew_buy"].as_i64(), Some(1));
+
+        // Insufficient cash must reject with S1501 and not modify stamina
+        db.with_conn_mut(|c| crate::py_storage::write_wallet(c, pid, [0, 0, 1000, 0, 0, 0]))
+            .expect("zero cash");
+        let err_frames = buy_stamina_c78(&db, pid, &payload);
+        assert_eq!(err_frames.len(), 1, "must emit S1501 error tip");
+        let stam2 = db
+            .with_conn(|c| Ok(load_py_pve_stamina(c, pid)))
+            .expect("stamina after reject");
+        assert_eq!(stam2["thew"].as_i64(), Some(140));
 
         let _ = std::fs::remove_file(&tmp);
     }

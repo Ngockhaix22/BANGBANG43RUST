@@ -306,6 +306,16 @@
         dbgConsecutiveHits = 0;
         return false;
       }
+      // Mobile/touch browsers do not expose desktop F12 DevTools; GC/decode stalls >500ms must not false-trip!
+      var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+      if (
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+        (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1)
+      ) {
+        dbgConsecutiveHits = 0;
+        return false;
+      }
       var t0 = performance.now();
       (Function('debugger'))();
       var dt = performance.now() - t0;

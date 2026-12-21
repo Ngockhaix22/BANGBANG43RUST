@@ -500,4 +500,141 @@
       window.__bbClient?.refreshMailbox?.();
     } catch {}
   };
+
+  /* ── Periodic Discord Promo Marquee Banner (every 60s, 2 full loops, outer Lobby ONLY) ── */
+  (function initDiscordPromoTicker() {
+    if (window.__bbPromoTickerInit) return;
+    window.__bbPromoTickerInit = true;
+
+    const CYCLE_MS = 60_000;      // Lặp lại mỗi 1 phút
+    const LOOP_MS = 9_500;        // Mỗi vòng chạy ~9.5s x 2 vòng = ~19s rồi tự tắt
+    const LOOPS = 2;
+    const FIRST_DELAY_MS = 3_000; // Lượt đầu hiện sau 3 giây khi vào sảnh
+    const DEFAULT_DISCORD_URL = 'https://discord.gg/4USNuXh5R';
+
+    const PROMO_MESSAGES = [
+      '<span class="bb-promo-tag">DISCORD</span> Tham gia Discord Bang Bang 43 để <span class="bb-promo-hi">báo lỗi, góp ý</span> &amp; săn <span class="bb-promo-hi">Giftcode miễn phí</span> mỗi tuần! <span class="bb-promo-cta">Vào ngay</span>',
+      '<span class="bb-promo-tag">GIFTCODE</span> Event phát <span class="bb-promo-hi">Code Xu &amp; Skin</span> độc quyền đang diễn ra trên Discord Bang Bang 43 — báo lỗi nhanh, nhận quà sớm! <span class="bb-promo-cta">Nhấn để tham gia</span>',
+      '<span class="bb-promo-tag">CỘNG ĐỒNG</span> Tìm đồng đội <span class="bb-promo-hi">leo Xếp Hạng</span>, xem lịch bảo trì &amp; nhận <span class="bb-promo-hi">Code sự kiện</span> tại Discord chính thức Bang Bang 43! <span class="bb-promo-cta">Mở Discord</span>',
+    ];
+
+    let msgIdx = 0;
+    let hostEl = null;
+    let hideTimer = null;
+    let nextTimer = null;
+
+    const getDiscordUrl = () => {
+      const a = document.querySelector('a[data-testid="m8-social-discord"]');
+      return (a && a.href && /^https?:\/\//i.test(a.href)) ? a.href : DEFAULT_DISCORD_URL;
+    };
+
+    const hasOpenOverlay = () => {
+      const selectors = [
+        '.bb-srv-notify.is-open',
+        '.bb-chill-overlay',
+        '.m8-modal-shade',
+        '.m8-account-modal',
+        '.m85-settings-surface',
+        '.m81332-economy-shade',
+        '.fvn-ev-backdrop',
+        '.fvn-modal',
+        '.fvn-overlay',
+        '[role="dialog"]',
+      ];
+      for (const sel of selectors) {
+        for (const n of document.querySelectorAll(sel)) {
+          if (n.hidden) continue;
+          const cs = window.getComputedStyle(n);
+          if (cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    // Chỉ hiển thị ở Lobby ngoài (ẩn hoàn toàn khi mở bất kỳ phòng, gara, shop, sự kiện, modal hay vào trận)
+    const isLobbyVisible = () => {
+      if (document.body.dataset.m8Battle === 'true') return false;
+      const shell = document.querySelector('.m8-shell');
+      if (!shell || shell.hidden) return false;
+      if ((shell.dataset?.screen || '') !== 'lobby') return false;
+      const battle = document.getElementById('battle-panel');
+      if (battle && !battle.hidden && window.getComputedStyle(battle).display !== 'none') return false;
+      if (hasOpenOverlay()) return false;
+      return true;
+    };
+
+    const ensureHost = () => {
+      if (hostEl && hostEl.isConnected) return hostEl;
+      hostEl = document.createElement('div');
+      hostEl.className = 'bb-promo-ticker';
+      hostEl.setAttribute('role', 'region');
+      hostEl.setAttribute('aria-label', 'Thông báo Discord Bang Bang 43');
+      hostEl.innerHTML =
+        `<a class="bb-promo-ticker-link" href="${DEFAULT_DISCORD_URL}" target="_blank" rel="noopener noreferrer" title="Nhấn để tham gia Discord Bang Bang 43">` +
+          `<img class="bb-promo-ticker-bg" src="/login_override/promo_banner.webp?v=2" alt="" draggable="false" />` +
+          `<span class="bb-promo-ticker-sheen" aria-hidden="true"></span>` +
+          `<span class="bb-promo-sparkle sp-1" aria-hidden="true">✦</span>` +
+          `<span class="bb-promo-sparkle sp-2" aria-hidden="true">✧</span>` +
+          `<span class="bb-promo-sparkle sp-3" aria-hidden="true">✦</span>` +
+          `<span class="bb-promo-sparkle sp-4" aria-hidden="true">✧</span>` +
+          `<div class="bb-promo-viewport"><div class="bb-promo-track"></div></div>` +
+        `</a>`;
+      document.body.appendChild(hostEl);
+      return hostEl;
+    };
+
+    const hideBanner = () => {
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+      if (hostEl) hostEl.classList.remove('is-visible');
+    };
+
+    const showBanner = ({ force = false } = {}) => {
+      if (!force && !isLobbyVisible()) return false;
+      const el = ensureHost();
+      const link = el.querySelector('.bb-promo-ticker-link');
+      if (link) link.href = getDiscordUrl();
+      const viewport = el.querySelector('.bb-promo-viewport');
+      if (viewport) {
+        const html = PROMO_MESSAGES[msgIdx % PROMO_MESSAGES.length];
+        msgIdx = (msgIdx + 1) % PROMO_MESSAGES.length;
+        const track = document.createElement('div');
+        track.className = 'bb-promo-track';
+        track.style.setProperty('--bb-promo-loop-dur', `${(LOOP_MS / 1000).toFixed(2)}s`);
+        track.innerHTML = html;
+        track.addEventListener('animationend', hideBanner, { once: true });
+        viewport.replaceChildren(track);
+      }
+      requestAnimationFrame(() => el.classList.add('is-visible'));
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(hideBanner, LOOP_MS * LOOPS + 500);
+      return true;
+    };
+
+    const scheduleNext = (delayMs) => {
+      if (nextTimer) clearTimeout(nextTimer);
+      nextTimer = setTimeout(() => {
+        if (isLobbyVisible()) {
+          showBanner();
+          scheduleNext(CYCLE_MS);
+        } else {
+          scheduleNext(3_000);
+        }
+      }, delayMs);
+    };
+
+    // Tự ẩn ngay lập tức nếu người chơi rời sảnh ngoài (mở Gara/Shop/Phòng/Sự kiện/Vào trận)
+    setInterval(() => {
+      if (hostEl && hostEl.classList.contains('is-visible') && !isLobbyVisible()) {
+        hideBanner();
+      }
+    }, 250);
+
+    scheduleNext(FIRST_DELAY_MS);
+    window.bbPromoTicker = {
+      showNow: () => { showBanner({ force: true }); scheduleNext(CYCLE_MS); },
+      hide: hideBanner,
+    };
+  })();
 })();

@@ -204,6 +204,23 @@ pub fn push_wallet_sync(db: &crate::db::DbStore, profile_id: u64, sync_bags: boo
 
 /// Push fresh unread mailbox count (`S1230` + `S60001` changed) to a live WS player so the
 /// lobby envelope icon lights up immediately after receiving giftcode or admin mail.
+/// Re-send the garage (S1150) to an online player after a tank was granted outside the WS flow.
+pub fn push_garage_sync(db: &crate::db::DbStore, profile_id: u64) {
+    let Some(gw) = gateway() else {
+        return;
+    };
+    if let Ok(tanks) = db.load_garage_tanks(profile_id) {
+        let tanks: Vec<_> = tanks
+            .into_iter()
+            .filter(|t| crate::engine::kits::is_ported(t.tank_id as i64))
+            .collect();
+        gw.send_to_peer(
+            profile_id,
+            crate::gateway::PeerEvent::SendFrame(crate::sixcube::encode_s1150_garage_rows(&tanks)),
+        );
+    }
+}
+
 pub fn push_mailbox_unread(db: &crate::db::DbStore, profile_id: u64) {
     let Some(gw) = gateway() else {
         return;

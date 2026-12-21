@@ -689,82 +689,120 @@ fn resolve_season_id(conn: &rusqlite::Connection, season_arg: &str) -> i64 {
     })
 }
 
-fn collect_ranked_rows(db: &DbStore, season_arg: &str) -> (i64, Vec<serde_json::Value>) {
-    let hero_map = db.list_all_public_hero_map();
-    db.with_conn(|conn| {
-        let season_id = resolve_season_id(conn, season_arg);
-        if season_id <= 0 {
-            return Ok((0, Vec::new()));
-        }
-        let mut entries: Vec<(u64, String, i32, bool, i64, i64)> = Vec::new();
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT COALESCE(profile_id, 0), entry_key, rating, is_bot, wins, played
-             FROM rank_entries
-             WHERE season_id = ?1 AND is_bot = 0
-             ORDER BY rating DESC, wins DESC, played DESC, entry_key ASC",
-        ) {
-            if let Ok(rows) = stmt.query_map(params![season_id], |r| {
-                Ok((
-                    r.get::<_, i64>(0)? as u64,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, i64>(2)? as i32,
-                    r.get::<_, i64>(3)? != 0,
-                    r.get::<_, i64>(4)?,
-                    r.get::<_, i64>(5)?,
-                ))
-            }) {
-                for row in rows.flatten() {
-                    entries.push(row);
-                }
-            }
-        }
-        // Ensure existing human accounts appear on current season board with their initial 1000 rating
-        // so the Ranked leaderboard is always populated and shows real players immediately.
-        if season_arg != "previous" {
-            let seen_pids: std::collections::HashSet<u64> = entries
-                .iter()
-                .filter(|(_, _, _, is_bot, _, _)| !*is_bot)
-                .map(|(pid, _, _, _, _, _)| *pid)
-                .collect();
-            for (&oid, _) in &hero_map {
-                if !seen_pids.contains(&oid) {
-                    entries.push((oid, format!("player:{}", oid), INITIAL_RATING, false, 0, 0));
-                }
-            }
-            entries.sort_by(|a, b| {
-                b.2.cmp(&a.2)
-                    .then_with(|| b.4.cmp(&a.4))
-                    .then_with(|| a.3.cmp(&b.3))
-                    .then_with(|| a.0.cmp(&b.0))
-            });
-        }
+fn resolve_season_id_readonly(conn: &rusqlite::Connection, season_arg: &str) -> i64 {
+    let offset = if season_arg == "previous" { 1 } else { 0 };
+    conn.query_row(
+        "SELECT id FROM rank_seasons ORDER BY id DESC LIMIT 1 OFFSET ?1",
+        params![offset],
+        |r| r.get::<_, i64>(0),
+    )
+    .ok()
+    .unwrap_or(0)
+}
 
-        let mut out = Vec::with_capacity(entries.len());
-        for (pid, _entry_key, rating, is_bot, wins, played) in entries.into_iter() {
-            if is_bot {
-                continue;
+fn collect_ranked_rows(
+    db: &DbStore,
+    season_arg: &str,
+) -> (i64, std::sync::Arc<Vec<serde_json::Value>>) {
+    if let Some(cached) = db.cached_ranked_board(season_arg) {
+        return cached;
+    }
+    let _refresh_guard = db
+        .ranked_board_refresh_lock()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(cached) = db.cached_ranked_board(season_arg) {
+        return cached;
+    }
+    let hero_map = db.list_all_public_hero_map_arc();
+    let season_key = season_arg.to_string();
+    let res = db
+        .with_read_conn(|conn| {
+            let mut season_id = resolve_season_id_readonly(conn, &season_key);
+            if season_id <= 0 {
+                if season_key == "previous" {
+                    return Ok((0, Vec::new()));
+                }
+                // Only fall back to writable connection once when no season row exists yet.
+                season_id = db
+                    .with_conn(|wconn| Ok(resolve_season_id(wconn, &season_key)))
+                    .unwrap_or(1);
+                if season_id <= 0 {
+                    return Ok((0, Vec::new()));
+                }
             }
-            // Only show real human characters on the Ranked leaderboard (exclude all bot/orphan rows).
-            let Some(base) = hero_map.get(&pid) else {
-                continue;
-            };
-            let sec = section_for_rating(rating);
-            let rank_no = out.len() + 1;
-            let mut row = base.clone();
-            if let Some(obj) = row.as_object_mut() {
-                obj.insert("char_rank".into(), serde_json::json!(rank_no));
-                obj.insert("char_point".into(), serde_json::json!(rating));
-                obj.insert("rank_name".into(), serde_json::json!(sec.name));
-                obj.insert("rank_type".into(), serde_json::json!(sec.section_type));
-                obj.insert("wins".into(), serde_json::json!(wins));
-                obj.insert("played".into(), serde_json::json!(played));
-                obj.insert("is_bot".into(), serde_json::json!(false));
+            let mut entries: Vec<(u64, String, i32, bool, i64, i64)> = Vec::new();
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT COALESCE(profile_id, 0), entry_key, rating, is_bot, wins, played
+                 FROM rank_entries
+                 WHERE season_id = ?1 AND is_bot = 0
+                 ORDER BY rating DESC, wins DESC, played DESC, entry_key ASC",
+            ) {
+                if let Ok(rows) = stmt.query_map(params![season_id], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)? as u64,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)? as i32,
+                        r.get::<_, i64>(3)? != 0,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                    ))
+                }) {
+                    for row in rows.flatten() {
+                        entries.push(row);
+                    }
+                }
             }
-            out.push(row);
-        }
-        Ok((season_id, out))
-    })
-    .unwrap_or((1, Vec::new()))
+            // Ensure existing human accounts appear on current season board with their initial 1000 rating
+            // so the Ranked leaderboard is always populated and shows real players immediately.
+            if season_key != "previous" {
+                let seen_pids: std::collections::HashSet<u64> = entries
+                    .iter()
+                    .filter(|(_, _, _, is_bot, _, _)| !*is_bot)
+                    .map(|(pid, _, _, _, _, _)| *pid)
+                    .collect();
+                for &oid in hero_map.keys() {
+                    if !seen_pids.contains(&oid) {
+                        entries.push((oid, format!("player:{}", oid), INITIAL_RATING, false, 0, 0));
+                    }
+                }
+                entries.sort_by(|a, b| {
+                    b.2.cmp(&a.2)
+                        .then_with(|| b.4.cmp(&a.4))
+                        .then_with(|| a.3.cmp(&b.3))
+                        .then_with(|| a.0.cmp(&b.0))
+                });
+            }
+
+            let mut out = Vec::with_capacity(entries.len());
+            for (pid, _entry_key, rating, is_bot, wins, played) in entries.into_iter() {
+                if is_bot {
+                    continue;
+                }
+                // Only show real human characters on the Ranked leaderboard (exclude all bot/orphan rows).
+                let Some(base) = hero_map.get(&pid) else {
+                    continue;
+                };
+                let sec = section_for_rating(rating);
+                let rank_no = out.len() + 1;
+                let mut row = base.clone();
+                if let Some(obj) = row.as_object_mut() {
+                    obj.insert("char_rank".into(), serde_json::json!(rank_no));
+                    obj.insert("char_point".into(), serde_json::json!(rating));
+                    obj.insert("rank_name".into(), serde_json::json!(sec.name));
+                    obj.insert("rank_type".into(), serde_json::json!(sec.section_type));
+                    obj.insert("wins".into(), serde_json::json!(wins));
+                    obj.insert("played".into(), serde_json::json!(played));
+                    obj.insert("is_bot".into(), serde_json::json!(false));
+                }
+                out.push(row);
+            }
+            Ok((season_id, out))
+        })
+        .unwrap_or((1, Vec::new()));
+    let rows_arc = std::sync::Arc::new(res.1);
+    db.store_ranked_board(season_arg, res.0, std::sync::Arc::clone(&rows_arc));
+    (res.0, rows_arc)
 }
 
 /// Real DB-backed Ranked Leaderboard (`crankquery.php?rt=4&season=current|previous`).

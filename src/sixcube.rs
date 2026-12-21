@@ -352,7 +352,12 @@ pub fn encode_s906_server_list(gate_host: &str, gate_port: u16) -> Vec<u8> {
 
 /// S1003: Server tick / ping response.
 pub fn encode_s1003_tick() -> Vec<u8> {
-    let ms = now_unix_ms();
+    encode_s1003_tick_at(now_unix_ms())
+}
+
+/// S1003 with an explicit epoch-ms server time (in battle: the room's engine clock, see
+/// `engine::service::engine_now_ms`).
+pub fn encode_s1003_tick_at(ms: u64) -> Vec<u8> {
     let secs = (ms / 1000) as u32;
     let mut w = BinWriter::new();
     w.u64_le_parts(ms).u32(secs);
@@ -479,12 +484,13 @@ pub fn encode_s1153_tank_op_failed(tank_uuid: &str, op: u32) -> Vec<u8> {
     encode_sixcube_frame(S_TANK_OP_FAILED, &w.finish()).unwrap()
 }
 
-/// S1100: Container populated with real `inventory` rows (`notifyType = 1` required by `m8_meta_state.js`).
-pub fn encode_s1100_container_rows(container_type: u32, rows: &[crate::db::BagItemRow]) -> Vec<u8> {
+/// Max rows per S1100 frame; a frame length is a u16, so large bags are split. [deku-skin-patch]
+const S1100_ROWS_PER_FRAME: usize = 300;
+
+fn s1100_frame(container_type: u32, rows: &[crate::db::BagItemRow], notify_type: u8) -> Vec<u8> {
     let mut w = BinWriter::new();
-    let slice = &rows[..rows.len().min(300)];
-    w.u32(container_type).u16(slice.len() as u16);
-    for it in slice {
+    w.u32(container_type).u16(rows.len() as u16);
+    for it in rows {
         w.string(&it.uuid)
             .u32(it.template_id)
             .u32(it.life_time)
@@ -499,8 +505,24 @@ pub fn encode_s1100_container_rows(container_type: u32, rows: &[crate::db::BagIt
             .u32(it.create_time)
             .i16(it.slot_no);
     }
-    w.u8(1); // notifyType = 1
+    w.u8(notify_type);
     encode_sixcube_frame(S_CONTAINER, &w.finish()).unwrap()
+}
+
+/// S1100: Container populated with real `inventory` rows.
+/// The first frame uses `notifyType = 1` (reset, required by `m8_meta_state.js`); a bag larger than
+/// `S1100_ROWS_PER_FRAME` continues in extra frames with `notifyType = 2` (append), concatenated
+/// into the same buffer. The client's `SixcubeStream` splits them. Previously rows past 300 were
+/// dropped, so e.g. a 334th skin in container 6 never reached the garage.
+pub fn encode_s1100_container_rows(container_type: u32, rows: &[crate::db::BagItemRow]) -> Vec<u8> {
+    if rows.len() <= S1100_ROWS_PER_FRAME {
+        return s1100_frame(container_type, rows, 1);
+    }
+    let mut out = Vec::new();
+    for (i, chunk) in rows.chunks(S1100_ROWS_PER_FRAME).enumerate() {
+        out.extend(s1100_frame(container_type, chunk, if i == 0 { 1 } else { 2 }));
+    }
+    out
 }
 
 /// S1100: Empty container packet (`notifyType = 1` required by `m8_meta_state.js`).
@@ -626,6 +648,9 @@ pub struct PlayerVisual {
     pub bt_up_cost: u32,
     pub bt_rank_cost: u32,
     pub bt_attack: u32,
+    /// Guild shown with the player (PLAYER_BRIEF `teamPlace` / `teamName`); empty = no guild.
+    pub team_place: u32,
+    pub team_name: String,
 }
 
 impl Default for PlayerVisual {
@@ -646,6 +671,8 @@ impl Default for PlayerVisual {
             bt_up_cost: 0,
             bt_rank_cost: 0,
             bt_attack: 0,
+            team_place: 0,
+            team_name: String::new(),
         }
     }
 }
@@ -677,8 +704,8 @@ fn write_player_brief(w: &mut BinWriter, account_id: u32, name: &str, v: &Player
         .u32(0) // honorId
         .u32(v.bt_attack) // boosterAttack
         .u32(0) // militaryStar
-        .u32(0) // teamPlace
-        .string(""); // teamName
+        .u32(v.team_place) // teamPlace (guild id)
+        .string(&v.team_name); // teamName (guild name)
 }
 
 fn write_other_brief(w: &mut BinWriter, v: &PlayerVisual, include_booster: bool) {
@@ -1602,6 +1629,7 @@ pub fn encode_s60007_rooms_reply_with_visuals(
                 "tank_id": vis.tank_id,
                 "tank_level": vis.tank_level.min(255),
                 "external_id": vis.external_id,
+                "guild_name": vis.team_name,
                 "ready": p.ready,
                 "connected": true
             }));
@@ -1893,6 +1921,40 @@ pub fn encode_s60007_rooms_reply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s1100_large_bag_is_split_not_truncated() {
+        // [deku-skin-patch]
+        let row = |i: usize| crate::db::BagItemRow {
+            uuid: format!("skin-exch-3005616-{:012}", i),
+            template_id: 3000000 + i as u32,
+            life_time: 0,
+            ext_flag: 1,
+            count: 1,
+            level: 0,
+            upgrade_level: 0,
+            exp: 0,
+            rank: 0,
+            upgrade_cost: 0,
+            rank_cost: 0,
+            create_time: 1797830527,
+            slot_no: i as i16,
+        };
+        let parse = |bytes: &[u8]| SixcubeParser::new().push(bytes).expect("parse");
+        let small: Vec<_> = (0..12).map(row).collect();
+        let f = parse(&encode_s1100_container_rows(6, &small));
+        assert_eq!(f.len(), 1);
+        assert_eq!(*f[0].payload.last().unwrap(), 1);
+        let big: Vec<_> = (0..334).map(row).collect();
+        let f = parse(&encode_s1100_container_rows(6, &big));
+        assert_eq!(f.len(), 2);
+        let count = |p: &[u8]| u16::from_le_bytes([p[4], p[5]]) as usize;
+        assert!(f.iter().all(|fr| fr.msg_id == S_CONTAINER));
+        assert_eq!(count(&f[0].payload), 300);
+        assert_eq!(*f[0].payload.last().unwrap(), 1);
+        assert_eq!(count(&f[1].payload), 34);
+        assert_eq!(*f[1].payload.last().unwrap(), 2);
+    }
 
     #[test]
     fn sixcube_frame_roundtrip_and_chunked_parsing() {

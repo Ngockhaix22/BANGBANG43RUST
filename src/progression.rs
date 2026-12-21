@@ -902,39 +902,28 @@ pub fn grant_item(conn: &Connection, pid: u64, item_id: u64, qty: i64) -> Result
         return Ok(());
     }
     let mut inv = py_storage::read_inventory(conn, pid).unwrap_or_default();
-    let (cont, stack): (String, i64) =
-        if crate::player_loadout::CUSTOM_HALOS.contains(&(item_id as u32)) {
-            ("9".into(), 1)
-        } else if item_id == crate::chill_event::CHILL_TICKET_ITEM_ID {
-            ("2".into(), 9999)
+    let (cont, stack): (String, i64) = {
+        let canonical = crate::py_storage::canonical_item_container(conn, item_id, 2);
+        let stack_max = if item_id == crate::chill_event::CHILL_TICKET_ITEM_ID {
+            9999
+        } else if canonical == 9 {
+            1
         } else {
             conn.query_row(
-                "SELECT nContType, iStackMax FROM client_ItemTemplate_table WHERE nItemId=?1",
+                "SELECT iStackMax FROM client_ItemTemplate_table WHERE nItemId=?1",
                 params![item_id.to_string()],
-                |r| {
-                    Ok((
-                        r.get::<_, Option<String>>(0)?,
-                        r.get::<_, Option<String>>(1)?,
-                    ))
-                },
+                |r| r.get::<_, Option<String>>(0),
             )
             .optional()
             .ok()
             .flatten()
-            .map(|(c, s)| {
-                (
-                    c.and_then(|c| c.parse::<i64>().ok())
-                        .filter(|c| *c != 0)
-                        .map(|c| c.to_string())
-                        .unwrap_or_else(|| "2".into()),
-                    s.and_then(|s| s.parse::<i64>().ok())
-                        .filter(|s| *s != 0)
-                        .map(|s| s.max(1))
-                        .unwrap_or(999),
-                )
-            })
-            .unwrap_or_else(|| ("2".into(), 999))
+            .flatten()
+            .and_then(|s| s.parse::<i64>().ok())
+            .filter(|&s| s > 0)
+            .unwrap_or(999)
         };
+        (canonical.to_string(), stack_max)
+    };
     let bag = inv.entry(cont).or_insert_with(|| json!([]));
     if !bag.is_array() {
         *bag = json!([]);

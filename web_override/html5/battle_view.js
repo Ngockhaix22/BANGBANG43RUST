@@ -1,4 +1,7 @@
+import {SELECT, canCastOnSelf} from './m6_control_contract.js';
 import {KURAMA,foxBody,foxCannon,foxEvents,foxEffects,foxBullet,foxVortex,foxPruneEffects} from './kurama/skin.js';
+import {DEKU,drawDeku,drawDekuShadow,dekuBullet,addDekuHit,drawDekuHits,isDekuBuff,drawDekuBuff,addDekuSkillFx,drawDekuSkillFx} from './deku/skin.js';
+import {SASUKE_SSS,drawSasuke,drawSasukeShadow,drawSasukeArcs,sasukeBullet,addSasukeHit,drawSasukeHits,sasukeFxResource} from './sasuke/skin.js';
 import {SpriteSurface, rendererPreference, saveRendererPreference, isLowGraphicsQuality, graphicsOptions, setDynamicLowFx} from './sprite_surface.js';
 import {createBattleGeometry} from './battle_geometry.js';
 import {BattleInput} from './battle_input.js';
@@ -80,7 +83,13 @@ export class BattleView {
     const generation=this.client.generation,sceneGeneration=this.store.sceneGeneration;
     const current=()=>generation===this.client.generation&&scene===this.client.state.play.scene
       &&sceneGeneration===this.store.sceneGeneration;
-    await this.surface.prepareTextures(prepared.graphicsWarmUrls,this.store.images,{current,progress});
+    const mobile = this.store.mobileScene;
+    const iosMobile = !!this.store.iosMobile;
+    const warm = mobile ? [...this.store.projectileUrls,
+      ...(prepared.graphicsWarmUrls || []).filter(url => this.store.pinnedUrls.has(url))]
+      : prepared.graphicsWarmUrls;
+    await this.surface.prepareTextures(warm,this.store.images,{current,progress,
+      ...(mobile ? {maxBytes: (iosMobile ? 36 : 64) * 1024 * 1024, batchMs: 2} : {})});
     if(!current())throw new DOMException('Đợt tải trận đã thay đổi.','AbortError');
     return prepared;
   }
@@ -156,6 +165,9 @@ export class BattleView {
     this.effects.onLongVuongSkillE = (startPos, endPos, now) => this.longVuongFx.triggerSkillE(startPos, endPos, now);
     this.effects.onLongVuongSpaceCharge = (pos, now) => this.longVuongFx.triggerSpaceCharge(pos, now);
     this.effects.onLongVuongSpaceSlam = (pos, now) => this.longVuongFx.triggerSpaceSlam(pos, now);
+    this.effects.onDekuBasicHit = (pos, now) => addDekuHit(this, pos, now);
+    this.effects.onDekuSkillFx = (kind, pos, casterId, now) => addDekuSkillFx(this, kind, pos, casterId, now);
+    this.effects.onSasukeBasicHit = (pos, now) => addSasukeHit(this, pos, now);
     this.battleEmotes = new BattleEmotes();
     this.effects.onKillInfo = (packet, state, now) => this.battleEmotes.onKillInfo(packet, state, now);
     this.effects.onActorDeath = (actor, pos, now) => this.battleEmotes.onActorDeath(actor, pos, now);
@@ -165,7 +177,7 @@ export class BattleView {
           && this.spectator.selectAccount(this.client.combat, accountId, performance.now())) this.input.releaseAll();
     });
     this.input = new BattleInput({canvas: this.canvas, client,
-      worldPoint: (x, y) => this.worldPoint(x, y), getGeometry: () => this.geometry,
+      worldPoint: (x, y, rect) => this.worldPoint(x, y, rect), getGeometry: () => this.geometry,
       onMessage: text => this.message(text)});
     this.postmatch = new M86Postmatch({host: $('battle-stage'), client,
       releaseInput: () => this.input.releaseAll(),
@@ -434,15 +446,21 @@ export class BattleView {
   }
 
   resize() {
+    this.mobileCanvasRect = null;
     const rect = $('battle-stage').getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) return;
     this.width = rect.width; this.height = rect.height;
     const customDpr = Number(window.__bbGfxResScale);
+    const isMobileDom = !!document.documentElement?.classList.contains('bb-is-mobile');
+    const isIosDom = isMobileDom && !!this.store?.iosMobile;
+    const maxDpr = isIosDom ? 1.15 : isMobileDom ? 1.35 : 2;
     const ratio = (customDpr > 0 && customDpr <= 2)
-      ? customDpr
-      : ((isLowGraphicsQuality() || graphicsOptions().lowDpr) ? 1 : Math.min(devicePixelRatio || 1, 2));
+      ? Math.min(customDpr, isIosDom ? 1.15 : isMobileDom ? 1.5 : 2)
+      : ((isLowGraphicsQuality() || graphicsOptions().lowDpr) ? 1 : Math.min(devicePixelRatio || 1, maxDpr));
     this.surface.resize(this.width, this.height, ratio);
-    this.overlay.width = Math.round(this.width * ratio); this.overlay.height = Math.round(this.height * ratio);
+    const pixelWidth = Math.round(this.width * ratio), pixelHeight = Math.round(this.height * ratio);
+    if (this.overlay.width !== pixelWidth) this.overlay.width = pixelWidth;
+    if (this.overlay.height !== pixelHeight) this.overlay.height = pixelHeight;
     this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (this.roboActive) {
       const userScale = clamp(Number(window.__bbBattleScale) || 1, 0.65, 1.35);
@@ -455,8 +473,7 @@ export class BattleView {
     }
   }
 
-  worldPoint(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
+  worldPoint(clientX, clientY, rect = this.canvas.getBoundingClientRect()) {
     return {x: this.camera.x + (clientX - rect.left - this.width / 2 - this.shakeOffset.x) / this.camera.zoom,
       y: this.camera.y + (clientY - rect.top - this.height / 2 - this.shakeOffset.y) / this.camera.zoom};
   }
@@ -484,6 +501,12 @@ export class BattleView {
     const state = this.client.combat;
     if (!state || !this.geometry || $('battle-panel').hidden || !this.prepared?.supported) {
       this.lastFrameAt = null; return;
+    }
+    // The HUD script may load before or after this module (defer, cache or PWA).
+    const attachHud = window.__bbAttachMobileHud;
+    if (attachHud && this.mobileInput !== this.input) {
+      attachHud(this, visualPosition, canCastOnSelf, SELECT);
+      this.mobileInput = this.input;
     }
     // Do not count blank frames or auto-reactivate movement while the browser
     // is restoring a real GL loss. Native networking continues unchanged.
@@ -574,6 +597,7 @@ export class BattleView {
       this.effects.draw('map-base', now, this.drawSequence);
       drawNativeFlags(this,state,now);
       this.effects.draw('below-actors', now, this.drawSequence);
+      drawDekuSkillFx(this, now, 'below-actors');
       this.drawProjectiles(state, now, 'below-actors');
       this.drawPortals(state, now);
       // ActiveObjectLayer puts itemLayer under tankLayer. Native zero-HP
@@ -624,17 +648,20 @@ export class BattleView {
       this.mapNpcDiagnostics.clear();
       const underSky = npcs.filter(object => [52, 53].includes(Number(this.mapNpcTemplate(object).raw.iType)));
       const active = [...actors, ...npcs.filter(object => !underSky.includes(object))]
-        .sort((a, b) => this.sortWeight(a) - this.sortWeight(b)
-          || visualPosition(a, now).y - visualPosition(b, now).y
-          || visualPosition(a, now).x - visualPosition(b, now).x || a.objectId - b.objectId);
-      for (const object of active) {
+        .map(object => ({object, weight: this.sortWeight(object), pos: visualPosition(object, now)}))
+        .sort((a,b) => a.weight - b.weight || a.pos.y - b.pos.y || a.pos.x - b.pos.x
+          || a.object.objectId - b.object.objectId);
+      for (const {object,pos} of active) {
         if ((object.objectId >>> 26) === 3 && this.mapNpcTemplate(object)) this.drawNpc(object, now);
-        else this.drawActor(object, state, now);
+        else this.drawActor(object, state, now, pos);
       }
       for (const object of underSky.sort((a, b) => a.y - b.y || a.x - b.x)) this.drawNpc(object, now);
       if (this.prepared.map.sky) this.drawMapImage(this.prepared.map.sky);
       this.drawProjectiles(state, now, 'above-actors');
       foxEffects(this,now);
+      drawDekuSkillFx(this, now, 'above-actors');
+      drawDekuHits(this, now);
+      drawSasukeHits(this, now);
       this.effects.draw('above-actors', now, this.drawSequence);
       this.skillNames?.draw(now, this.drawSequence);
       this.drawLinkBuffs(state, now);
@@ -791,8 +818,6 @@ export class BattleView {
   }
 
   drawFrame(asset, frame, x, y, rotation = 0, alpha = 1, placement = null, additive = false) {
-    const image = this.store.image(asset);
-    if (!image) { this.store.requestImage?.(asset); return false; }
     if (!frame || !frame.w || !frame.h) return false;
     const zoom = this.camera.zoom;
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
@@ -827,6 +852,8 @@ export class BattleView {
       + Math.abs(drawHeight) * Math.hypot(matrix[2],matrix[3])) * zoom * transform.scale;
     const drawX = pos.x * transform.scale + transform.x, drawY = pos.y * transform.scale + transform.y;
     if (drawX < -radius || drawY < -radius || drawX > this.width + radius || drawY > this.height + radius) return false;
+    const image = this.store.image(asset);
+    if (!image) { this.store.requestImage?.(asset); return false; }
     this.surface.draw(image, {sx: frame.sx, sy: frame.sy, sw: frame.w, sh: frame.h,
       x: pos.x, y: pos.y, width: drawWidth * zoom, height: drawHeight * zoom, matrix, alpha, additive,
       // Native SWF bitmap fills 0x42/0x43 explicitly disable interpolation.
@@ -893,11 +920,6 @@ export class BattleView {
       if(!affine)frame = {...frame, offsetX: frame.offsetX + offsetX, offsetY: frame.offsetY + offsetY};
     }
     const asset = frame.asset || (frame.assetIndex != null ? sequence.assets?.[frame.assetIndex] : null) || sequence.asset;
-    if (sequence.derived?.mode !== 'distance-frames') {
-      const ahead = sequence.frames[Math.min(sequence.frames.length - 1, index + 6)];
-      if (ahead) this.store.requestImage?.(ahead.asset
-        || (ahead.assetIndex != null ? sequence.assets?.[ahead.assetIndex] : null) || sequence.asset);
-    }
     let placement=scaleX===1&&scaleY===1?null:{a:scaleX,d:scaleY,preserveMatrix:true};
     if(affine){
       // T(world) R(follow) S(consumer) T(autoCenter) M(source). drawFrame's
@@ -908,7 +930,13 @@ export class BattleView {
       placement={a:scaleX*affine.a,b:scaleY*affine.b,c:scaleX*affine.c,d:scaleY*affine.d,
         x:cos*tx-sin*ty,y:sin*tx+cos*ty,preserveMatrix:true};
     }
-    return this.drawFrame(asset, frame, x, y, rotation, alpha,placement,nativeSequenceAdditive(sequence));
+    const drawn = this.drawFrame(asset, frame, x, y, rotation, alpha,placement,nativeSequenceAdditive(sequence));
+    if ((drawn || !this.store.mobileScene) && sequence.derived?.mode !== 'distance-frames') {
+      const ahead = sequence.frames[Math.min(sequence.frames.length - 1, index + 6)];
+      if (ahead) this.store.requestImage?.(ahead.asset
+        || (ahead.assetIndex != null ? sequence.assets?.[ahead.assetIndex] : null) || sequence.asset);
+    }
+    return drawn;
   }
 
   recordResourceDraw(key, sequence, index, now, drawn, identity) {
@@ -1047,11 +1075,10 @@ export class BattleView {
     return submitted;
   }
 
-  drawActor(actor, state, now) {
+  drawActor(actor, state, now, position = visualPosition(actor, now)) {
     const catalog = this.prepared.catalog;
     const {visualBaseExternalId: baseExternalId, externalId: external, appearance, transition, shadow} = actorAppearance(catalog, actor, state);
     if (!appearance) { this.store.recordMissing(`appearance:${external}`, 'binding_absent'); return; }
-    const position = visualPosition(actor, now);
     const inheritedFacing = shadow && actor.verifiedPosition?.source === 'snapshot';
     const bodyKey = `${actor.objectId}:${actor.lifeEpoch}:${transition?.sequence ?? 0}`;
     let facing = bodyAngle(inheritedFacing ? actor.ownerBodyDirectionAtSnapshot ?? 8 : position.direction);
@@ -1155,11 +1182,23 @@ export class BattleView {
             {kind: 'speedTrail', objectId: actor.objectId, lifeEpoch: actor.lifeEpoch,
               nativeReceivedAt: speedTrail.createdAt, generation: speedTrail.generation});
         };
+        let dekuReady=false, sasukeReady=false;
         filtered('body', drawAlpha => {
           if (speedTrail?.layer === 'under-body') drawTrail(drawAlpha);
           if(Number(external)===KURAMA){
             bodyDraw=foxBody(this,position,facing,foxTime,drawAlpha,lowGfx,Object.values(actor.buffs||{}));
             if(bodyDraw){foxReady=true;if(speedTrail?.layer!=='under-body')drawTrail(drawAlpha);return;}
+          }
+          if(Number(external)===DEKU){
+            drawDekuShadow(this,position,facing,foxTime,drawAlpha);
+            bodyDraw=drawDeku(this,position,facing,foxTime,drawAlpha,false);
+            if(bodyDraw){dekuReady=true;if(speedTrail?.layer!=='under-body')drawTrail(drawAlpha);return;}
+          }
+          if(Number(external)===SASUKE_SSS){
+            drawSasukeShadow(this,position,facing,foxTime,drawAlpha);
+            drawSasukeArcs(this,position,facing,foxTime,drawAlpha);
+            bodyDraw=drawSasuke(this,position,facing,foxTime,drawAlpha);
+            if(bodyDraw){sasukeReady=true;if(speedTrail?.layer!=='under-body')drawTrail(drawAlpha);return;}
           }
           // Sidecar tanks (Hắc Bạch Vô Thường): a 1-heading animated layer under the body, rotated to its angle.
           if (appearance.underlay) this.drawPart(appearance.underlay, position.x, position.y, facing, bodyMoving, now,
@@ -1176,6 +1215,14 @@ export class BattleView {
         filtered('cannon', drawAlpha => {
           if(foxReady){
             cannonDraw=foxCannon(this,position,cannon,foxTime,drawAlpha,foxTime?componentFire:null,facing);
+            return;
+          }
+          if(dekuReady){
+            cannonDraw=drawDeku(this,position,cannon,foxTime,drawAlpha,true);
+            return;
+          }
+          if(sasukeReady){
+            cannonDraw=drawSasuke(this,position,facing,foxTime,drawAlpha,cannon);
             return;
           }
           // Sidecar alternate turret shown while a buff is on (Hắc Bạch Vô Thường: Hắc form 397102)
@@ -1316,6 +1363,11 @@ export class BattleView {
         const bCaster = this.client.combat.actors[String(buff.casterId)] || this.client.combat.objects[String(buff.casterId)];
         if (Number(actor.tankId) === 10000118 || Number(bCaster?.tankId) === 10000118) continue;
       }
+      const bCaster = this.client.combat.actors[String(buff.casterId)] || this.client.combat.objects[String(buff.casterId)];
+      if (isDekuBuff(buff.templateId, actor, bCaster)) {
+        if (!bottom) drawDekuBuff(this, buff.templateId, buff, position, facing, now, alpha);
+        continue;
+      }
       const row = this.prepared.catalog.buffs[String(buff.templateId)];
       // Both CTank and ordinary AINpcObject route qualifying speed buffs to
       // the native body child. Their generic szBuffSwf branch is not executed.
@@ -1323,17 +1375,18 @@ export class BattleView {
       if (Number(row?.nEffectType) === 61) continue; // SceneBuffModel owns separate links by instance.
       const isBottom = staticNpc ? Number(row?.iBuffLayer) !== 0 : [1, 2].includes(Number(row?.iBuffLayer));
       if (!row?.resources?.szBuffSwf || isBottom !== bottom) continue;
-      const sequence = resourceSequence(this.store, row.resources.szBuffSwf);
+      const buffRes = sasukeFxResource(row.resources.szBuffSwf, bCaster?.externalId ?? actor.externalId);
+      const sequence = resourceSequence(this.store, buffRes);
       if (!sequence) continue;
       const key = `${actor.objectId}:${actor.lifeEpoch}:${buff.templateId}`;
       if (!this.buffFirstSeen.has(key)) {
         let castRotation = 0;
         if (!staticNpc && Number(row.nFollowType) === 4) {
-          const caster = this.client.combat.actors[String(buff.casterId)] || this.client.combat.objects[String(buff.casterId)];
+          const caster = bCaster;
           if (caster) { const from = visualPosition(caster, now); castRotation = angle(from.x, from.y, position.x, position.y); }
         }
         this.buffFirstSeen.set(key, {at: buff.receivedAt ?? now, castRotation});
-        this.store.loadResource(row.resources.szBuffSwf).catch(() => {});
+        this.store.loadResource(buffRes).catch(() => {});
       }
       const first = this.buffFirstSeen.get(key);
       const nativeHalo = nativeHaloSample(sequence, first, this.effects.normalClock.sample(now));
@@ -1399,6 +1452,20 @@ export class BattleView {
       if (this.roboActive) this.roboWorld.drawMapNpc(object);
   }
 
+  drawPendingShot(state, bullet, position, rotation) {
+    if (!this.store.mobileScene || bullet.objectId !== state.selfObjectId ||
+        bullet.blownAt != null || !this.context) return;
+    const pt = this.screenPoint(position.x, position.y), ctx = this.context;
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(rotation);
+    ctx.fillStyle = '#f68b24';
+    ctx.beginPath(); ctx.moveTo(-3,0); ctx.lineTo(0,-16); ctx.lineTo(3,0); ctx.fill();
+    ctx.fillStyle = '#fff7b2';
+    ctx.beginPath(); ctx.arc(0,0,2.8,0,2*Math.PI); ctx.fill();
+    ctx.restore();
+  }
+
   drawProjectiles(state, now, layer) {
     for (const bullet of Object.values(state.projectiles)) {
       const exhibit = bulletExhibit(this.prepared.catalog, bullet, state);
@@ -1407,10 +1474,13 @@ export class BattleView {
         retireProjectile(state, bullet.bulletId);
         continue;
       }
-      const sequence = resourceSequence(this.store, exhibit.resources?.szBulletImage, {kind: 'bullet', exhibit});
+      const bulletRes = sasukeFxResource(exhibit.resources?.szBulletImage, bullet.casterExternalId ?? state.actors[String(bullet.objectId)]?.externalId);
+      const sequence = resourceSequence(this.store, bulletRes, {kind: 'bullet', exhibit});
       const destination = projectileDestination(bullet, this.prepared.catalog.skills[String(bullet.templateId)], this.geometry);
       const position = visualProjectilePosition(bullet, now, destination);
       if(foxBullet(this,state,bullet,position,destination,now))continue;
+      if(dekuBullet(this,state,bullet,position,destination,now))continue;
+      if(sasukeBullet(this,state,bullet,position,destination,now))continue;
       if (!sequence) {
         this.effects.offlinePve.drawProjectile(this, state, bullet, exhibit, position, now);
         continue;
@@ -1501,6 +1571,8 @@ export class BattleView {
         index = Math.min(sequence.frames.length - 1, Math.floor(total ? travelled / total * (sequence.frames.length - 1) : 0));
       } else index = timelineSample(sequence.frames.length, now - bullet.startedAt, sequence.frameMs, true).index;
       const drawn = this.drawSequence(sequence, index, position.x, position.y, rotation);
+      if (!drawn && Number(exhibit.nBulletLoopType) !== 2)
+        this.drawPendingShot(state, bullet, position, rotation);
       this.recordResourceDraw(`bullet:${bullet.bulletId}:${bullet.startedAt}`, sequence, index, now, drawn,
         {kind: 'projectile', objectId: bullet.bulletId, templateId: bullet.templateId,
           casterId: bullet.objectId, nativeReceivedAt: bullet.startedAt});
@@ -1587,7 +1659,8 @@ export class BattleView {
       }
       c.lineWidth = 3; c.strokeStyle = '#07101c'; c.fillStyle = color;
       if (actorNameVisible(this.prepared.catalog, actor)) {
-        const name = `${actor.objectId === self.objectId ? 'Bạn · ' : ''}${signName(this.prepared.catalog, actor)}`;
+        const guildTag = actor.teamName ? `[${Array.from(String(actor.teamName).trim()).slice(0, 4).join('')}] ` : '';
+        const name = `${guildTag}${actor.objectId === self.objectId ? 'Bạn · ' : ''}${signName(this.prepared.catalog, actor)}`;
         c.strokeText(name, screen.x, top + 17); c.fillText(name, screen.x, top + 17);
       }
       if (actor.objectId === input.targetId) {
@@ -1632,23 +1705,34 @@ export class BattleView {
         const id = Number(m.id || 0);
         if (id <= this.lastBattleChatId) continue;
         this.lastBattleChatId = id;
-        if (m.channel === 'system' || !m.body) continue;
+        // Chỉ hiển thị chat trong phòng/trận (room/team); tuyệt đối bỏ qua Thế Giới, Bang Hội, Mật, Hệ thống.
+        const ch = String(m.channel || '').toLowerCase();
+        if ((ch !== 'room' && ch !== 'team') || !m.body) continue;
         const combat = this.client.combat;
         if (!combat || this.client.state?.play?.phase !== 'scene') continue;
+        const myRoomId = Number(this.client.state?.play?.room?.roomId || 0);
+        const msgRoomId = Number(m.roomId || 0);
+        if (myRoomId > 0 && msgRoomId > 0 && msgRoomId !== myRoomId) continue;
         const senderName = String(m.senderName || m.senderUser || '').trim();
-        this.battleChatLog.push({name: senderName, text: String(m.body)});
-        if (this.battleChatLog.length > 20) this.battleChatLog.shift();
+        const senderPid = Number(m.fromProfileId || 0);
         const sLow = senderName.toLowerCase();
         const uLow = String(m.senderUser || '').trim().toLowerCase();
         const selfUser = String(this.client.state?.username || '').trim().toLowerCase();
+        const selfPid = Number(this.client.state?.accountId || 0);
         let matched = null;
         for (const actor of Object.values(combat.actors || {})) {
-          if (actor.removed) continue;
+          if (!actor) continue;
+          if (senderPid > 0 && Number(actor.accountId || 0) === senderPid) { matched = actor; break; }
+          if (selfPid > 0 && senderPid === selfPid && actor.objectId === combat.selfObjectId) { matched = actor; break; }
           if (selfUser && uLow && uLow === selfUser && actor.objectId === combat.selfObjectId) { matched = actor; break; }
           const aName = String(actor.name || '').trim().toLowerCase();
           if (aName && (aName === sLow || aName === uLow)) { matched = actor; break; }
         }
-        if (matched) this.pushBattleChatBubble(matched.objectId, senderName, String(m.body));
+        // Chỉ cho phép tin nhắn từ người chơi đang có mặt trong trận đấu hiện tại
+        if (!matched) continue;
+        this.battleChatLog.push({name: senderName || matched.name || '', text: String(m.body)});
+        if (this.battleChatLog.length > 20) this.battleChatLog.shift();
+        if (!matched.removed) this.pushBattleChatBubble(matched.objectId, senderName || matched.name || '', String(m.body));
       }
     };
     const bind = () => {

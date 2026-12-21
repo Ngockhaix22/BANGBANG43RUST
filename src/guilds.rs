@@ -196,6 +196,22 @@ fn name_checked(raw: &str) -> Result<String, String> {
     Ok(clean.to_string())
 }
 
+/// Team ("Đội") names are shown as the player's name tag `[XXXX]`, so they are at most 4 characters.
+pub const TEAM_NAME_MAX_CHARS: usize = 4;
+
+fn team_name_checked(raw: &str) -> Result<String, String> {
+    let clean = name_checked(raw)?;
+    if clean.chars().count() > TEAM_NAME_MAX_CHARS {
+        return Err(format!("Tên Đội tối đa {} ký tự.", TEAM_NAME_MAX_CHARS));
+    }
+    Ok(clean)
+}
+
+/// Default team name when none is given: the first 4 characters of the guild name.
+fn default_team_name(guild_name: &str) -> String {
+    guild_name.trim().chars().take(TEAM_NAME_MAX_CHARS).collect()
+}
+
 fn world_state_for(conn: &Connection, profile_id: u64) -> Option<Value> {
     conn.query_row(
         "SELECT state FROM worlds WHERE profile_id=?1",
@@ -236,6 +252,16 @@ fn find_character(conn: &Connection, text: &str) -> Result<u64, String> {
         }
     }
     Err("Không tìm thấy nhân vật.".to_string())
+}
+
+pub fn guild_team_member_limit(guild_level: u32) -> i64 {
+    if guild_level >= 5 {
+        30
+    } else if guild_level >= 3 {
+        20
+    } else {
+        10
+    }
 }
 
 fn guild_level_meta(conn: &Connection, level: u32) -> (u32, i64, bool) {
@@ -390,6 +416,8 @@ fn join_member_tx(
     if tgid != gid {
         return Err("Đội không thuộc Guild này.".to_string());
     }
+    let guild_lv = gdata.get("level").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+    let max_members = guild_team_member_limit(guild_lv);
     let cnt: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM guild_members WHERE team=?1",
@@ -397,8 +425,8 @@ fn join_member_tx(
             |r| r.get(0),
         )
         .unwrap_or(0);
-    if cnt >= 10 {
-        return Err("Đội đã đủ 10 thành viên.".to_string());
+    if cnt >= max_members {
+        return Err(format!("Đội đã đủ {} thành viên.", max_members));
     }
     clear_member_guild_skills(conn, target);
     let mut acc = load_account(conn, target);
@@ -466,7 +494,7 @@ pub fn create_guild(db: &DbStore, profile_id: u64, name: &str) -> Result<i64, St
         });
         conn.execute(
             "INSERT INTO guild_teams(guild, name, data) VALUES(?1, ?2, ?3)",
-            params![gid, format!("Đội 1 - {}", clean), team_data.to_string()],
+            params![gid, default_team_name(&clean), team_data.to_string()],
         )
         .map_err(|e| e.to_string())?;
         let tid = conn.last_insert_rowid();
@@ -494,9 +522,9 @@ pub fn create_guild_with_card(
     ensure_guild_schema(db)?;
     let gclean = name_checked(guild_name)?;
     let tclean = if team_name.trim().is_empty() {
-        format!("Đội 1 - {}", gclean)
+        default_team_name(&gclean)
     } else {
-        name_checked(team_name)?
+        team_name_checked(team_name)?
     };
     let now = now_secs();
     db.with_conn_mut(|conn| {
@@ -1149,7 +1177,7 @@ pub fn handle_guild_packet(
         }
         C_GUILD_CREATE_TEAM => {
             if let Ok(tname) = r.string() {
-                let clean = match name_checked(&tname) {
+                let clean = match team_name_checked(&tname) {
                     Ok(v) => v,
                     Err(e) => return tip_only(msg_id, &e),
                 };
@@ -1211,7 +1239,7 @@ pub fn handle_guild_packet(
         }
         C_GUILD_RENAME_TEAM => {
             if let (Ok(raw_name), Ok(tid)) = (r.string(), r.u32()) {
-                let clean = match name_checked(&raw_name) {
+                let clean = match team_name_checked(&raw_name) {
                     Ok(v) => v,
                     Err(e) => return tip_only(msg_id, &e),
                 };
@@ -1669,6 +1697,21 @@ pub fn handle_guild_packet(
                     if dgid != gid || dest_id as i64 == ftid {
                         return Err("Đội đích không hợp lệ.".to_string());
                     }
+                    if second_name.is_empty() {
+                        let guild_lv =
+                            gdata.get("level").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+                        let max_members = guild_team_member_limit(guild_lv);
+                        let dest_cnt: i64 = conn
+                            .query_row(
+                                "SELECT COUNT(*) FROM guild_members WHERE team=?1",
+                                params![dest_id as i64],
+                                |r| r.get(0),
+                            )
+                            .unwrap_or(0);
+                        if dest_cnt >= max_members {
+                            return Err(format!("Đội đã đủ {} thành viên.", max_members));
+                        }
+                    }
                     let fmerit = fdata.get("merit").and_then(|v| v.as_i64()).unwrap_or(0);
                     fdata["merit"] = json!(fmerit - fmerit / 2);
                     fdata["transferred"] = json!(now);
@@ -1756,6 +1799,21 @@ pub fn handle_guild_packet(
                         .is_some();
                     if !has_inv {
                         return Err("Không có lời mời chuyển đội này.".to_string());
+                    }
+                    let (_, gdata) = load_guild_row(conn, gid)
+                        .ok_or_else(|| "Guild không tồn tại.".to_string())?;
+                    let guild_lv =
+                        gdata.get("level").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+                    let max_members = guild_team_member_limit(guild_lv);
+                    let dest_cnt: i64 = conn
+                        .query_row(
+                            "SELECT COUNT(*) FROM guild_members WHERE team=?1",
+                            params![tid as i64],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or(0);
+                    if dest_cnt >= max_members {
+                        return Err(format!("Đội đã đủ {} thành viên.", max_members));
                     }
                     let merit = mdata.get("merit").and_then(|v| v.as_i64()).unwrap_or(0);
                     mdata["merit"] = json!(merit - merit / 2);
@@ -2239,6 +2297,16 @@ pub fn http_team_server_list(db: &DbStore, page: usize, size: usize) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn team_name_is_a_four_char_name_tag() {
+        assert_eq!(super::team_name_checked("Z1").unwrap(), "Z1");
+        assert_eq!(super::team_name_checked(" Đội1 ").unwrap(), "Đội1");
+        assert!(super::team_name_checked("aeccwws").is_err());
+        assert!(super::team_name_checked("Đội 1").is_err());
+        assert_eq!(super::default_team_name("gdfgdfhdf"), "gdfg");
+        assert_eq!(super::default_team_name("Ánh Sáng"), "Ánh ");
+    }
+
     use super::*;
 
     #[test]
@@ -2389,6 +2457,90 @@ mod tests {
             info.guild.is_null(),
             "leaving guild must remove all guild skills from combat loadout"
         );
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn guild_team_member_slots_scale_with_level() {
+        assert_eq!(guild_team_member_limit(1), 10);
+        assert_eq!(guild_team_member_limit(2), 10);
+        assert_eq!(guild_team_member_limit(3), 20);
+        assert_eq!(guild_team_member_limit(4), 20);
+        assert_eq!(guild_team_member_limit(5), 30);
+        assert_eq!(guild_team_member_limit(9), 30);
+
+        let tmp = std::env::temp_dir().join(format!(
+            "bb_guild_slots_test_{}.sqlite3",
+            sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        ensure_guild_schema(&db).expect("schema");
+        let leader = db.register("gcap_leader", "pass1234").expect("leader");
+        let gid = create_guild(&db, leader.profile_id, "CapGuild").expect("create");
+        let tid: i64 = db
+            .with_conn(|c| {
+                c.query_row(
+                    "SELECT id FROM guild_teams WHERE guild=?1 LIMIT 1",
+                    params![gid],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())
+            })
+            .expect("team id");
+
+        let add_member = |idx: usize| -> Result<(), String> {
+            let u = db
+                .register(&format!("gcap_m{}", idx), "pass1234")
+                .expect("reg");
+            db.with_conn_mut(|c| {
+                let (_, gdata) = load_guild_row(c, gid).unwrap();
+                join_member_tx(c, gid, &gdata, u.profile_id, tid, now_secs(), 0)
+            })
+        };
+
+        // Level 1: 1 leader + 9 members = 10 allowed; 10th join (11th total) rejected.
+        for i in 1..=9 {
+            add_member(i).expect("lv1 slot");
+        }
+        let err10 = add_member(10).unwrap_err();
+        assert!(err10.contains("10"), "unexpected lv1 cap error: {err10}");
+
+        // Upgrade guild to level 3 -> cap becomes 20.
+        db.with_conn_mut(|c| {
+            let (_, mut gdata) = load_guild_row(c, gid).unwrap();
+            gdata["level"] = json!(3);
+            c.execute(
+                "UPDATE guilds SET data=?1 WHERE id=?2",
+                params![gdata.to_string(), gid],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .expect("set lv3");
+        for i in 11..=20 {
+            add_member(i).expect("lv3 slot");
+        }
+        let err20 = add_member(21).unwrap_err();
+        assert!(err20.contains("20"), "unexpected lv3 cap error: {err20}");
+
+        // Upgrade guild to level 5 -> cap becomes 30.
+        db.with_conn_mut(|c| {
+            let (_, mut gdata) = load_guild_row(c, gid).unwrap();
+            gdata["level"] = json!(5);
+            c.execute(
+                "UPDATE guilds SET data=?1 WHERE id=?2",
+                params![gdata.to_string(), gid],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+        .expect("set lv5");
+        for i in 22..=31 {
+            add_member(i).expect("lv5 slot");
+        }
+        let err30 = add_member(32).unwrap_err();
+        assert!(err30.contains("30"), "unexpected lv5 cap error: {err30}");
 
         let _ = std::fs::remove_file(&tmp);
     }

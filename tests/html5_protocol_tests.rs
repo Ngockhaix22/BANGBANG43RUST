@@ -10,13 +10,13 @@ use bangbang_rust_backend::protocol::{SKILL_SLOT_E, SKILL_SLOT_R, SKILL_SLOT_SPA
 use bangbang_rust_backend::sixcube::{
     encode_sixcube_frame, BinReader, BinWriter, SixcubeFrame, SixcubeParser, CONTAINER_IDS,
     C_BATTLE_ENTER, C_BIND, C_CHAT_HEARTBEAT, C_CONFIRM_TANK, C_CREATE_ROOM, C_ENTER,
-    C_EXIT_BATTLE, C_HALL_REQUEST, C_JOIN_ROOM, C_LOAD_PROGRESS, C_LOGIN, C_READY, C_ROOM_OP,
-    C_START_MATCH, C_SYNC, C_TICK, C_USE_SKILL, C_VERSION, HANDSHAKE_BYTES, ROOM_OP_READY,
-    S_AUTH_OK, S_BACK_TO_MAIN, S_BATTLE_START, S_CAMP_SCORE, S_CHAR_DATA, S_CHAR_PICKED,
-    S_CHAT_READY, S_CONTAINER, S_GARAGE, S_GUILD_SKILLS, S_GUILD_SLOTS, S_HALL, S_LIMITS,
-    S_PREBATTLE, S_ROOM_ENTERED, S_ROOM_LOADED, S_ROOM_OP, S_SCENE_ENTERED, S_SCENE_EXIT,
-    S_SCENE_OTHERS, S_SCENE_SELF, S_SCENE_UPDATE, S_SERVER_LIST, S_SKILL_COOLDOWN, S_TICK,
-    S_VERSION_OK, S_WORLD_ENTERED,
+    C_EXIT_BATTLE, C_EXIT_BATTLE_END, C_HALL_REQUEST, C_JOIN_ROOM, C_LOAD_PROGRESS, C_LOGIN,
+    C_READY, C_ROOMS_REQUEST, C_ROOM_OP, C_SELECT_TANK, C_START_MATCH, C_SYNC, C_TICK, C_USE_SKILL, C_VERSION,
+    HANDSHAKE_BYTES, ROOM_OP_READY, S_AUTH_OK, S_BACK_TO_MAIN, S_BATTLE_START, S_CAMP_SCORE,
+    S_CHAR_DATA, S_CHAR_PICKED, S_CHAT_READY, S_CONTAINER, S_GARAGE, S_GUILD_SKILLS,
+    S_GUILD_SLOTS, S_HALL, S_LIMITS, S_PREBATTLE, S_ROOMS_REPLY, S_ROOM_ENTERED, S_ROOM_LOADED,
+    S_ROOM_OP, S_SCENE_ENTERED, S_SCENE_EXIT, S_SCENE_OTHERS, S_SCENE_SELF, S_SCENE_UPDATE,
+    S_SERVER_LIST, S_SKILL_COOLDOWN, S_TANK_SELECTED, S_TICK, S_VERSION_OK, S_WORLD_ENTERED,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::collections::HashSet;
@@ -288,7 +288,15 @@ async fn test_html5_client_full_flow_on_127_0_0_1_9001() {
     gate1.send_frame(C_READY, &c72.finish()).await;
     let mut containers_seen = HashSet::new();
     let mut garage_seen = HashSet::new();
-    for _ in 0..(CONTAINER_IDS.len() + 6) {
+    // Read until every expected frame arrived; unrelated pushes (e.g. S60007 online presence from
+    // other connections) may interleave, so do not rely on a fixed frame count.
+    for _ in 0..200 {
+        if CONTAINER_IDS.iter().all(|c| containers_seen.contains(c))
+            && garage_seen.contains(&S_GARAGE)
+            && garage_seen.contains(&S_HALL)
+        {
+            break;
+        }
         let f = gate1.recv_frame().await;
         if f.msg_id == S_CONTAINER {
             let cid = BinReader::new(&f.payload).u32().unwrap();
@@ -1022,6 +1030,266 @@ async fn pick_tank_disconnect_and_reconnect_resumes_prebattle() {
 
     gate1.close().await;
     gate2_re.close().await;
+    let _ = shutdown_tx.send(true);
+    let _ = gw.server_task.await;
+}
+
+#[tokio::test]
+async fn ranked_party_two_clients_return_to_same_team_room_after_match() {
+    let _guard = port_9001_lock().lock().await;
+    let tok1 = real_login_token("rk_party_host");
+    let tok2 = real_login_token("rk_party_mem");
+    let cfg = ServerConfig {
+        bind_addr: "127.0.0.1:0".to_string(),
+        ..ServerConfig::default()
+    };
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let gw = start_gateway(cfg, shutdown_rx)
+        .await
+        .expect("gateway start failed");
+    let gw_addr = gw.local_addr.to_string();
+
+    async fn login_gate(gw_addr: &str, user: &str, token: &str) -> (Html5WsClient, u32) {
+        let mut auth =
+            Html5WsClient::connect(&format!("ws://{}/html5/ws?role=AUTH", gw_addr)).await;
+        auth.send_frame(C_VERSION, &encode_c52_version("AUTH"))
+            .await;
+        assert_eq!(auth.recv_frame().await.msg_id, S_VERSION_OK);
+        auth.send_frame(C_LOGIN, &encode_c51_login(user, token)).await;
+        let s1002 = auth.wait_for(S_AUTH_OK).await;
+        let mut r = BinReader::new(&s1002.payload);
+        let session_key = r.u32().unwrap();
+        let _expires = r.u32().unwrap();
+        let _has_char = r.u32().unwrap();
+        let account_id = r.u32().unwrap();
+        auth.close().await;
+
+        let mut gate =
+            Html5WsClient::connect(&format!("ws://{}/html5/ws?role=GATE", gw_addr)).await;
+        gate.send_frame(C_VERSION, &encode_c52_version("GATE"))
+            .await;
+        assert_eq!(gate.recv_frame().await.msg_id, S_VERSION_OK);
+        gate.send_frame(C_BIND, &encode_c54_bind(session_key, account_id))
+            .await;
+        let s1008 = gate.wait_for(S_CHAR_PICKED).await;
+        let char_uuid = BinReader::new(&s1008.payload).string().unwrap();
+
+        let mut c56 = BinWriter::new();
+        c56.string(&char_uuid).string("").u32(0).string("").i16(0);
+        gate.send_frame(C_ENTER, &c56.finish()).await;
+        let _ = gate.wait_for(S_CHAR_DATA).await;
+
+        let mut c72 = BinWriter::new();
+        c72.u8(0).u8(0).i32(0).i32(0);
+        gate.send_frame(C_READY, &c72.finish()).await;
+        let _ = gate.wait_for(S_HALL).await;
+
+        let mut c165 = BinWriter::new();
+        c165.u32(0);
+        gate.send_frame(C_SYNC, &c165.finish()).await;
+        let _ = gate.wait_for(S_LIMITS).await;
+        (gate, account_id)
+    }
+
+    async fn send_rooms_req(client: &mut Html5WsClient, json_val: serde_json::Value) {
+        let mut w = BinWriter::new();
+        w.string(&json_val.to_string());
+        client.send_frame(C_ROOMS_REQUEST, &w.finish()).await;
+    }
+
+    async fn wait_s60007(
+        client: &mut Html5WsClient,
+        pred: impl Fn(&serde_json::Value) -> bool,
+    ) -> serde_json::Value {
+        for _ in 0..2048 {
+            let f = client.recv_frame().await;
+            if f.msg_id == S_ROOMS_REPLY {
+                if let Ok(s) = BinReader::new(&f.payload).string() {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) {
+                        if pred(&v) {
+                            return v;
+                        }
+                    }
+                }
+            }
+        }
+        panic!("did not receive matching S60007");
+    }
+
+    let (mut host, host_id) = login_gate(&gw_addr, "rk_party_host", &tok1).await;
+    let (mut member, member_id) = login_gate(&gw_addr, "rk_party_mem", &tok2).await;
+
+    // 1. Host creates Ranked Team room (Tạo Đội, 5 slots)
+    send_rooms_req(
+        &mut host,
+        serde_json::json!({"v": 1, "request_id": "req_create", "action": "rank_team_create"}),
+    )
+    .await;
+    let create_reply = wait_s60007(&mut host, |v| {
+        v.get("request_id").and_then(|x| x.as_str()) == Some("req_create")
+    })
+    .await;
+    let team_code = create_reply["room"]["code"]
+        .as_str()
+        .expect("ranked team code")
+        .to_string();
+    assert_eq!(create_reply["room"]["ranked_team"], true);
+
+    // 2. Member joins Ranked Team room by code
+    send_rooms_req(
+        &mut member,
+        serde_json::json!({"v": 1, "request_id": "req_join", "action": "join", "code": team_code, "camp": 1}),
+    )
+    .await;
+    let join_reply = wait_s60007(&mut member, |v| {
+        v.get("request_id").and_then(|x| x.as_str()) == Some("req_join")
+    })
+    .await;
+    assert_eq!(join_reply["room"]["human_count"], 2);
+    assert_eq!(join_reply["room"]["ranked_team"], true);
+
+    // 3. Both ready up, Host starts Ranked Queue (immediate=true so reservation forms right away)
+    send_rooms_req(
+        &mut host,
+        serde_json::json!({"v": 1, "request_id": "req_r1", "action": "ready", "ready": true}),
+    )
+    .await;
+    let _ = wait_s60007(&mut host, |v| v["request_id"] == "req_r1").await;
+    send_rooms_req(
+        &mut member,
+        serde_json::json!({"v": 1, "request_id": "req_r2", "action": "ready", "ready": true}),
+    )
+    .await;
+    let _ = wait_s60007(&mut member, |v| v["request_id"] == "req_r2").await;
+
+    send_rooms_req(
+        &mut host,
+        serde_json::json!({"v": 1, "request_id": "req_q", "action": "rank_queue", "immediate": true}),
+    )
+    .await;
+    let q_reply = wait_s60007(&mut host, |v| v["request_id"] == "req_q").await;
+    let res_id = q_reply["queue"]["accept"]["reservation_id"]
+        .as_str()
+        .expect("reservation_id immediately formed for 2-player party")
+        .to_string();
+
+    // 4. Both accept -> enter Ranked Pick Tank (S1721)
+    send_rooms_req(
+        &mut host,
+        serde_json::json!({"v": 1, "request_id": "req_a1", "action": "rank_accept", "reservation_id": res_id}),
+    )
+    .await;
+    let _ = wait_s60007(&mut host, |v| v["request_id"] == "req_a1").await;
+
+    send_rooms_req(
+        &mut member,
+        serde_json::json!({"v": 1, "request_id": "req_a2", "action": "rank_accept", "reservation_id": res_id}),
+    )
+    .await;
+    let s1721_host = host.wait_for(S_PREBATTLE).await;
+    let s1721_member = member.wait_for(S_PREBATTLE).await;
+    let battle_room_id = BinReader::new(&s1721_host.payload).u32().unwrap();
+    assert_eq!(
+        BinReader::new(&s1721_member.payload).u32().unwrap(),
+        battle_room_id
+    );
+
+    // 5. Ranked forbids duplicate tanks per team: both start with the same starter tank, so the
+    //    member picks a different owned starter tank first, then both lock -> battle (S1705).
+    let alt_tank = GameCatalog::shared()
+        .starter_garage_tanks()
+        .into_iter()
+        .find(|&t| t != DEFAULT_TANK_ID)
+        .expect("a second starter tank");
+    let mut sel = BinWriter::new();
+    sel.u32(battle_room_id).u32(alt_tank).u32(0);
+    member.send_frame(C_SELECT_TANK, &sel.finish()).await;
+    let picked = member.wait_for(S_TANK_SELECTED).await;
+    let mut pr = BinReader::new(&picked.payload);
+    assert_eq!(pr.u32().unwrap(), member_id);
+    assert_eq!(pr.u32().unwrap(), alt_tank);
+    host.send_frame(C_CONFIRM_TANK, &[]).await;
+    member.send_frame(C_CONFIRM_TANK, &[]).await;
+    let _ = host.wait_for(S_BATTLE_START).await;
+    let _ = member.wait_for(S_BATTLE_START).await;
+
+    // 6. Match finishes -> Host clicks Về phòng (C_EXIT_BATTLE_END) FIRST, then Member clicks Về phòng!
+    gw.state.lobby.finish_battle(battle_room_id as u64);
+
+    host.send_frame(C_EXIT_BATTLE_END, &[]).await;
+    let mut host_restored_rid = 0u32;
+    let mut host_s6_room: Option<serde_json::Value> = None;
+    for _ in 0..64 {
+        let f = host.recv_frame().await;
+        assert_ne!(f.msg_id, S_BACK_TO_MAIN, "host must NOT be kicked to lobby");
+        if f.msg_id == S_ROOMS_REPLY {
+            if let Ok(s) = BinReader::new(&f.payload).string() {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) {
+                    if v["room"]["ranked_team"] == true {
+                        host_s6_room = Some(v["room"].clone());
+                    }
+                }
+            }
+        }
+        if f.msg_id == S_ROOM_ENTERED {
+            let mut rr = BinReader::new(&f.payload);
+            host_restored_rid = rr.u32().unwrap();
+            let creator = rr.u32().unwrap();
+            assert_eq!(creator, host_id, "restored room must keep original host");
+            break;
+        }
+    }
+    assert_ne!(host_restored_rid, 0);
+    let hrm = host_s6_room.expect("host must receive S60007 with ranked_team=true BEFORE S1700");
+    assert_eq!(hrm["room_id"].as_u64(), Some(host_restored_rid as u64));
+    assert_eq!(hrm["owner_id"].as_u64(), Some(host_id as u64));
+    assert_eq!(hrm["human_count"].as_u64(), Some(2));
+
+    // Member clicks Về phòng SECOND -> MUST land in the EXACT SAME restored Ranked Team room (NOT lobby!)
+    member.send_frame(C_EXIT_BATTLE_END, &[]).await;
+    let mut mem_restored_rid = 0u32;
+    let mut mem_s6_room: Option<serde_json::Value> = None;
+    for _ in 0..64 {
+        let f = member.recv_frame().await;
+        assert_ne!(
+            f.msg_id, S_BACK_TO_MAIN,
+            "party member must NOT be kicked to lobby after Ranked match!"
+        );
+        if f.msg_id == S_ROOMS_REPLY {
+            if let Ok(s) = BinReader::new(&f.payload).string() {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) {
+                    if v["room"]["ranked_team"] == true {
+                        mem_s6_room = Some(v["room"].clone());
+                    }
+                }
+            }
+        }
+        if f.msg_id == S_ROOM_ENTERED {
+            let mut rr = BinReader::new(&f.payload);
+            mem_restored_rid = rr.u32().unwrap();
+            let creator = rr.u32().unwrap();
+            assert_eq!(creator, host_id);
+            break;
+        }
+    }
+    assert_eq!(
+        mem_restored_rid, host_restored_rid,
+        "member must return to the EXACT SAME Ranked Team room as host"
+    );
+    let mrm = mem_s6_room.expect("member must receive S60007 ranked_team=true");
+    assert_eq!(mrm["human_count"].as_u64(), Some(2));
+    assert_eq!(mrm["owner_id"].as_u64(), Some(host_id as u64));
+    assert_eq!(
+        gw.state.lobby.room_of_player(host_id as u64),
+        Some(host_restored_rid as u64)
+    );
+    assert_eq!(
+        gw.state.lobby.room_of_player(member_id as u64),
+        Some(host_restored_rid as u64)
+    );
+
+    host.close().await;
+    member.close().await;
     let _ = shutdown_tx.send(true);
     let _ = gw.server_task.await;
 }

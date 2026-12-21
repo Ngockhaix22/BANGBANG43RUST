@@ -368,6 +368,9 @@ fn item_template(conn: &Connection, item_id: u64) -> (i64, String, String) {
 }
 
 fn container_for(conn: &Connection, item_id: u64) -> u32 {
+    if py_storage::must_be_vp_container(item_id) {
+        return 2;
+    }
     let c = item_template(conn, item_id).0;
     if c == 2 || c == 3 {
         c as u32
@@ -608,8 +611,9 @@ fn grocery_capacity(conn: &Connection, pid: u64) -> i64 {
     .optional()
     .ok()
     .flatten()
-    .and_then(|s| s.trim().parse().ok())
-    .unwrap_or(45)
+    .and_then(|s| s.trim().parse::<i64>().ok())
+    .unwrap_or(135)
+    .max(135)
 }
 
 /// `_add_inventory_items`.
@@ -791,7 +795,7 @@ pub fn apply_character_exp(conn: &Connection, pid: u64, gain: i64) -> Result<Val
         }
     }
     let next = *table.get(&level).unwrap_or(&-1);
-    if raw.is_some() {
+    if raw.is_some() && (gain > 0 || level != old_level || exp != old_exp) {
         if let Some(o) = state.as_object_mut() {
             o.insert("level".into(), json!(level));
             o.insert("exp".into(), json!(exp));
@@ -1463,6 +1467,57 @@ mod tests {
         assert!(exchange_offer(&conn, pid, "nope", 0).is_err());
         let ack = ack_notices(&conn, pid, None).unwrap();
         assert_eq!(ack["remaining"], 0);
+    }
+
+    #[test]
+    fn character_exp_rolls_over_levels_and_auto_heals_overflow() {
+        let Some(conn) = temp_db() else { return };
+        let pid: i64 = conn
+            .query_row("SELECT profile_id FROM worlds LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        let pid_u = pid as u64;
+        // Simulate an already-overflowed account: Lv.12 with 10170/6800 (149%)
+        let raw: String = conn
+            .query_row("SELECT state FROM worlds WHERE profile_id=?1", params![pid], |r| r.get(0))
+            .unwrap();
+        let mut st: Value = serde_json::from_str(&raw).unwrap();
+        st["level"] = json!(12);
+        st["exp"] = json!(10_170);
+        conn.execute(
+            "UPDATE worlds SET state=?1 WHERE profile_id=?2",
+            params![st.to_string(), pid],
+        )
+        .unwrap();
+
+        // Login-time auto-heal with gain=0 rolls Lv.12 (need 6800) -> Lv.13 with 3370/8300
+        let healed = apply_character_exp(&conn, pid_u, 0).unwrap();
+        assert_eq!(healed["oldLevel"], 12);
+        assert_eq!(healed["newLevel"], 13);
+        assert_eq!(healed["newExp"], 3_370);
+        assert_eq!(healed["nextLevelExp"], 8_300);
+        assert_eq!(healed["leveledUp"], true);
+
+        // Multi-level gain: 3370 + 20000 = 23370 -> -8300 (Lv.14: 15070) -> -10000 (Lv.15: 5070/13000)
+        let leveled = apply_character_exp(&conn, pid_u, 20_000).unwrap();
+        assert_eq!(leveled["oldLevel"], 13);
+        assert_eq!(leveled["newLevel"], 15);
+        assert_eq!(leveled["newExp"], 5_070);
+        assert_eq!(leveled["nextLevelExp"], 13_000);
+        assert_eq!(leveled["leveledUp"], true);
+
+        // Subsequent gain=0 is a no-op once normalized
+        let noop = apply_character_exp(&conn, pid_u, 0).unwrap();
+        assert_eq!(noop["newLevel"], 15);
+        assert_eq!(noop["newExp"], 5_070);
+        assert_eq!(noop["leveledUp"], false);
+
+        // Confirm persisted state matches
+        let after_raw: String = conn
+            .query_row("SELECT state FROM worlds WHERE profile_id=?1", params![pid], |r| r.get(0))
+            .unwrap();
+        let after_st: Value = serde_json::from_str(&after_raw).unwrap();
+        assert_eq!(after_st["level"], 15);
+        assert_eq!(after_st["exp"], 5_070);
     }
 }
 

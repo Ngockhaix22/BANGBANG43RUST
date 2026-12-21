@@ -123,7 +123,19 @@ import pathlib, re, subprocess
 cfg_path = pathlib.Path('/etc/nginx/sites-available/bangbang')
 if cfg_path.is_file():
     orig = cfg_path.read_text(encoding='utf-8')
-    new_block = '''    location ~ ^/(?:html5/)?(?:kurama/.+|(?:battle_view|fvn_events|m6_assets|m7_robo_hud|m8_assets|m812_halos|m81327_pve_room|m81337_rooms_ui|m81343_guild_skills|m81_military|m83_battle_halo|m84_flow|m84_shop|m8_account_ui|m8_garage|m8_ui|tank_level_evolution)\\.js|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {
+    # Every JS override that exists in web_override/html5 must be proxied to Rust; otherwise
+    # nginx serves the stock file from /home/bb43srv/bangbang/www and the override is ignored.
+    base_names = {'battle_input', 'battle_view', 'fvn_events', 'm6_assets', 'm7_robo_hud', 'm8_assets',
+                  'm812_halos', 'm81327_pve_room', 'm81332_economy_protocol', 'm81332_economy_ui',
+                  'm81337_rooms_ui', 'm81343_guild_skills', 'm81_guild_members', 'm81_guild_move',
+                  'm81_military', 'm81_profile', 'm82_leaderboard', 'm83_battle_halo', 'm84_flow',
+                  'm84_profile', 'm84_shop', 'm85_tank_ui', 'm8_account_ui', 'm8_garage', 'm8_ui',
+                  'tank_appearance', 'tank_level_evolution'}
+    ov_dir = pathlib.Path('/home/bb43srv/bangbang_rust/web_override/html5')
+    if ov_dir.is_dir():
+        base_names |= {f.stem for f in ov_dir.glob('*.js') if re.fullmatch(r'[A-Za-z0-9_]+', f.stem)}
+    js_alt = '|'.join(sorted(base_names))
+    new_block = '''    location ~ ^/(?:html5/)?(?:kurama/.+|(?:''' + js_alt + ''')\\.js|m81332_economy\\.css|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {
         proxy_pass http://127.0.0.1:18083;
         proxy_http_version 1.1;
         proxy_set_header Connection "";

@@ -1,4 +1,6 @@
 import {KURAMA,atlas as foxAtlas,skillAtlas as foxSkills,spaceAtlas as foxSpace,skillEAtlas as foxSkillE} from './kurama/skin.js';
+import {DEKU,dekuBattleAssets} from './deku/skin.js';
+import {SASUKE_SSS,sasukeBattleAssets} from './sasuke/skin.js';
 import {BattleAssets} from './battle_assets.js';
 import {backgroundSafeDecode} from './background_ticker.js';
 import {loadNativeGuildCatalog, mergeNativeGuildCatalog, guildSceneManifests} from './m88_guild_assets.js';
@@ -17,6 +19,7 @@ import {loadM81335Skins,mergeM81335Battle} from './m81335_skins.js';
 import {loadM81336TimegoddessFx,mergeM81336TimegoddessFx} from './m81336_timegoddess_fx.js';
 import {loadM81336MagnetoFx,mergeM81336MagnetoFx} from './m81336_magneto_fx.js';
 import {loadM81338LevelLooks,mergeM81338LevelLooksBattle,m81338VisualExternal} from './m81338_level_looks.js';
+import {resolveVerifiedTankExternal} from './tank_appearance.js';
 import {loadM81346BatGioi,mergeM81346BatGioiBattle} from './m81346_batgioi.js';
 import {loadM81347DragonLancer,mergeM81347DragonLancerBattle} from './m81347_dragonlancer.js';
 import {loadM81348LongVuong,mergeM81348LongVuongBattle} from './m81348_longvuong.js';
@@ -149,14 +152,12 @@ export function sceneDependencies(catalog, scene, accountId) {
   const selected = [manifests.maps[String(scene.mapId)]];
   for (const actor of scene.characters) {
     const tank = manifests.tanks[String(actor.tankId)];
-    const tankMeta = catalog.tanks?.[String(actor.tankId)];
-    const fallbackExt = Number(
-      tankMeta?.baseExternalByLevel?.[String(actor.tankLevel || 1)]
-      || Object.keys(tank?.baseByExternal || {})[0]
-      || 0
+    const visualExternal = resolveVerifiedTankExternal(
+      catalog,
+      actor.tankId,
+      actor.tankLevel || 1,
+      m81338VisualExternal(actor, actor.externalId || 0)
     );
-    const rawExt = actor.externalId || fallbackExt;
-    const visualExternal = m81338VisualExternal(actor, rawExt);
     let dependency = tank?.levelLooks?.[String(visualExternal)]
       || tank?.baseByExternal?.[String(visualExternal)] || tank?.skins?.[String(visualExternal)];
     if (!dependency || dependency.nativeSupport !== 'ready') {
@@ -187,7 +188,13 @@ export class M6Assets extends BattleAssets {
     this.pveCatalogUrl=pveCatalogUrl;this.pveCatalogSha256=null;
     this.tanksCatalogUrl=tanksCatalogUrl;this.tanksCatalogSha256=null;
     this.worldBossCatalogUrl=worldBossCatalogUrl;this.worldBossCatalogSha256=null;
-    this.maxDecodedBytes = maxDecodedBytes;
+    this.maxDecodedBytes = this.configuredImageLimit = maxDecodedBytes;
+    this.mobileScene = false;
+    this.iosMobile = false;
+    this.maxAudioBytes = Infinity;
+    this.audioMeta = new Map();
+    this.projectileUrls = new Set();
+    this.decodePool = null;
     this.imageMeta = new Map(); this.audioTasks = new Map(); this.binaryTasks = new Map();
     this.runtimeTasks = new Map(); this.sceneGeneration = 0; this.sceneId = null;
     this.decodedBytes = 0; this.audioBytes = 0; this.peakDecodedBytes = 0;
@@ -313,6 +320,10 @@ export class M6Assets extends BattleAssets {
         // Keep Naruto III component timing, native death and resource bindings.
         const naruto=catalog.appearances?.[295];
         if(naruto)catalog.appearances[KURAMA]={...naruto,externalId:KURAMA};
+        const quanVu=catalog.appearances?.[395];
+        if(quanVu)catalog.appearances[DEKU]={...quanVu,externalId:DEKU};
+        const sasuke=catalog.appearances?.[752]||catalog.appearances?.[751];
+        if(sasuke)catalog.appearances[SASUKE_SSS]={...sasuke,externalId:SASUKE_SSS};
         Object.defineProperty(catalog, 'm6Hydrated', {value: true});
         if (generation === this.catalogGeneration) {
           this.catalog = catalog; this.catalogSha256 = sha256; this.catalogBytes = bytes.byteLength;
@@ -363,11 +374,21 @@ export class M6Assets extends BattleAssets {
     if (this.imageTasks.has(asset.url)) return this.imageTasks.get(asset.url);
     const generation = this.sceneGeneration;
     const task = (async () => {
+      // Bound concurrent downloads and decodes, including parallel HUD and map loaders.
+      const pool = this.decodePool;
+      if (pool) {
+        if (pool.free) pool.free--;
+        else await new Promise(resolve => pool.waiters.push(resolve));
+        if (generation !== this.sceneGeneration) throw new DOMException('Scene changed', 'AbortError');
+      }
       this.pending += 1;
       const data = await this.binary(asset);
       if (generation !== this.sceneGeneration) throw new Error('Tài nguyên thuộc scene cũ.');
       const reservation = Math.max(0, Number(asset.width) * Number(asset.height) * 4) || 0;
-      if (!this.makeRoom(reservation)) throw new Error('Chưa đủ chỗ giải mã atlas đang cần; sẽ thử lại sau khi hiệu ứng cũ kết thúc.');
+      const isPinned = this.pinnedUrls.has(asset.url);
+      if (!this.makeRoom(reservation) && !isPinned) {
+        throw new Error('Chưa đủ chỗ giải mã atlas đang cần; sẽ thử lại sau khi hiệu ứng cũ kết thúc.');
+      }
       this.reservedDecodedBytes += reservation;
       const image = new Image(); image.decoding = 'async';
       const url = URL.createObjectURL(new Blob([data]));
@@ -384,7 +405,8 @@ export class M6Assets extends BattleAssets {
       }
       if (generation !== this.sceneGeneration) throw new Error('Tài nguyên thuộc scene cũ.');
       const bytes = (image.naturalWidth || image.width) * (image.naturalHeight || image.height) * 4;
-      if (!this.makeRoom(bytes)) {
+      if (!this.makeRoom(bytes) && !this.pinnedUrls.has(asset.url)) {
+        try { image.src = ''; } catch {}
         this.recordMissing(asset, 'decoded_memory_limit');
         throw new Error('Đội hình cần nhiều bộ nhớ ảnh hơn giới hạn hiện tại. Hãy đóng trận và tải lại.');
       }
@@ -402,7 +424,12 @@ export class M6Assets extends BattleAssets {
         this.missing.get(asset.logical || asset.url)?.reason || 'load_or_decode_failed');
       throw error;
     } finally {
-      if (generation === this.sceneGeneration) this.pending = Math.max(0, this.pending - 1);
+      if (generation === this.sceneGeneration) {
+        this.pending = Math.max(0, this.pending - 1);
+        const pool = this.decodePool;
+        if (pool?.waiters.length) pool.waiters.shift()();
+        else if (pool) pool.free++;
+      }
       if (this.imageTasks.get(asset.url) === task) this.imageTasks.delete(asset.url);
     }
   }
@@ -413,7 +440,11 @@ export class M6Assets extends BattleAssets {
       this.onEvictImage(image);
       try { if (typeof image.close === 'function') image.close(); } catch {}
       try {
-        if (typeof image.src === 'string' && image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
+        if (typeof image.src === 'string') {
+          if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
+          // Help iOS Safari / Android Chrome release decoded bitmap buffers promptly.
+          image.src = '';
+        }
       } catch {}
     }
     this.decodedBytes = Math.max(0, this.decodedBytes - (meta?.decodedBytes || 0));
@@ -422,13 +453,34 @@ export class M6Assets extends BattleAssets {
   }
 
   makeRoom(bytes) {
-    const candidates = [...this.imageMeta.entries()].filter(([url, meta]) =>
-      !this.pinnedUrls.has(url) && (meta.lastFrame < 0 || meta.lastFrame < this.frameIndex - 1))
-      .sort((a, b) => a[1].lastFrame - b[1].lastFrame || a[1].loadedAt - b[1].loadedAt);
-    while (this.decodedBytes + this.reservedDecodedBytes + bytes > this.maxDecodedBytes && candidates.length) {
-      this.evictImage(candidates.shift()[0]);
+    let budget = this.maxDecodedBytes;
+    if (this.mobileScene) {
+      let pinnedBytes = 0;
+      for (const [url, meta] of this.imageMeta.entries()) {
+        if (this.pinnedUrls.has(url)) pinnedBytes += meta.decodedBytes || 0;
+      }
+      // Always keep rolling LRU headroom for NPCs, bullets, and skill effects above pinned map/roster.
+      const headroom = (this.iosMobile ? 96 : 128) * 1024 * 1024;
+      budget = Math.max(budget, pinnedBytes + headroom);
     }
-    return this.decodedBytes + this.reservedDecodedBytes + bytes <= this.maxDecodedBytes;
+    if (this.decodedBytes + this.reservedDecodedBytes + bytes <= budget) return true;
+    if (bytes > budget) return false;
+    const collectCandidates = maxLastFrame => [...this.imageMeta.entries()].filter(([url, meta]) =>
+      !this.pinnedUrls.has(url) && (meta.lastFrame < 0 || meta.lastFrame <= maxLastFrame))
+      .sort((a, b) => a[1].lastFrame - b[1].lastFrame ||
+        (this.mobileScene && b[1].decodedBytes - a[1].decodedBytes) || a[1].loadedAt - b[1].loadedAt);
+    let candidates = collectCandidates(this.frameIndex - 2);
+    const need = this.decodedBytes + this.reservedDecodedBytes + bytes - budget;
+    let free = 0, count = 0;
+    while (free < need && count < candidates.length) free += candidates[count++][1].decodedBytes;
+    if (free < need) {
+      candidates = collectCandidates(this.frameIndex - 1);
+      free = 0; count = 0;
+      while (free < need && count < candidates.length) free += candidates[count++][1].decodedBytes;
+    }
+    if (free < need) return false;
+    for (let i = 0; i < count; i++) this.evictImage(candidates[i][0]);
+    return this.decodedBytes + this.reservedDecodedBytes + bytes <= budget;
   }
 
   beginFrame() { this.frameIndex += 1; }
@@ -465,8 +517,19 @@ export class M6Assets extends BattleAssets {
       const encoded = await this.binary(source);
       const buffer = this.decodeAudio ? await this.decodeAudio(encoded) : encoded;
       if (generation !== this.sceneGeneration) return null;
+      const bytes = buffer.numberOfChannels ? buffer.length * buffer.numberOfChannels * 4 : encoded.byteLength;
+      if (this.mobileScene && Number.isFinite(this.maxAudioBytes)) {
+        while (this.audioBytes + bytes > this.maxAudioBytes && this.audio.size > 0) {
+          const oldestUrl = this.audio.keys().next().value;
+          const oldBytes = this.audioMeta.get(oldestUrl) || 0;
+          this.audio.delete(oldestUrl);
+          this.audioMeta.delete(oldestUrl);
+          this.audioBytes = Math.max(0, this.audioBytes - oldBytes);
+        }
+      }
       this.audio.set(source.url, buffer);
-      this.audioBytes += buffer.numberOfChannels ? buffer.length * buffer.numberOfChannels * 4 : encoded.byteLength;
+      this.audioMeta.set(source.url, bytes);
+      this.audioBytes += bytes;
       return buffer;
     })();
     this.audioTasks.set(source.url, task);
@@ -487,7 +550,13 @@ export class M6Assets extends BattleAssets {
       const first = descriptor.layers?.length
         ? descriptor.layers.map(layer => layer.frames?.[0]?.asset || layer.asset).filter(Boolean)
         : [descriptor.frames?.[0]?.asset || descriptor.asset || descriptor.assets?.[0]].filter(Boolean);
-      try { await Promise.all(first.map(asset => this.loadImage(asset))); }
+      // Large optional effects already request their active page in drawSequence.
+      // Leave room for the roster, map and minimap when entering a mobile scene.
+      const warmCapMb = this.iosMobile ? (this.frameIndex ? 136 : 108) : (this.frameIndex ? 192 : 144);
+      const warm = this.mobileScene ? first.filter(asset =>
+        this.pinnedUrls.has(asset.url) || (asset.width * asset.height <= 1024 * 1024 &&
+          this.decodedBytes + this.reservedDecodedBytes < warmCapMb * 1024 * 1024)) : first;
+      try { await Promise.all(warm.map(asset => this.loadImage(asset))); }
       catch (error) { if (required && this.pinnedUrls.has(first[0]?.url)) throw error; }
       return;
     }
@@ -520,6 +589,17 @@ export class M6Assets extends BattleAssets {
     // A release drops decoded images, buffers and GPU textures; the browser's
     // hash-versioned HTTP cache can still serve identical verified bytes.
     this.releaseScene(); this.sceneId = scene.sceneId; this.missing.clear();
+    this.mobileScene = !!globalThis.document?.documentElement?.classList.contains('bb-is-mobile');
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    this.iosMobile = this.mobileScene && (
+      /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1)
+    );
+    // Keep unified CPU+GPU memory well below iOS Safari/PWA Jetsam kill threshold (~350-450 MB).
+    // Pinned scene assets (map + roster) still bypass decoded_memory_limit so 5v5 never stalls at 95%.
+    const mobileCap = this.iosMobile ? 184 * 1024 * 1024 : 256 * 1024 * 1024;
+    this.maxDecodedBytes = this.mobileScene ? Math.min(this.configuredImageLimit, mobileCap) : this.configuredImageLimit;
+    this.maxAudioBytes = this.mobileScene ? (this.iosMobile ? 16 * 1024 * 1024 : 28 * 1024 * 1024) : Infinity;
+    if (this.mobileScene) this.decodePool = {free: this.iosMobile ? 4 : 5, waiters: []};
     const catalog = await this.loadCatalog();
     const selected = sceneDependencies(catalog, scene, accountId);
     if (!selected.supported) return {...selected, catalog};
@@ -535,6 +615,49 @@ export class M6Assets extends BattleAssets {
       for(const asset of [foxAtlas,foxSkills,foxSpace,foxSkillE]){
         this.pinnedUrls.add(asset.url);
         coreTasks.push(()=>this.loadImage(asset).catch(()=>null));
+      }
+    }
+    if(scene.characters.some(c=>Number(c.externalId)===DEKU)){
+      for(const asset of dekuBattleAssets){
+        this.pinnedUrls.add(asset.url);
+        coreTasks.push(()=>this.loadImage(asset).catch(()=>null));
+      }
+    }
+    if(scene.characters.some(c=>Number(c.externalId)===SASUKE_SSS)){
+      for(const asset of sasukeBattleAssets){
+        this.pinnedUrls.add(asset.url);
+        coreTasks.push(()=>this.loadImage(asset).catch(()=>null));
+      }
+    }
+    // Bullets have short lifetimes. Load the roster's first projectile frames
+    // before optional effects and keep them resident for this scene only.
+    if (this.mobileScene) {
+      const ids = new Set();
+      const roster = [...scene.characters].sort((a,b) =>
+        Number(b.accountId === accountId) - Number(a.accountId === accountId));
+      for (const actor of roster) {
+        const tank = catalog.tanks[actor.tankId];
+        const cannon = catalog.appearances[m81338VisualExternal(actor,actor.externalId)]?.cannon;
+        ids.add(cannon?.raw?.iReuseA || 1);
+        ids.add(catalog.skills[tank?.base?.nBullet]?.iBulletEffectId);
+        for (const id of tank?.exhibitIds || []) ids.add(id);
+      }
+      for (const manifest of selected.manifests) {
+        for (const skill of manifest.typedIds?.skill || []) ids.add(catalog.skills[skill]?.iBulletEffectId);
+      }
+      let remaining = (this.iosMobile ? 10 : 16) * 1024 * 1024;
+      for (const id of ids) {
+        const ref = catalog.exhibits?.[id]?.resources?.szBulletImage;
+        if (!ref) continue;
+        const source = this.source(ref), desc = this.derived(ref);
+        const asset = desc?.frames?.[0]?.asset || imageAssets(source,desc)[0];
+        if (!asset?.url || this.projectileUrls.has(asset.url)) continue;
+        const bytes = asset.width * asset.height * 4;
+        if (!(bytes > 0 && bytes <= remaining)) continue;
+        remaining -= bytes;
+        this.projectileUrls.add(asset.url);
+        this.pinnedUrls.add(asset.url);
+        coreTasks.push(() => this.loadImage(asset).catch(() => null));
       }
     }
     const seenParts = new Set();
@@ -597,12 +720,15 @@ export class M6Assets extends BattleAssets {
 
   releaseScene() {
     this.sceneGeneration += 1; this.sceneId = null;
+    // Wake queued tasks so they can observe the obsolete generation before fetching.
+    for (const wake of this.decodePool?.waiters || []) wake();
+    this.decodePool = null;
     this.abortController.abort(); this.abortController = new AbortController();
     for (const url of this.images.keys()) this.evictImage(url);
     this.imageTasks.clear(); this.audioTasks.clear(); this.binaryTasks.clear(); this.runtimeTasks.clear();
-    this.audio.clear(); this.audioBytes = 0; this.bytesLoaded = 0; this.activeLogical.clear();
+    this.audio.clear(); this.audioMeta.clear(); this.audioBytes = 0; this.bytesLoaded = 0; this.activeLogical.clear();
     this.reservedDecodedBytes = 0; this.pending = 0;
-    this.pinnedUrls.clear(); this.retryAt.clear(); this.frameIndex = 0;
+    this.projectileUrls.clear(); this.pinnedUrls.clear(); this.retryAt.clear(); this.frameIndex = 0;
     this.releases += 1;
   }
 

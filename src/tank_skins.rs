@@ -21,6 +21,22 @@ pub const SKIN_TICKET_SSS_ID: u64 = 3000952;
 /// Custom SSS skin: Naruto · Cửu Vĩ Lục Đạo (requires 10 SSS tickets to own permanently).
 pub const KURAMA_SKIN_ITEM_ID: u64 = 3004416;
 pub const KURAMA_TANK_ID: i64 = 10000044;
+/// Custom SSS skin: Deku Full Cowl on Quan Vũ (requires 10 SSS tickets). [deku-skin-patch]
+pub const DEKU_SKIN_ITEM_ID: u64 = 3005616;
+pub const DEKU_TANK_ID: i64 = 10000056;
+/// Custom SSS skin: Sasuke · Chidori Sharingan (10 SSS tickets). [sasuke-skin-patch]
+pub const SASUKE_SSS_ITEM_ID: u64 = 3009316;
+const SASUKE_TANK_ID: i64 = 10000093;
+
+/// Custom skins have no ItemTemplate row; each one fits a single tank.
+fn custom_skin_tank(item: i64) -> Option<i64> {
+    match item as u64 {
+        KURAMA_SKIN_ITEM_ID => Some(KURAMA_TANK_ID),
+        DEKU_SKIN_ITEM_ID => Some(DEKU_TANK_ID),
+        SASUKE_SSS_ITEM_ID => Some(SASUKE_TANK_ID),
+        _ => None,
+    }
+}
 
 pub fn ticket_cost_for_quality(quality: i64) -> (u64, i64) {
     match quality {
@@ -61,7 +77,11 @@ pub fn exchange_skin_with_ticket(
     }
     db.with_conn(|conn| {
         let (n_type, quality, tank_id, ext_id, skin_name): (i64, i64, i64, i64, String) =
-            if skin_item_id == KURAMA_SKIN_ITEM_ID {
+            if skin_item_id == SASUKE_SSS_ITEM_ID {
+                (29, 5, SASUKE_TANK_ID, SASUKE_SSS_ITEM_ID as i64, "Chidori Sharingan".to_string())
+            } else if skin_item_id == DEKU_SKIN_ITEM_ID {
+                (29, 5, DEKU_TANK_ID, DEKU_SKIN_ITEM_ID as i64, "Deku Full Cowl".to_string())
+            } else if skin_item_id == KURAMA_SKIN_ITEM_ID {
                 (
                     29,
                     5,
@@ -161,8 +181,10 @@ pub fn exchange_skin_with_ticket(
 // ── Level Visual Evolution (`tank_level_evolution.py`) ──
 
 /// `(tank_id, base_ext, lv4_ext_or_0, lv5_ext_or_0)`
+/// Every external ID is verified present in both `hud.portraits` (Garage) and `m6.appearances` (Battle).
 pub const EVOLUTION_RULES: &[(i64, u32, u32, u32)] = &[
     (10000001, 123, 124, 125),
+    (10000002, 833, 834, 835),
     (10000003, 113, 114, 115),
     (10000008, 143, 144, 145),
     (10000019, 103, 104, 105),
@@ -176,7 +198,7 @@ pub const EVOLUTION_RULES: &[(i64, u32, u32, u32)] = &[
     (10000037, 223, 224, 225),
     (10000038, 233, 234, 0),
     (10000039, 253, 254, 255),
-    (10000040, 243, 244, 244),
+    (10000040, 243, 244, 245),
     (10000041, 263, 264, 265),
     (10000042, 273, 274, 275),
     (10000043, 283, 284, 285),
@@ -187,15 +209,16 @@ pub const EVOLUTION_RULES: &[(i64, u32, u32, u32)] = &[
     (10000049, 343, 344, 345),
     (10000050, 353, 354, 355),
     (10000051, 363, 364, 365),
-    (10000052, 10501, 10702, 10702),
+    (10000052, 10501, 0, 10702),
     (10000054, 10502, 10511, 10512),
     (10000055, 383, 384, 385),
     (10000056, 393, 394, 395),
     (10000057, 403, 404, 405),
     (10000059, 423, 424, 425),
+    (10000060, 10711, 0, 10712),
     (10000061, 431, 435, 436),
     (10000062, 441, 442, 443),
-    (10000063, 452, 454, 454),
+    (10000063, 453, 454, 455),
     (10000064, 463, 464, 465),
     (10000065, 473, 474, 475),
     (10000066, 493, 494, 495),
@@ -205,45 +228,74 @@ pub const EVOLUTION_RULES: &[(i64, u32, u32, u32)] = &[
     (10000071, 533, 534, 535),
     (10000072, 543, 544, 545),
     (10000074, 563, 564, 565),
-    (10000075, 573, 575, 575),
-    (10000076, 583, 585, 585),
-    (10000077, 593, 595, 595),
+    (10000075, 573, 574, 575),
+    (10000076, 583, 584, 585),
+    (10000077, 593, 594, 595),
     (10000078, 603, 604, 605),
-    (10000079, 613, 615, 615),
-    (10000080, 623, 625, 625),
+    (10000079, 613, 614, 615),
+    (10000080, 623, 624, 625),
     (10000081, 633, 634, 635),
-    (10000082, 641, 642, 643),
-    (10000083, 651, 653, 653),
-    (10000084, 661, 662, 663),
+    (10000082, 642, 0, 643),
+    (10000083, 651, 652, 653),
+    (10000084, 662, 0, 663),
     (10000086, 681, 682, 683),
     (10000087, 691, 692, 693),
-    (10000090, 721, 723, 723),
+    (10000090, 722, 0, 723),
     (10000091, 731, 732, 733),
     (10000092, 741, 742, 743),
     (10000093, 751, 752, 0),
     (10000094, 761, 762, 763),
-    (10000095, 771, 773, 773),
-    (10000096, 781, 782, 783),
+    (10000095, 771, 772, 773),
+    (10000096, 782, 0, 783),
     (10000097, 791, 792, 793),
-    (10000098, 867, 869, 869),
-    (10000099, 811, 813, 813),
+    (10000098, 868, 0, 869),
+    (10000099, 811, 812, 813),
     (10000100, 814, 815, 816),
-    (10000101, 817, 819, 819),
+    (10000101, 817, 818, 819),
     (10000102, 820, 821, 822),
-    (10000103, 823, 825, 825),
+    (10000103, 824, 0, 825),
     (10000104, 826, 827, 828),
-    (10000105, 870, 871, 872),
-    (10000106, 861, 863, 863),
-    (10000107, 864, 866, 866),
+    (10000105, 871, 0, 872),
+    (10000106, 861, 862, 863),
+    (10000107, 865, 0, 866),
     (10000108, 877, 878, 879),
-    (10000109, 880, 0, 882),
+    (10000109, 881, 0, 882),
     (10000110, 883, 884, 885),
-    (10000111, 886, 887, 888),
-    (10000112, 889, 891, 891),
+    (10000111, 887, 0, 888),
+    (10000112, 889, 890, 891),
     (10000113, 892, 893, 894),
-    (10000114, 895, 897, 897),
-    (10000115, 898, 900, 900),
+    (10000114, 895, 896, 897),
+    (10000115, 898, 899, 900),
+    (10000116, 920, 0, 0),
+    (10000118, 924, 0, 0),
+    (10000119, 925, 0, 0),
+    (10000120, 926, 0, 0),
+    (10000121, 927, 0, 0),
 ];
+
+/// Remaps legacy/broken external IDs missing from HUD/battle catalogs to verified visible sprites.
+pub fn sanitize_external_id(tank_id: i64, external_id: u32) -> u32 {
+    match (tank_id, external_id) {
+        (_, 0) => 0,
+        (10000074, 10701) => 3007415,
+        (10000052, 10701) => 10501,
+        (_, 452) => 453,
+        (_, 483) => 833,
+        (_, 641) => 642,
+        (_, 661) => 662,
+        (_, 721) => 722,
+        (_, 781) => 782,
+        (_, 823) => 824,
+        (_, 864) => 865,
+        (_, 867) => 868,
+        (_, 870) => 871,
+        (_, 880) => 881,
+        (_, 886) => 887,
+        (_, 10504) => 10711,
+        (_, 10648) => 603,
+        (_, ext) => ext,
+    }
+}
 
 pub fn tier_for_level(tank_id: i64, level: u8) -> u32 {
     let Some(&(_, base, lv4, lv5)) = EVOLUTION_RULES.iter().find(|r| r.0 == tank_id) else {
@@ -265,6 +317,7 @@ pub fn evolve_on_level_up(
     new_level: u8,
     current_external: u32,
 ) -> u32 {
+    let current_external = sanitize_external_id(tank_id, current_external);
     let Some(&(_, base, lv4, lv5)) = EVOLUTION_RULES.iter().find(|r| r.0 == tank_id) else {
         return current_external;
     };
@@ -398,10 +451,7 @@ pub fn equip_skin_c207(
                         continue;
                     }
                     let tpl_id = it.get("template_id").and_then(|v| v.as_i64()).unwrap_or(0);
-                    if tpl_id == KURAMA_SKIN_ITEM_ID as i64
-                        && tank_id == KURAMA_TANK_ID
-                        && ext == KURAMA_SKIN_ITEM_ID as u32
-                    {
+                    if custom_skin_tank(tpl_id) == Some(tank_id) && ext == tpl_id as u32 {
                         return Ok(ext);
                     }
                     if let Ok((n_type, reuse_a, reuse_b)) = conn.query_row(
@@ -454,11 +504,11 @@ pub fn equip_skin_c207(
                 return Err("Skin này đã hết hạn sử dụng.".into());
             }
             let tpl_id = item.get("template_id").and_then(|v| v.as_i64()).unwrap_or(0);
-            if tpl_id == KURAMA_SKIN_ITEM_ID as i64 {
-                if tank_id != KURAMA_TANK_ID {
+            if let Some(owner) = custom_skin_tank(tpl_id) {
+                if tank_id != owner {
                     return Err("Skin không thuộc tank này.".into());
                 }
-                return Ok(KURAMA_SKIN_ITEM_ID as u32);
+                return Ok(tpl_id as u32);
             }
             let row: (i64, i64, i64) = conn
                 .query_row(
@@ -622,6 +672,68 @@ pub fn preload_effects(db: &DbStore) -> Arc<SkinEffectCatalog> {
     loaded
 }
 
+/// The catalog if it was already loaded (by `preload_effects`).
+pub fn loaded_catalog() -> Option<Arc<SkinEffectCatalog>> {
+    global_catalog_cell().read().ok()?.as_ref().map(Arc::clone)
+}
+
+/// Port of `skin_effects.translate_packets` (multiplayer branch): every fighter in the arena whose
+/// `tank_ext` is a verified skin of its `tank_id` gets its cosmetic IDs, keyed by actor id; reviewed
+/// NPCs (spawned objects listed in the skin's `npc` map) inherit their owner's skin, including a
+/// spawn (`S1556`) that arrives in this very batch. `viewer` is the receiving player's actor id.
+pub fn translate_frames_for_arena(
+    catalog: &SkinEffectCatalog,
+    ar: &crate::engine::arena::Arena,
+    viewer: u32,
+    frames: Vec<(u16, Vec<u8>)>,
+) -> Vec<(u16, Vec<u8>)> {
+    if catalog.by_ext.is_empty() || frames.is_empty() {
+        return frames;
+    }
+    let mut selected: HashMap<u32, &SkinEffectSpec> = HashMap::new();
+    for (id, a) in ar.actors.iter() {
+        let ext = a.info.tank_ext;
+        if ext > 0 {
+            if let Some(spec) = catalog.get_for_fighter(a.info.tank_id, ext as u32) {
+                selected.insert(*id, spec);
+            }
+        }
+    }
+    if selected.is_empty() {
+        return frames;
+    }
+    let owned = |selected: &mut HashMap<u32, &SkinEffectSpec>, ident: u32, template: u32, owner: u32| {
+        if let Some(spec) = selected.get(&owner).copied() {
+            if spec.npc.contains_key(&template) {
+                selected.insert(ident, spec);
+            }
+        }
+    };
+    for (id, a) in ar.actors.iter() {
+        let template = a.info.int("npc_template");
+        let owner = a.info.int("owner");
+        if template > 0 && owner > 0 {
+            owned(&mut selected, *id, template as u32, owner as u32);
+        }
+    }
+    for (mid, body) in &frames {
+        if *mid == 1556 {
+            if let (Some(ident), Some(template), Some(owner)) =
+                (read_u32(body, 4), read_u32(body, 8), read_u32(body, 25))
+            {
+                owned(&mut selected, ident, template, owner);
+            }
+        }
+    }
+    frames
+        .into_iter()
+        .map(|(mid, body)| {
+            let out = translate_packet(mid, &body, &selected, viewer);
+            (mid, out)
+        })
+        .collect()
+}
+
 fn read_u32(b: &[u8], pos: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(pos..pos + 4)?.try_into().ok()?))
 }
@@ -780,6 +892,107 @@ mod tests {
     use super::*;
 
     #[test]
+    fn deku_is_quan_vu_only_and_requires_sss_ticket_exchange() {
+        // [deku-skin-patch]
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_deku_sss_test_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("deku_tester", "secret123").expect("register");
+        for (uuid, tid) in [("tank-quanvu-deku-test", 10000056i64), ("tank-naruto-deku-test", 10000044i64)] {
+            db.with_conn_mut(|conn| {
+                conn.execute(
+                    "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, 98, ?2, ?3, ?4)",
+                    rusqlite::params![
+                        sess.profile_id as i64,
+                        uuid,
+                        tid,
+                        json!({"uuid": uuid, "tank_id": tid, "level": 5, "cont_type": 0, "external_id": 0}).to_string()
+                    ],
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .expect("seed tank");
+        }
+        let tanks = db.load_garage_tanks(sess.profile_id).unwrap();
+        let quanvu = tanks.iter().find(|t| t.tank_id == 10000056).expect("quan vu").uuid.clone();
+        let naruto = tanks.iter().find(|t| t.tank_id == 10000044).expect("naruto").uuid.clone();
+
+        assert!(exchange_skin_with_ticket(&db, sess.profile_id, DEKU_SKIN_ITEM_ID).is_err());
+        db.with_conn_mut(|conn| {
+            crate::py_storage::add_item_to_container(conn, sess.profile_id, 2, SKIN_TICKET_SSS_ID, 10)
+        })
+        .expect("grant sss tickets");
+        let ex = exchange_skin_with_ticket(&db, sess.profile_id, DEKU_SKIN_ITEM_ID).expect("exchange");
+        assert_eq!(ex["success"], json!(true));
+        assert_eq!(ex["skinName"], json!("Deku Full Cowl"));
+
+        let skin_uuid = db
+            .load_bag_container(sess.profile_id, 6)
+            .into_iter()
+            .find(|it| it.template_id == DEKU_SKIN_ITEM_ID as u32)
+            .expect("deku item in container 6")
+            .uuid;
+        assert!(equip_skin_c207(&db, sess.profile_id, &naruto, &skin_uuid, 0, false).is_err());
+        let eq = equip_skin_c207(&db, sess.profile_id, &quanvu, &skin_uuid, 0, false).expect("equip");
+        assert_eq!(eq.external_id, DEKU_SKIN_ITEM_ID as u32);
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn sasuke_skin_is_sasuke_only_and_requires_sss_ticket_exchange() {
+        // [sasuke-skin-patch]
+        assert_eq!(custom_skin_tank(SASUKE_SSS_ITEM_ID as i64), Some(SASUKE_TANK_ID));
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_sasuke_sss_test_{}.sqlite3",
+            crate::sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("sasuke_tester", "secret123").expect("register");
+        for (uuid, tid) in [("tank-sasuke-skin-test", 10000093i64), ("tank-naruto-sasuke-test", 10000044i64)] {
+            db.with_conn_mut(|conn| {
+                conn.execute(
+                    "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, 97, ?2, ?3, ?4)",
+                    rusqlite::params![
+                        sess.profile_id as i64,
+                        uuid,
+                        tid,
+                        json!({"uuid": uuid, "tank_id": tid, "level": 5, "cont_type": 0, "external_id": 0}).to_string()
+                    ],
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            })
+            .expect("seed tank");
+        }
+        let tanks = db.load_garage_tanks(sess.profile_id).unwrap();
+        let sasuke = tanks.iter().find(|t| t.tank_id == 10000093).expect("sasuke").uuid.clone();
+        let naruto = tanks.iter().find(|t| t.tank_id == 10000044).expect("naruto").uuid.clone();
+
+        assert!(exchange_skin_with_ticket(&db, sess.profile_id, SASUKE_SSS_ITEM_ID).is_err());
+        db.with_conn_mut(|conn| {
+            crate::py_storage::add_item_to_container(conn, sess.profile_id, 2, SKIN_TICKET_SSS_ID, 10)
+        })
+        .expect("grant sss tickets");
+        let ex = exchange_skin_with_ticket(&db, sess.profile_id, SASUKE_SSS_ITEM_ID).expect("exchange");
+        assert_eq!(ex["success"], json!(true));
+        assert_eq!(ex["skinName"], json!("Chidori Sharingan"));
+
+        let skin_uuid = db
+            .load_bag_container(sess.profile_id, 6)
+            .into_iter()
+            .find(|it| it.template_id == SASUKE_SSS_ITEM_ID as u32)
+            .expect("sasuke item in container 6")
+            .uuid;
+        assert!(equip_skin_c207(&db, sess.profile_id, &naruto, &skin_uuid, 0, false).is_err());
+        let eq = equip_skin_c207(&db, sess.profile_id, &sasuke, &skin_uuid, 0, false).expect("equip");
+        assert_eq!(eq.external_id, SASUKE_SSS_ITEM_ID as u32);
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
     fn kurama_is_naruto_only_and_requires_sss_ticket_exchange() {
         // Not a free level-look anymore
         assert!(level_look_external(10000044, 6, "level-look:3004416").is_err());
@@ -889,5 +1102,32 @@ mod tests {
         s1558[13..17].copy_from_slice(&1u32.to_le_bytes());
         let out2 = translate_packet(1558, &s1558, &selected, 1);
         assert_eq!(u32::from_le_bytes(out2[4..8].try_into().unwrap()), 477300);
+    }
+
+    #[test]
+    fn evolution_rules_have_no_duplicate_or_known_broken_externals() {
+        let broken = [
+            452u32, 483, 641, 661, 721, 781, 823, 864, 867, 870, 880, 886, 10504, 10648, 10701,
+        ];
+        for &(tid, base, lv4, lv5) in EVOLUTION_RULES {
+            assert!(base > 0, "tank {tid} missing base external");
+            assert!(
+                !broken.contains(&base) && !broken.contains(&lv4) && !broken.contains(&lv5),
+                "tank {tid} still references broken external ({base}, {lv4}, {lv5})"
+            );
+            if lv4 != 0 {
+                assert_ne!(lv4, base, "tank {tid} duplicates base in lv4");
+            }
+            if lv5 != 0 {
+                assert_ne!(lv5, base, "tank {tid} duplicates base in lv5");
+                assert_ne!(lv5, lv4, "tank {tid} duplicates lv4 in lv5");
+            }
+        }
+        assert_eq!(sanitize_external_id(10000063, 452), 453);
+        assert_eq!(sanitize_external_id(10000002, 483), 833);
+        assert_eq!(sanitize_external_id(10000060, 10504), 10711);
+        assert_eq!(sanitize_external_id(10000074, 10701), 3007415);
+        assert_eq!(sanitize_external_id(10000052, 10701), 10501);
+        assert_eq!(level_look_entries(10000063), vec![(453, 1), (454, 4), (455, 5)]);
     }
 }

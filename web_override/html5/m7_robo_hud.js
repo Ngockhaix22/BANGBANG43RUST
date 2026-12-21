@@ -1,4 +1,6 @@
 import {KURAMA,foxPortrait,foxIcon} from './kurama/skin.js';
+import {DEKU,dekuPortrait,dekuIcon} from './deku/skin.js';
+import {SASUKE_SSS,sasukePortrait,sasukeIcon} from './sasuke/skin.js';
 import {NATIVE_KEYCAPS} from './m81_native_keycaps.js';
 import {cooldownView} from './combat_state.js';
 import {selfKdaView} from './team_hud_state.js';
@@ -14,6 +16,14 @@ const clamp = value => Math.max(0, Math.min(1, Number(value) || 0));
 const ratio = (value, maximum) => maximum > 0 ? clamp(value / maximum) : 0;
 const finite = value => value != null && Number.isFinite(Number(value));
 const logicalPath = path => String(path || '').replace(/^\/?rez\//, '');
+// Compare reflected attributes directly: reading img.width can force layout.
+function setAttr(node, name, value) {
+  const next = String(value);
+  if (node.getAttribute(name) !== next) node.setAttribute(name, next);
+}
+function setProp(node, name, value) {
+  if (node[name] !== value) node[name] = value;
+}
 const text = (node, value) => { const next = String(value ?? ''); if (node.textContent !== next) node.textContent = next; };
 const nativeName = (actor, character) => actor?.name || character?.name || '';
 let hudInstanceId = 0;
@@ -57,7 +67,7 @@ export function roboPortrait(catalog, hudCatalog, actor, character = null) {
   const nativeExternal = explicit || (finite(level)
     ? Number(catalog?.tanks?.[String(actor?.tankId ?? character?.tankId)]?.baseExternalByLevel?.[String(level)]) : 0);
   const externalId=m81338VisualExternal({tankId:actor?.tankId??character?.tankId,tankLevel:level},nativeExternal);
-  const source = externalId===KURAMA ? foxPortrait : hudCatalog?.portraits?.[String(externalId)] || hudCatalog?.portraits_by_external?.[String(externalId)];
+  const source = externalId===KURAMA ? foxPortrait : externalId===DEKU ? dekuPortrait() : externalId===SASUKE_SSS ? sasukePortrait() : hudCatalog?.portraits?.[String(externalId)] || hudCatalog?.portraits_by_external?.[String(externalId)];
   if (!source) return null;
   const asset = source.asset?.url ? source.asset : roboHudAsset(hudCatalog, source.logical);
   return {...source, externalId, asset, bitmapOffset: source.bitmapOffset
@@ -87,7 +97,9 @@ export function roboHudRows(state, catalog, hudCatalog, now) {
 }
 
 export function nativeCooldownText(milliseconds) {
-  if (!finite(milliseconds) || milliseconds <= 0) return '';
+  // Sentinel infinite/paused cooldowns (e.g. ending-based buffs storing i64::MAX / MAX_SAFE_INTEGER)
+  // must never display giant numbers like "9007199..." over the skill icon.
+  if (!finite(milliseconds) || milliseconds <= 0 || milliseconds >= 86_400_000) return '';
   const seconds = milliseconds / 1000;
   return seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0);
 }
@@ -200,6 +212,9 @@ export function nativeHudFrameGeometry(sample, offset = [0, 0]) {
     backgroundHeight: asset?.height > 0 ? asset.height / scale : null};
 }
 
+/** Last non-placeholder icon per (actor, tank, slot); see roboHudSkills. */
+const LAST_SLOT_ICON = new Map();
+
 /** P/R share one cell. No template-ID arithmetic or forced Q unlock. */
 export function roboHudSkills(state, catalog, hudCatalog, now, castAvailability = null, keyBindings = null) {
   const self = state?.actors?.[String(state.selfObjectId)];
@@ -221,8 +236,30 @@ export function roboHudSkills(state, catalog, hudCatalog, now, castAvailability 
     const displaySkillId = (lvSkillMap && lvSkillMap[Number(skill?.skillId)]) || skill?.skillId;
     const template = catalog?.skills?.[String(skill?.skillId)];
     const icon = hudCatalog?.skills?.[String(displaySkillId)] || hudCatalog?.skills?.[String(skill?.skillId)];
-    const path = icon?.logical || (icon?.szIconPath1 || template?.szIconPath1
+    let path = icon?.logical || (icon?.szIconPath1 || template?.szIconPath1
       ? `zh_CN/icon/skills/${icon?.szIconPath1 || template.szIconPath1}` : '');
+    // Two-step skills (press once to arm, again to cast) switch the slot to a follow-up skill id
+    // whose template has no icon of its own (offline_empty_skill.png). Keep the slot's last real
+    // icon instead of showing the blank placeholder.
+    const slotKey = `${self.objectId}:${self.tankId}:${slot}`;
+    // "Blank" = no path, the empty placeholder, or a path whose bitmap is not shipped
+    // (e.g. Sasuke skin 608320 -> skill_zuozhu_pf05.jpg exists in SkillTemplate, not in rez).
+    const blank = p => !p || /offline_empty_skill/i.test(p) || !roboHudAsset(hudCatalog, p);
+    if (blank(path)) {
+      // 1) the icon this slot showed last; 2) the slot's base skill of the same tank family
+      //    (ids are PPP·S·xx: S = 2 for E, 3 for Space, 4 for R, base ends in 01).
+      let fallback = LAST_SLOT_ICON.get(slotKey);
+      const digit = ({[SLOT.E]: 2, [SLOT.Space]: 3, [SLOT.R]: 4})[slot];
+      const sid = Number(skill?.skillId) || 0;
+      if (!fallback && digit && sid >= 100000) {
+        const base = Math.floor(sid / 1000) * 1000 + digit * 100 + 1;
+        const bi = hudCatalog?.skills?.[String(base)], bt = catalog?.skills?.[String(base)];
+        const cands = [bi?.logical, bi?.szIconPath1 && `zh_CN/icon/skills/${bi.szIconPath1}`,
+          bt?.szIconPath1 && `zh_CN/icon/skills/${bt.szIconPath1}`];
+        fallback = cands.find(p => !blank(p) && roboHudAsset(hudCatalog, p)) || null;
+      }
+      path = fallback || path;
+    } else if (skill?.skillId) LAST_SLOT_ICON.set(slotKey, path);
     const availability = key === 'P' ? {ready: false, reason: 'passive'}
       : castAvailability ? castAvailability(slot, now) : {ready: false, reason: 'unavailable'};
     const actionCode=({R:82,E:69,Space:32,Q:81})[key],bound=keyBindings?.[actionCode];
@@ -236,7 +273,7 @@ export function roboHudSkills(state, catalog, hudCatalog, now, castAvailability 
       mpCost: icon.mpCost ?? template?.iMpCost,
     } : null;
     return {key:keyLabel,passive:key==='P',remapped,keycap:remapped&&NATIVE_KEYCAPS[bound]?.pixelVerified?NATIVE_KEYCAPS[bound]:null, slot, x: [150, 211, 272, 333][index], skill, template,
-      icon: foxIcon(self.externalId,skill?.skillId) || (path ? roboHudAsset(hudCatalog, path) : null), availability,
+      icon: foxIcon(self.externalId,skill?.skillId) || dekuIcon(self.externalId,skill?.skillId) || sasukeIcon(self.externalId,skill?.skillId) || (path ? roboHudAsset(hudCatalog, path) : null), availability,
       locked: !skill && key !== 'P', cooldownText: availability.cooldownIgnored && availability.ready
         ? '' : nativeCooldownText(skill?.remainingMs),
       tooltip: customText || catalog?.modePresentation?.skillText?.[String(skill?.skillId)] ||
@@ -566,20 +603,20 @@ export class RoboHud {
     if (onClick) this.listen(node, 'click', event => { event.stopPropagation(); onClick(event); });
     return node;
   }
-  bindImage(node, name, dimensions = true) {
+  bindImage(node, name, dimensions = true, suppressed = false) {
     const asset = typeof name === 'object' ? name : roboHudAsset(this.catalog, name);
     const usable = asset?.url && asset.status !== 'missing' && !String(asset.url).endsWith('.swf');
-    node.hidden = !usable;
+    setProp(node, "hidden", !usable || suppressed);
     if (!usable) { if (name && typeof name === 'string') this.missing.add(name); return null; }
     if (node.getAttribute('src') !== asset.url) node.src = asset.url;
     if (dimensions && finite(asset.width) && finite(asset.height)) {
-      node.width = asset.width; node.height = asset.height;
+      setAttr(node, 'width', asset.width); setAttr(node, 'height', asset.height);
     }
     return asset;
   }
   paintModeScore(mode,selfCamp) {
     const style=mode?.style||'alive',home=style==='home',occupy=style==='occupy';
-    this.score.dataset.mode=style;
+    setAttr(this.score, 'data-mode', style);
     this.bindImage(this.scoreBg,home?'gameboard_bk':occupy?'occupy_bg':'alive_bg');
     for(const [index,node] of [this.scoreLeft,this.scoreRight].entries()){
       const side=index?'right':'left',color=selfCamp===index+1?'blue':'red';
@@ -591,7 +628,7 @@ export class RoboHud {
       const sample=frame?{frame,asset:sequence.asset,rasterScale:1}:null;
       const geometry=sample&&nativeHudFrameGeometry(sample,[home?(index?156:48):(index?225:17),home?6:7]);
       const resolved=sample&&this.resolveFrameAsset(sample.asset);
-      gauge.hidden=!(geometry&&resolved&&Number.isFinite(value));
+      setProp(gauge, 'hidden', !(geometry&&resolved&&Number.isFinite(value)));
       if(!gauge.hidden)Object.assign(gauge.style,{left:`${geometry.left}px`,top:`${geometry.top}px`,
         width:`${geometry.width}px`,height:`${geometry.height}px`,
         backgroundImage:`url("${typeof resolved==='string'?resolved:geometry.url}")`,
@@ -619,13 +656,13 @@ export class RoboHud {
   paintPortrait(node, portrait) {
     const animation = portrait?.animation || this.catalog?.effects?.[portrait?.effect];
     if (animation) {
-      node.node.hidden = false; node.image.hidden = true;
+      setProp(node.node, 'hidden', false); setProp(node.image, 'hidden', true);
       this.setAnimation(node, animation, portrait.bitmapOffset || [0, 0], true);
       return;
     }
     this.setAnimation(node, null);
     const asset = this.bindImage(node.image, portrait?.asset);
-    node.node.hidden = !asset;
+    setProp(node.node, 'hidden', !asset);
     if (asset) {
       node.image.style.left = `${portrait.bitmapOffset[0]}px`;
       node.image.style.top = `${portrait.bitmapOffset[1]}px`;
@@ -634,7 +671,7 @@ export class RoboHud {
   setAnimation(target, sequence, offset = [0, 0], loop = true, restart = false) {
     if (!sequence) {
       this.animationTargets.delete(target); target.sequence = null;
-      (target.layers || []).forEach(layer => { layer.hidden = true; });
+      (target.layers || []).forEach(layer => { setProp(layer, 'hidden', true); });
       return;
     }
     if (target.sequence !== sequence || restart) {
@@ -654,8 +691,8 @@ export class RoboHud {
     const samples = nativeHudFrames(target.sequence, elapsed, target.loop);
     samples.forEach((sample, index) => {
       const node = target.layers[index], geometry = nativeHudFrameGeometry(sample, target.offset);
-      node.hidden = !geometry;
-      if (!geometry) { node.style.backgroundImage = 'none'; return; }
+
+      if (!geometry) { setProp(node, 'hidden', true); node.style.backgroundImage = 'none'; return; }
       // The scene store requests an absent page and only returns true after its
       // declared hash and image decode pass. Never let CSS fetch an unready page.
       const resolved = this.resolveFrameAsset(sample.asset);
@@ -670,13 +707,19 @@ export class RoboHud {
         const next = currentPage >= 0 ? pages[(currentPage + 1) % pages.length] : null;
         if (next?.url && next.url !== sample.asset?.url) this.resolveFrameAsset(next);
       }
-      node.hidden = !resolved;
+      setProp(node, 'hidden', !resolved);
       if (!resolved) { node.style.backgroundImage = 'none'; return; }
+      const url = typeof resolved === 'string' ? resolved : geometry.url;
+      if (node.drawnFrame === sample.frame && node.drawnUrl === url &&
+          node.drawnLeft === geometry.left && node.drawnTop === geometry.top &&
+          node.drawnScale === geometry.rasterScale && node.style.backgroundImage !== 'none') return;
+      node.drawnFrame = sample.frame; node.drawnUrl = url;
+      node.drawnLeft = geometry.left; node.drawnTop = geometry.top; node.drawnScale = geometry.rasterScale;
       node.style.width = `${geometry.width}px`; node.style.height = `${geometry.height}px`;
       node.style.left = `${geometry.left}px`; node.style.top = `${geometry.top}px`;
       // Lazy pages may return the store's live, verified Blob URL so CSS shares
       // the already decoded source rather than fetching a second image URL.
-      node.style.backgroundImage = `url("${typeof resolved === 'string' ? resolved : geometry.url}")`;
+      node.style.backgroundImage = `url("${url}")`;
       node.style.backgroundPosition = `${geometry.backgroundX}px ${geometry.backgroundY}px`;
       node.style.backgroundSize = geometry.backgroundWidth && geometry.backgroundHeight
         ? `${geometry.backgroundWidth}px ${geometry.backgroundHeight}px` : 'auto';
@@ -751,7 +794,7 @@ export class RoboHud {
     const cdBg = this.image('m7-roster-cd-bg', button), cdReady = this.image('m7-roster-cd-ready', button);
     const cd = this.make('span', 'm7-roster-cd', button);
     const bubble = this.make('div', 'm7-roster-bubble', button);
-    bubble.hidden = true;
+    setProp(bubble, 'hidden', true);
     return {button, bg, avatar, skin, name, hp, fill, cdBg, cdReady, cd, bubble};
   }
   resize(width, height) {
@@ -762,11 +805,11 @@ export class RoboHud {
     const {state, catalog, hudCatalog, now, connected = true, spectator = {},
       remainingSeconds = null, targetScore = null, pingMs = null, killFeed = [], chatMessages = [], chatBubbles = null} = options;
     const self = state?.actors?.[String(state.selfObjectId)];
-    if (!self || !hudCatalog?.maps?.[String(state.mapId)]) { this.clearSkillHover(); this.root.hidden = true; return; }
+    if (!self || !hudCatalog?.maps?.[String(state.mapId)]) { this.clearSkillHover(); setProp(this.root, 'hidden', true); return; }
     if(!connected||self.dead||self.removed||self.hp<=0||state.result)this.clearSkillHover();
     if (this.last?.state !== state) { this.clear(); }
-    this.last = options; this.catalog = hudCatalog; this.root.hidden = false;
-    this.root.dataset.dead = String(!!self.dead || self.hp <= 0);
+    this.last = options; this.catalog = hudCatalog; setProp(this.root, 'hidden', false);
+    setAttr(this.root, 'data-dead', String(!!self.dead || self.hp <= 0));
     text(this.title, options.mapTitle || catalog?.maps?.[String(state.mapId)]?.name || '');
     this.scoreA.classList.toggle('m7-score-allied', self.camp === 1);
     this.scoreB.classList.toggle('m7-score-allied', self.camp === 2);
@@ -782,16 +825,16 @@ export class RoboHud {
     for(let camp=1;camp<=2;camp++)for(let index=0;index<2;index++){
       const image=this.deathTrophies[camp-1][index];
       this.bindImage(image,isDeathMap(state.mapId)?deathArt?.[index<(state.scores['camp'+camp]||0)?'trophy1':'trophy2']:null,false);
-      image.width=26;image.height=23;
+      setAttr(image, 'width', 26); setAttr(image, 'height', 23);
     }
     const roundBanner=deathBannerView(state,now,options.serverTimeMs);
-    this.roundBanner.hidden=!roundBanner;
+    setProp(this.roundBanner, 'hidden', !roundBanner);
     if(roundBanner){
       this.bindImage(this.roundImage,deathArt?.[roundBanner.asset],false);
       // Native bitmaps already contain their label; avoid a duplicate caption.
       this.roundImage.alt=roundBanner.text;
       const caption=roundBanner.caption??(roundBanner.asset?'':roundBanner.text);
-      text(this.roundCaption,caption);this.roundCaption.hidden=!caption;
+      text(this.roundCaption,caption);setProp(this.roundCaption, 'hidden', !caption);
       const key=roundBanner.key+':'+roundBanner.asset;
       if(this.roundBannerKey!==key){
         this.roundBannerKey=key;
@@ -803,21 +846,21 @@ export class RoboHud {
     this.bindImage(this.systemBg, 'top_right_bg'); this.bindImage(this.exitImage, 'system_exit');
     this.bindImage(this.settingsImage, 'system_set');
     text(this.ping, finite(pingMs) ? `${Math.round(pingMs)}ms` : '');
-    this.exit.disabled = !this.onExit || !connected; this.exit.title = this.onExit ? 'Rời trận' : 'Rời trận chưa khả dụng';
-    this.exit.hidden = !nativeBattleExitVisible(state);
-    this.surrenderBtn.hidden = !this.onSurrenderStart || !connected || !!state.result || !this.exit.hidden;
+    setProp(this.exit, 'disabled', !this.onExit || !connected); setAttr(this.exit, 'title', this.onExit ? 'Rời trận' : 'Rời trận chưa khả dụng');
+    setProp(this.exit, 'hidden', !nativeBattleExitVisible(state));
+    setProp(this.surrenderBtn, 'hidden', !this.onSurrenderStart || !connected || !!state.result || !this.exit.hidden);
     if (this.surrenderState?.cooldownSeconds > 0) {
-      this.surrenderBtn.disabled = true;
-      this.surrenderBtn.title = `Chờ ${this.surrenderState.cooldownSeconds}s để bỏ phiếu đầu hàng lại`;
+      setProp(this.surrenderBtn, 'disabled', true);
+      setAttr(this.surrenderBtn, 'title', `Chờ ${this.surrenderState.cooldownSeconds}s để bỏ phiếu đầu hàng lại`);
     } else if (this.surrenderState?.active) {
-      this.surrenderBtn.disabled = true;
-      this.surrenderBtn.title = 'Đang bỏ phiếu đầu hàng';
+      setProp(this.surrenderBtn, 'disabled', true);
+      setAttr(this.surrenderBtn, 'title', 'Đang bỏ phiếu đầu hàng');
     } else {
-      this.surrenderBtn.disabled = !connected || !!state.result;
-      this.surrenderBtn.title = 'Đề nghị bỏ phiếu đầu hàng';
+      setProp(this.surrenderBtn, 'disabled', !connected || !!state.result);
+      setAttr(this.surrenderBtn, 'title', 'Đề nghị bỏ phiếu đầu hàng');
     }
-    this.settings.disabled = !(this.onSettings || this.onSound || this.onFullscreen);
-    this.soundButton.disabled = !this.onSound; this.fullscreenButton.disabled = !this.onFullscreen;
+    setProp(this.settings, 'disabled', !(this.onSettings || this.onSound || this.onFullscreen));
+    setProp(this.soundButton, 'disabled', !this.onSound); setProp(this.fullscreenButton, 'disabled', !this.onFullscreen);
     if (typeof options.soundEnabled === 'boolean') text(this.soundButton, options.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh');
     this.rosterRows = roboHudRows(state, catalog, hudCatalog, now);
     const wanted = new Set(this.rosterRows.map(row => row.accountId));
@@ -827,48 +870,49 @@ export class RoboHud {
       if (!node) { node = this.createRoster(row); this.rows.set(row.accountId, node); }
       const parent = row.camp === 1 ? this.rosterA : this.rosterB;
       if (node.button.parentNode !== parent) parent.append(node.button);
-      node.button.style.top = `${row.position * 72}px`; node.button.dataset.accountId = row.accountId;
-      node.button.dataset.objectId = row.objectId; node.button.dataset.dead = String(row.dead);
+      node.button.style.top = `${row.position * 72}px`; setAttr(node.button, 'data-account-id', row.accountId);
+      setAttr(node.button, 'data-object-id', row.objectId); setAttr(node.button, 'data-dead', String(row.dead));
       const copy = this.portraitCopyAvailability?.(row.accountId, now);
       const watch = spectator.canSwitch && (spectator.eligibleObjectIds || []).includes(row.objectId);
-      node.button.disabled = !this.onSelectAccount || !connected || row.dead || !(watch || copy?.copy && !row.self);
+      setProp(node.button, 'disabled', !this.onSelectAccount || !connected || row.dead || !(watch || copy?.copy && !row.self));
       node.button.classList.toggle('m812-copy-ready', !!copy?.ready);
-      node.button.dataset.copyReady = String(!!copy?.ready);
-      node.button.title = copy?.copy && !row.self
-        ? `${row.name} · ${copy.ready ? 'Sao chép E: dùng phím E khi trỏ avatar; nếu tắt dùng nhanh, chọn E rồi bấm avatar.' : copy.message || 'Chưa thể sao chép.'}` : row.name;
+      setAttr(node.button, 'data-copy-ready', String(!!copy?.ready));
+      setAttr(node.button, 'title', copy?.copy && !row.self
+        ? `${row.name} · ${copy.ready ? 'Sao chép E: dùng phím E khi trỏ avatar; nếu tắt dùng nhanh, chọn E rồi bấm avatar.' : copy.message || 'Chưa thể sao chép.'}` : row.name);
       this.bindImage(node.bg, 'tankStateBg'); this.paintPortrait(node.avatar, row.portrait);
       const frame = hudCatalog.skinFrames?.[String(row.skinFrameType)];
       this.bindImage(node.skin, row.skinFrameType ? frame?.logical || frame?.url && frame : null);
       text(node.name, row.name); node.name.classList.toggle('m7-vip-name', row.vipLevel > 0);
       this.bindImage(node.fill, row.ally ? 'playerBlueHPBar' : 'playerRedHPBar', false);
       node.hp.style.width = `${56 * ratio(row.hp, row.maxHp)}px`;
-      this.bindImage(node.cdBg, 'temateCDBg'); this.bindImage(node.cdReady, 'temateCDready');
-      node.cdBg.hidden = !row.ally; node.cdReady.hidden = !row.ally || !row.space?.ready;
+      this.bindImage(node.cdBg, 'temateCDBg', true, !row.ally);
+      this.bindImage(node.cdReady, 'temateCDready', true, !row.ally || !row.space?.ready);
+
       text(node.cd, row.ally ? nativeRosterCooldownText(row.space?.remainingMs) : '');
       const bubble = chatBubbles?.get(Number(row.objectId));
       if (bubble && now < bubble.expiresAt) {
         if (node.bubble.textContent !== bubble.text) node.bubble.textContent = bubble.text;
-        node.bubble.hidden = false;
+        setProp(node.bubble, 'hidden', false);
         const leftMs = bubble.expiresAt - now;
         node.bubble.style.opacity = leftMs < 450 ? String(Math.max(0, leftMs / 450)) : '1';
       } else {
         if (bubble) chatBubbles.delete(Number(row.objectId));
-        if (!node.bubble.hidden) { node.bubble.hidden = true; node.bubble.style.opacity = ''; }
+        if (!node.bubble.hidden) { setProp(node.bubble, 'hidden', true); node.bubble.style.opacity = ''; }
       }
     }
     this.updateVitals(self); this.skillRows = roboHudSkills(state, catalog, hudCatalog, now, this.castAvailability, this.last?.keyBindings);
     this.skillRows.forEach((row, index) => this.updateSkill(this.skills[index], row, connected && !self.dead && !state.result));
     this.updateBuffs(self, catalog, now);
     this.signals.forEach(({kind, button, image}) => {
-      this.bindImage(image, `btn_signal_${kind}`); button.disabled = !this.onSignal || !connected;
-      button.title = `${{atk: 'Tấn công', bak: 'Rút lui', mst: 'Tập hợp'}[kind]}${this.onSignal ? '' : ' — tín hiệu chưa được kết nối'}`;
+      this.bindImage(image, `btn_signal_${kind}`); setProp(button, 'disabled', !this.onSignal || !connected);
+      setAttr(button, 'title', `${{atk: 'Tấn công', bak: 'Rút lui', mst: 'Tập hợp'}[kind]}${this.onSignal ? '' : ' — tín hiệu chưa được kết nối'}`);
     });
     this.updateFeed(state, catalog, killFeed, now);
     this.updateRelive(state, catalog, self, killFeed, spectator, now);
     this.updateChat(chatMessages);
     if (this.scoreboardOpen) this.renderScoreboard();
     this.renderSurrender();
-    text(this.status, options.message || ''); this.status.hidden = !options.message;
+    text(this.status, options.message || ''); setProp(this.status, 'hidden', !options.message);
   }
   setSurrenderState(data) {
     this.surrenderState = data ? {...data, _receivedAt: performance.now()} : null;
@@ -909,10 +953,10 @@ export class RoboHud {
     const actions = element(this.document, 'div', 'm7-surr-actions');
     if (s.myVote === 'pending') {
       const yesBtn = this.button('m7-surr-btn is-yes', 'Đồng ý đầu hàng', actions, () => this.onSurrenderVote?.(true));
-      yesBtn.dataset.testid = 'm7-surrender-yes';
+      setAttr(yesBtn, 'data-testid', 'm7-surrender-yes');
       text(yesBtn, '✓ Đồng ý');
       const noBtn = this.button('m7-surr-btn is-no', 'Từ chối đầu hàng', actions, () => this.onSurrenderVote?.(false));
-      noBtn.dataset.testid = 'm7-surrender-no';
+      setAttr(noBtn, 'data-testid', 'm7-surrender-no');
       text(noBtn, '✕ Từ chối');
     } else {
       const voted = element(this.document, 'span', `m7-surr-voted is-${s.myVote}`, actions);
@@ -970,12 +1014,12 @@ export class RoboHud {
   }
   updateVitals(self) {
     const hasMP = self.maxMp > 0; this.info.classList.toggle('m7-has-mp', hasMP);
-    this.bindImage(this.hpWord, 'word_hp'); this.bindImage(this.mpWord, 'word_mp');
+    this.bindImage(this.hpWord, 'word_hp'); this.bindImage(this.mpWord, 'word_mp', true, !hasMP);
     this.bindImage(this.hp.fill, 'play_bar_l'); this.bindImage(this.mp.fill, 'img_mp_bar_bg');
     this.hp.clip.style.width = `${100 * ratio(self.hp, self.maxHp)}px`;
     this.mp.clip.style.width = `${100 * ratio(self.mp, self.maxMp)}px`;
     text(this.hp.label, `${self.hp}/${self.maxHp}`); text(this.mp.label, `${self.mp}/${self.maxMp}`);
-    this.mp.bar.hidden = !hasMP; this.mpWord.hidden = !hasMP;
+    setProp(this.mp.bar, 'hidden', !hasMP);
     const count = Number(self.lifeCount); const key = `${count}:${this.catalog?.schemaVersion}`;
     if (this.lifeKey !== key) {
       this.lifeKey = key; this.life.replaceChildren();
@@ -990,13 +1034,13 @@ export class RoboHud {
   updateSkill(node, row, connected) {
     if(this.skillHover?.index===node.index&&(!connected||row.passive
         ||this.skillHover.key!==`${row.slot}:${row.skill?.skillId}`))this.clearSkillHover(node.index);
-    node.button.style.left = `${row.x}px`; node.button.dataset.slot = row.slot;
-    node.button.dataset.skillId = row.skill?.skillId ?? ''; node.button.dataset.key = row.key;
-    node.button.disabled = !connected || !this.onCast || !row.availability.ready || row.passive;
+    node.button.style.left = `${row.x}px`; setAttr(node.button, 'data-slot', row.slot);
+    setAttr(node.button, 'data-skill-id', row.skill?.skillId ?? ''); setAttr(node.button, 'data-key', row.key);
+    setProp(node.button, 'disabled', !connected || !this.onCast || !row.availability.ready || row.passive);
     const reasons = {unavailable: 'Chưa khả dụng', metadata: 'Chờ dữ liệu kỹ năng', mp: 'Không đủ năng lượng',
       cooldown: 'Đang hồi', control: 'Đang bị khóa', passive: 'Kỹ năng nội tại'};
     const label=`${row.key}: ${row.name}${reasons[row.availability.reason] ? ` · ${reasons[row.availability.reason]}` : ''}`;
-    node.button.setAttribute('aria-label', label);node.button.removeAttribute('title');
+    setAttr(node.button, 'aria-label', label);node.button.removeAttribute('title');
     const tooltipKey=row.tooltip?`${row.skill?.skillId}:${row.tooltip.name}:${row.tooltip.description}`:'';
     if(node.tooltipKey!==tooltipKey){
       node.tooltipCleanup?.();node.tooltipKey=tooltipKey;
@@ -1004,21 +1048,22 @@ export class RoboHud {
         ()=>({width:this.root.clientWidth||1000,height:this.root.clientHeight||600})):null;
     }
     this.bindImage(node.icon, row.icon, false); this.bindImage(node.border, 'imgSkillCellMask');
-    this.bindImage(node.mp, 'MPmask'); node.mp.hidden = row.availability.reason !== 'mp';
-    this.bindImage(node.ban, 'skillBan'); node.ban.hidden = row.availability.reason !== 'control';
-    this.bindImage(node.lock, 'locked'); node.lock.hidden = !row.locked;
+    this.bindImage(node.mp, 'MPmask', true, row.availability.reason !== 'mp');
+    this.bindImage(node.ban, 'skillBan', true, row.availability.reason !== 'control');
+    this.bindImage(node.lock, 'locked', true, !row.locked);
     this.bindImage(node.keycap, row.passive ? null : row.keycap || (row.remapped?null:`keyboard_${row.key}`));
-    node.keytext.hidden=row.passive||!row.remapped||!!row.keycap; text(node.keytext,node.keytext.hidden?'':row.key);
+    setProp(node.keytext, 'hidden', row.passive||!row.remapped||!!row.keycap); text(node.keytext,node.keytext.hidden?'':row.key);
     // SkillTool.getCDMilSecMax selects stack cooldown only when native count > 0.
     const duration = Math.max(1, Number(row.skill?.count > 0 ? row.template?.iStackCoolTime : row.template?.iCoolTime) || 1);
-    const fraction = row.availability.cooldownIgnored && row.availability.ready ? 0 : ratio(row.skill?.remainingMs, duration);
-    node.shade.hidden = !fraction; node.shade.style.setProperty('--remaining-angle', `${fraction * 360}deg`);
+    const pausedCd = finite(row.skill?.remainingMs) && row.skill.remainingMs >= 86_400_000;
+    const fraction = pausedCd || (row.availability.cooldownIgnored && row.availability.ready) ? 0 : ratio(row.skill?.remainingMs, duration);
+    setProp(node.shade, 'hidden', !fraction); node.shade.style.setProperty('--remaining-angle', `${fraction * 360}deg`);
     text(node.timer, row.cooldownText);
     text(node.charge, row.skill?.count > 0 ? `x${row.skill.count}` : '');
     node.chargeRing.style.display = row.skill?.count > 0 ? '' : 'none';
     const chargeProgress = 1 - ratio(row.skill?.nextChargeRemainingMs, Number(row.template?.iCoolTime));
     const circumference = 2 * Math.PI * 10.5;
-    node.circle.setAttribute('stroke-dasharray', `${circumference * chargeProgress} ${circumference}`);
+    setAttr(node.circle, 'stroke-dasharray', `${circumference * chargeProgress} ${circumference}`);
     const ready = connected && row.availability.ready && !row.passive;
     const skillKey = `${row.slot}:${row.skill?.skillId}`;
     if (ready && (!node.wasReady || node.skillKey !== skillKey)) {
@@ -1041,12 +1086,12 @@ export class RoboHud {
         const node = this.make('span', 'm7-buff', this.buffs); node.style.left = `${2 + index * 36}px`;
         node.tabIndex = 0;
         const tooltip = this.make('aside', 'm7-buff-tooltip', node);
-        tooltip.hidden = true; tooltip.setAttribute('role', 'tooltip');
+        setProp(tooltip, 'hidden', true); tooltip.setAttribute('role', 'tooltip');
         tooltip.id = `m7-buff-tip-${index}`; node.setAttribute('aria-describedby', tooltip.id);
         const tipName = this.make('strong', 'm7-buff-tip-name', tooltip);
         const tipDescription = this.make('span', 'm7-buff-tip-description', tooltip);
         const show = () => { if (node.isConnected && node.dataset.buffActive === 'true') tooltip.hidden = false; };
-        const hide = () => { tooltip.hidden = true; };
+        const hide = () => { setProp(tooltip, 'hidden', true); };
         node.addEventListener('pointerenter', show); node.addEventListener('pointerleave', hide);
         node.addEventListener('focus', show); node.addEventListener('blur', hide);
         node.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
@@ -1064,14 +1109,14 @@ export class RoboHud {
     }
     rows.forEach((row, index) => {
       const view = this.buffNodes[index]; view.row = row;
-      view.node.dataset.instanceId = String(row.buff.instanceId);
-      view.node.dataset.templateId = String(row.buff.templateId);
-      view.node.dataset.buffActive = 'true';
+      setAttr(view.node, 'data-instance-id', String(row.buff.instanceId));
+      setAttr(view.node, 'data-template-id', String(row.buff.templateId));
+      setAttr(view.node, 'data-buff-active', 'true');
       this.bindImage(view.icon, row.template.resources?.szBuffIcon, false);
-      view.node.removeAttribute('title'); view.node.setAttribute('aria-label', row.title);
+      view.node.removeAttribute('title'); setAttr(view.node, 'aria-label', row.title);
       text(view.tipName, row.name || `Buff ${row.buff.templateId}`);
       text(view.tipDescription, row.description || '');
-      view.stack.hidden = !row.stackVisible; text(view.stack, row.stackText);
+      setProp(view.stack, 'hidden', !row.stackVisible); text(view.stack, row.stackText);
     });
     this.animateBuffs(now);
   }
@@ -1089,9 +1134,9 @@ export class RoboHud {
       const geometry = nativeBuffClockGeometry(elapsed);
       view.maskVisible = geometry.visible;
       if (geometry.visible) view.clock.removeAttribute('hidden');
-      else view.clock.setAttribute('hidden', '');
-      view.path.setAttribute('d', geometry.path);
-      view.path.setAttribute('stroke', geometry.outline ? '#000' : 'none');
+      else setAttr(view.clock, 'hidden', '');
+      setAttr(view.path, 'd', geometry.path);
+      setAttr(view.path, 'stroke', geometry.outline ? '#000' : 'none');
     }
   }
   updateFeed(state, catalog, feed, now) {

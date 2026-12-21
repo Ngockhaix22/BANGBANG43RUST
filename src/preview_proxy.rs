@@ -700,7 +700,7 @@ async fn handle_http_or_ws(mut client: TcpStream, rt: Arc<ProxyRuntime>) {
                                 html =
                                     html.replace("./m8_ui.js?v=", "./m8_ui.js?contacts=1&ov=4&v=");
                                 html = rewrite_index_override_versions(html);
-                                let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=7\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=1\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/chill_event/chill_event.css?v=8\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=1\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=4\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=4\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=4\"></script>\n  <script defer src=\"/login_override/chill_event/chill_event.js?v=8\"></script>\n</head>";
+                                let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=8\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=1\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=5\">\n  <link rel=\"stylesheet\" href=\"/login_override/chill_event/chill_event.css?v=8\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=1\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=4\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=4\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=5\"></script>\n  <script defer src=\"/login_override/chill_event/chill_event.js?v=8\"></script>\n</head>";
                                 if html.contains("</head>") {
                                     html = html.replacen("</head>", inject, 1);
                                 }
@@ -870,6 +870,98 @@ fn gzip_compress(data: &[u8]) -> Option<Vec<u8>> {
     enc.finish().ok()
 }
 
+#[derive(Clone)]
+struct AssetBlobEntry {
+    raw: Arc<String>,
+    gz: Option<Arc<Vec<u8>>>,
+}
+
+#[derive(Default)]
+struct AssetBlobCache {
+    entries: std::collections::HashMap<String, AssetBlobEntry>,
+    total_bytes: usize,
+}
+
+const MAX_ASSET_BLOB_CACHE_BYTES: usize = 96 * 1024 * 1024;
+
+fn asset_blob_cache() -> &'static std::sync::RwLock<AssetBlobCache> {
+    static CACHE: std::sync::OnceLock<std::sync::RwLock<AssetBlobCache>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(AssetBlobCache::default()))
+}
+
+/// Same lookup as the `/api/asset_blob` arm of `handle_local_api_sync`, but the JSON and its gzip
+/// are built once and kept in RAM. Returns `None` for unsafe / missing paths.
+fn build_asset_blob_entry(rt: &ProxyRuntime, rel: &str) -> Option<AssetBlobEntry> {
+    let safe = resolve_safe_prefix_path(&format!("/rez/{}", rel.trim_start_matches('/')), "/rez/")?;
+    let full = match rt.cfg.html5_root.parent() {
+        Some(www) => www.join("rez").join(safe),
+        None => rt.cfg.html5_root.join("rez").join(safe),
+    };
+    let bytes = std::fs::read(full).ok()?;
+    let raw = serde_json::json!({ "ok": true, "b64": base64_encode(&bytes) }).to_string();
+    let gz = gzip_compress(raw.as_bytes())
+        .filter(|g| g.len() < raw.len())
+        .map(Arc::new);
+    let entry = AssetBlobEntry { raw: Arc::new(raw), gz };
+    if let Ok(mut c) = asset_blob_cache().write() {
+        let add = entry.raw.len() + entry.gz.as_ref().map_or(0, |g| g.len());
+        if c.total_bytes + add > MAX_ASSET_BLOB_CACHE_BYTES {
+            c.entries.clear();
+            c.total_bytes = 0;
+        }
+        if c.entries.insert(rel.to_string(), entry.clone()).is_none() {
+            c.total_bytes += add;
+        }
+    }
+    Some(entry)
+}
+
+async fn write_prebuilt_json(
+    client: &mut TcpStream,
+    e: &AssetBlobEntry,
+    accept_gzip: bool,
+    conn_hdr: &str,
+) -> bool {
+    let (body, enc_hdr): (&[u8], &str) = match (&e.gz, accept_gzip) {
+        (Some(gz), true) => (gz.as_slice(), "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n"),
+        _ => (e.raw.as_bytes(), ""),
+    };
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n{}\
+         Content-Length: {}\r\nCache-Control: no-store\r\nConnection: {}\r\n\r\n",
+        enc_hdr,
+        body.len(),
+        conn_hdr
+    );
+    if client.write_all(header.as_bytes()).await.is_err() {
+        return false;
+    }
+    client.write_all(body).await.is_ok()
+}
+
+/// Cookie -> session for read-only (GET) API calls. `restore_session_by_cookie` runs a write
+/// transaction (inserts a native-token session row) on every call; in-battle polling such as
+/// `/api/battle/surrender/status` every 1.5 s per player turned that into a stream of SQLite
+/// writes + WAL checkpoints under the shared DB mutex.
+const API_SESSION_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn api_session_cache(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, crate::db::AuthSession)>>
+{
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, crate::db::AuthSession)>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn forget_api_session(cookie: &str) {
+    if let Ok(mut c) = api_session_cache().lock() {
+        c.remove(cookie);
+    }
+}
+
+
 async fn write_json_response(
     client: &mut TcpStream,
     status_line: &str,
@@ -917,7 +1009,7 @@ async fn handle_local_api(
     client_ip: &str,
     accept_gzip: bool,
     conn_hdr: &str,
-    rt: &ProxyRuntime,
+    rt: &Arc<ProxyRuntime>,
 ) -> bool {
     let db = rt.db.as_ref();
     if path == "/api/chat/stream" {
@@ -957,15 +1049,17 @@ async fn handle_local_api(
             return false;
         }
         let live_room_id = crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
-        let (msgs, mut last_id, online, ann) =
+        let (msgs, mut last_id, online, _) =
             rt.chat.list_messages_for_room(&ident, since, live_room_id);
+        let (mut last_ann_seq, init_ann) = rt.chat.get_active_announcement();
+        let mut last_ann_active = init_ann.is_some();
         let init_payload = serde_json::json!({
             "success": true,
             "self": ident,
             "lastId": last_id,
             "messages": msgs,
             "online": online,
-            "announcement": if ann.is_empty() { serde_json::Value::Null } else { serde_json::json!(ann) },
+            "announcement": init_ann,
         });
         let init_frame = format!("event: init\ndata: {}\n\n", init_payload);
         if client.write_all(init_frame.as_bytes()).await.is_err() {
@@ -979,6 +1073,21 @@ async fn handle_local_api(
             let (new_msgs, next_id, cur_online, _) =
                 rt.chat
                     .list_messages_for_room(&ident, last_id, live_room_id);
+            let (cur_ann_seq, cur_ann) = rt.chat.get_active_announcement();
+            let mut wrote = false;
+            if cur_ann_seq != last_ann_seq || (last_ann_active && cur_ann.is_none()) {
+                last_ann_seq = cur_ann_seq;
+                last_ann_active = cur_ann.is_some();
+                let ann_payload = serde_json::json!({
+                    "active": cur_ann.is_some(),
+                    "announcement": cur_ann,
+                });
+                let ann_frame = format!("event: announcement\ndata: {}\n\n", ann_payload);
+                if client.write_all(ann_frame.as_bytes()).await.is_err() {
+                    break;
+                }
+                wrote = true;
+            }
             if !new_msgs.is_empty() {
                 last_id = next_id;
                 let msg_payload = serde_json::json!({
@@ -992,7 +1101,9 @@ async fn handle_local_api(
                 if client.write_all(frame.as_bytes()).await.is_err() {
                     break;
                 }
-            } else if ticks % 40 == 0 {
+                wrote = true;
+            }
+            if !wrote && ticks % 40 == 0 {
                 if client.write_all(b": ping\n\n").await.is_err() {
                     break;
                 }
@@ -1001,6 +1112,84 @@ async fn handle_local_api(
         return false;
     }
 
+    if path == "/api/asset_blob" {
+        // Audio is fetched as base64-in-JSON (client fetch patch). Encoding + gzipping every file
+        // for every page load burned seconds of CPU on the 2-core VPS when many players reloaded
+        // at once (e.g. after a restart), starving the battle workers. Build each response once.
+        let rel = serde_json::from_slice::<serde_json::Value>(body)
+            .ok()
+            .and_then(|b| b.get("path").and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .unwrap_or_default();
+        let cached = asset_blob_cache()
+            .read()
+            .ok()
+            .and_then(|c| c.entries.get(&rel).cloned());
+        let entry = match cached {
+            Some(e) => Some(e),
+            None => {
+                let rt_bg = Arc::clone(rt);
+                let rel_bg = rel.clone();
+                tokio::task::spawn_blocking(move || build_asset_blob_entry(&rt_bg, &rel_bg))
+                    .await
+                    .ok()
+                    .flatten()
+            }
+        };
+        if let Some(e) = entry {
+            return write_prebuilt_json(client, &e, accept_gzip, conn_hdr).await;
+        }
+        // Not found / unsafe path: fall through to the normal handler (404 JSON).
+    }
+
+    let method_s = method.to_string();
+    let path_s = path.to_string();
+    let query_s = query.to_string();
+    let body_v = body.to_vec();
+    let cookie_s = cookie_header.to_string();
+    let ip_s = client_ip.to_string();
+    let rt_bg = Arc::clone(rt);
+    let (status_line, extra_cookie, payload, refresh_hero_ranks) =
+        tokio::task::spawn_blocking(move || {
+            handle_local_api_sync(
+                &method_s, &path_s, &query_s, &body_v, &cookie_s, &ip_s, &rt_bg,
+            )
+        })
+        .await
+        .unwrap_or_else(|_| {
+            (
+                "500 Internal Server Error",
+                String::new(),
+                "{\"success\":false,\"message\":\"Internal server error\"}".to_string(),
+                false,
+            )
+        });
+    if refresh_hero_ranks {
+        if let Some(store) = rt.db.clone() {
+            tokio::task::spawn_blocking(move || store.refresh_hero_rank_cache());
+        }
+    }
+    write_json_response(
+        client,
+        status_line,
+        &extra_cookie,
+        &payload,
+        accept_gzip,
+        conn_hdr,
+    )
+    .await
+}
+
+fn handle_local_api_sync(
+    method: &str,
+    path: &str,
+    query: &str,
+    body: &[u8],
+    cookie_header: &str,
+    client_ip: &str,
+    rt: &ProxyRuntime,
+) -> (&'static str, String, String, bool) {
+    let db = rt.db.as_ref();
+    let mut trigger_hero_rank_refresh = false;
     let parsed = serde_json::from_slice::<serde_json::Value>(body).ok();
     let username_opt = parsed
         .as_ref()
@@ -1020,7 +1209,30 @@ async fn handle_local_api(
     let authed_session = || -> Option<crate::db::AuthSession> {
         let store = db?;
         let ck = cookie_val.as_deref()?;
-        store.restore_session_by_cookie(ck).ok().flatten()
+        if method.eq_ignore_ascii_case("GET") {
+            if let Ok(c) = api_session_cache().lock() {
+                if let Some((at, sess)) = c.get(ck) {
+                    if at.elapsed() < API_SESSION_TTL {
+                        return Some(sess.clone());
+                    }
+                }
+            }
+        }
+        let sess = store.restore_session_by_cookie(ck).ok().flatten();
+        if let Ok(mut c) = api_session_cache().lock() {
+            match &sess {
+                Some(sv) => {
+                    if c.len() > 8192 {
+                        c.retain(|_, (at, _)| at.elapsed() < API_SESSION_TTL);
+                    }
+                    c.insert(ck.to_string(), (std::time::Instant::now(), sv.clone()));
+                }
+                None => {
+                    c.remove(ck);
+                }
+            }
+        }
+        sess
     };
 
     let mut status_line = "200 OK";
@@ -1042,15 +1254,7 @@ async fn handle_local_api(
             Some(c) => format!("Set-Cookie: {}\r\n", c),
             None => String::new(),
         };
-        return write_json_response(
-            client,
-            resp.status_line,
-            &extra_cookie,
-            &payload,
-            accept_gzip,
-            conn_hdr,
-        )
-        .await;
+        return (resp.status_line, extra_cookie, payload, false);
     }
 
     let resp_json = match path {
@@ -1226,6 +1430,9 @@ async fn handle_local_api(
                         .with_conn(|c| Ok(crate::player_ops::leave_queue(c, &sess.username, "")));
                 }
                 let _ = store.logout_cookie(ck);
+            }
+            if let Some(ck) = cookie_val.as_deref() {
+                forget_api_session(ck);
             }
             set_cookie_header =
                 Some("bb_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax".to_string());
@@ -1635,15 +1842,16 @@ async fn handle_local_api(
                     .unwrap_or(0);
                 let live_room_id =
                     crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
-                let (msgs, last_id, online, ann) =
+                let (msgs, last_id, online, _) =
                     rt.chat.list_messages_for_room(&ident, since, live_room_id);
+                let (_, active_ann) = rt.chat.get_active_announcement();
                 serde_json::json!({
                     "success": true,
                     "self": ident,
                     "lastId": last_id,
                     "messages": msgs,
                     "online": online,
-                    "announcement": ann
+                    "announcement": active_ann
                 })
             }
             _ => {
@@ -1765,11 +1973,58 @@ async fn handle_local_api(
                     .unwrap_or(1) as u32;
                 let res =
                     crate::pve::sweep_stage_v2(store, sess.profile_id, map_id, &diff_str, times);
-                if !res
+                if res
                     .get("success")
                     .and_then(|b| b.as_bool())
                     .unwrap_or(false)
                 {
+                    if let Some(gw) = crate::runtime::gateway() {
+                        if let (Some(nl), Some(ne)) = (
+                            res.get("newLevel").and_then(|v| v.as_i64()),
+                            res.get("newExp").and_then(|v| v.as_i64()),
+                        ) {
+                            for pkt in crate::match_rewards::level_update_packets(nl, ne) {
+                                gw.send_to_peer(
+                                    sess.profile_id,
+                                    crate::gateway::PeerEvent::SendFrame(pkt),
+                                );
+                            }
+                        }
+                        if let Ok(Some(w)) =
+                            store.with_conn(|c| Ok(crate::py_storage::read_wallet(c, sess.profile_id)))
+                        {
+                            let cur = crate::db::CurrencyState {
+                                cash: w[0],
+                                golden: w[1],
+                                silver: w[2],
+                                honor: w[3],
+                                crystal: w[4],
+                                present_point: w[5],
+                            };
+                            gw.send_to_peer(
+                                sess.profile_id,
+                                crate::gateway::PeerEvent::SendFrame(
+                                    crate::sixcube::encode_s1039_currency_updated(&cur),
+                                ),
+                            );
+                        }
+                        gw.send_to_peer(
+                            sess.profile_id,
+                            crate::gateway::PeerEvent::SendFrame(
+                                crate::pve::encode_s1027_pve_thew(store, sess.profile_id),
+                            ),
+                        );
+                        for cid in [2u32, 3u32] {
+                            let bag = store.load_bag_container(sess.profile_id, cid);
+                            gw.send_to_peer(
+                                sess.profile_id,
+                                crate::gateway::PeerEvent::SendFrame(
+                                    crate::sixcube::encode_s1100_container_rows(cid, &bag),
+                                ),
+                            );
+                        }
+                    }
+                } else {
                     status_line = "400 Bad Request";
                 }
                 res
@@ -1812,6 +2067,36 @@ async fn handle_local_api(
                 .unwrap_or(24);
             crate::admin_center::query_shop_json(db, tab, page, limit)
         }
+        "/api/exchange/tank-items" => match (db, authed_session()) {
+            (Some(store), Some(sess)) => crate::tank_exchange::list(store, sess.profile_id),
+            _ => {
+                status_line = "401 Unauthorized";
+                serde_json::json!({ "success": false, "message": "Chưa đăng nhập." })
+            }
+        },
+        "/api/exchange/tank-item" => match (db, authed_session()) {
+            (Some(store), Some(sess)) => {
+                let tank_id = parsed
+                    .as_ref()
+                    .and_then(|v| v.get("tankId")?.as_u64())
+                    .unwrap_or(0) as u32;
+                match crate::tank_exchange::exchange(store, sess.profile_id, tank_id) {
+                    Ok(v) => {
+                        crate::runtime::push_wallet_sync(store, sess.profile_id, true);
+                        crate::runtime::push_garage_sync(store, sess.profile_id);
+                        v
+                    }
+                    Err(e) => {
+                        status_line = "400 Bad Request";
+                        serde_json::json!({ "success": false, "message": e })
+                    }
+                }
+            }
+            _ => {
+                status_line = "401 Unauthorized";
+                serde_json::json!({ "success": false, "message": "Chưa đăng nhập." })
+            }
+        },
         "/api/shop/open-box" => match (db, authed_session()) {
             (Some(store), Some(sess)) => {
                 let box_id = parsed
@@ -3687,7 +3972,12 @@ async fn handle_local_api(
                                 || serde_json::json!({ "season_id": 1, "amount": 0, "rank": [] }),
                             )
                     } else {
-                        let all = db.map(|s| s.list_public_hero_ranks()).unwrap_or_default();
+                        let (all, needs_refresh) = db
+                            .map(|s| s.list_public_hero_ranks_swr())
+                            .unwrap_or_default();
+                        if needs_refresh {
+                            trigger_hero_rank_refresh = true;
+                        }
                         let start = (page * size).min(all.len());
                         let end = (start + size).min(all.len());
                         serde_json::json!({ "amount": all.len(), "rank": &all[start..end] })
@@ -3707,7 +3997,12 @@ async fn handle_local_api(
                                 serde_json::json!({ "today_rank": 0, "yestoday_rank": 0, "total_rank": 0 })
                             })
                     } else {
-                        let all = db.map(|s| s.list_public_hero_ranks()).unwrap_or_default();
+                        let (all, needs_refresh) = db
+                            .map(|s| s.list_public_hero_ranks_swr())
+                            .unwrap_or_default();
+                        if needs_refresh {
+                            trigger_hero_rank_refresh = true;
+                        }
                         let rank = all
                             .iter()
                             .position(|r| {
@@ -3761,18 +4056,74 @@ async fn handle_local_api(
                                     .and_then(|s| store.load_profile(s.profile_id).ok().flatten())
                             });
                         if let Some(prof) = prof_opt {
-                            let garage =
+                            let mut garage =
                                 store.load_garage_tanks(prof.profile_id).unwrap_or_default();
+                            // Put Chủ Chiến (primary) tank at row 0 (hàng đầu):
+                            // priority: (ext_flag & 2) != 0 -> worlds.state.selected_tank_uuid -> worlds.state.tank_id
+                            let (sel_uuid, sel_tid) = store
+                                .with_conn(|c| {
+                                    Ok(c.query_row(
+                                        "SELECT state FROM worlds WHERE profile_id = ?1",
+                                        rusqlite::params![prof.profile_id as i64],
+                                        |r| r.get::<_, String>(0),
+                                    )
+                                    .ok()
+                                    .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                                    .map(|v| {
+                                        (
+                                            v.get("selected_tank_uuid")
+                                                .and_then(|x| x.as_str())
+                                                .unwrap_or("")
+                                                .to_string(),
+                                            v.get("tank_id")
+                                                .and_then(|x| x.as_u64())
+                                                .unwrap_or(0)
+                                                as u32,
+                                        )
+                                    })
+                                    .unwrap_or_else(|| (String::new(), 0)))
+                                })
+                                .unwrap_or_else(|_| (String::new(), 0));
+                            let primary_idx = garage
+                                .iter()
+                                .position(|t| (t.ext_flag & 2) != 0)
+                                .or_else(|| {
+                                    if !sel_uuid.is_empty() {
+                                        garage.iter().position(|t| t.uuid == sel_uuid)
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .or_else(|| {
+                                    if sel_tid > 0 {
+                                        garage.iter().position(|t| t.tank_id == sel_tid)
+                                    } else {
+                                        None
+                                    }
+                                });
+                            if let Some(idx) = primary_idx {
+                                if idx > 0 {
+                                    let main = garage.remove(idx);
+                                    garage.insert(0, main);
+                                }
+                            }
+                            let (main_tank_id, main_tank_lv, main_tank_ext, main_tank_halo) = garage
+                                .first()
+                                .map(|t| (t.tank_id, t.level, t.external_id, t.halo_id))
+                                .unwrap_or((10000001, 1, 0, 0));
                             let military_star: i64 =
                                 garage.iter().map(|t| t.level.max(1) as i64).sum();
                             let char_tank: Vec<serde_json::Value> = garage
                                 .iter()
-                                .map(|t| {
+                                .enumerate()
+                                .map(|(idx, t)| {
                                     serde_json::json!({
                                         "tank_tplt_id": t.tank_id,
                                         "level": t.level,
                                         "external_id": t.external_id,
                                         "halo_id": t.halo_id,
+                                        "ext_flag": t.ext_flag,
+                                        "is_primary": idx == 0,
                                         "skin_frame_type": t.skin_frame_type,
                                         "proficiency_val": t.exp,
                                         "winmatchs": 0,
@@ -3921,6 +4272,10 @@ async fn handle_local_api(
                                 "team_name": "",
                                 "team_level": 0,
                                 "military_star": military_star,
+                                "char_maintank": main_tank_id,
+                                "char_maintank_l": main_tank_lv,
+                                "char_maintank_e": main_tank_ext,
+                                "halo_id": main_tank_halo,
                                 "char_tank": char_tank,
                                 "booster": booster_val,
                                 "char_tech": {
@@ -3951,15 +4306,7 @@ async fn handle_local_api(
         Some(c) => format!("Set-Cookie: {}\r\n", c),
         None => String::new(),
     };
-    write_json_response(
-        client,
-        status_line,
-        &extra_cookie,
-        &payload,
-        accept_gzip,
-        conn_hdr,
-    )
-    .await
+    (status_line, extra_cookie, payload, trigger_hero_rank_refresh)
 }
 
 /// Returns the current calendar date in UTC+7 (Vietnam time) as `"YYYY-MM-DD"`.

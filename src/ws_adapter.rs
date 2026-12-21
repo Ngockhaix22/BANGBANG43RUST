@@ -178,7 +178,10 @@ pub async fn handle_ws_connection(
                 });
             }
             online_username = uname;
-            broadcast_online_presence(&state, 0);
+            {
+                let st = state.clone();
+                tokio::task::spawn_blocking(move || broadcast_online_presence(&st, 0));
+            }
         }
         tokio::select! {
             Some(ev) = peer_rx.recv() => {
@@ -233,26 +236,31 @@ pub async fn handle_ws_connection(
                         .unwrap_or_default();
                     format!("{}:{}", st, acc)
                 };
-                if cur_status != last_rank_status {
+                if cur_status != last_rank_status && !is_player_in_postmatch(account_id as u64) {
                     last_rank_status = cur_status;
                     let cur_room = state
                         .lobby
                         .list_rooms()
                         .into_iter()
                         .find(|rm| rm.players.iter().any(|p| p.player_id == account_id as u64));
-                    let (vis, online) = build_room_context(&state, cur_room.as_ref(), account_id as u64, &player_name);
-                    let pkt = sixcube::encode_s60007_rooms_reply_with_queue(
-                        "changed",
-                        "",
-                        cur_room.as_ref(),
-                        &vis,
-                        &online,
-                        queue_val,
-                    );
-                    if ws_tx.send(Message::Binary(pkt.into())).await.is_err() {
-                        break;
+                    if !cur_room
+                        .as_ref()
+                        .map_or(false, |rm| rm.status == crate::protocol::RoomStatus::Finished)
+                    {
+                        let (vis, online) = build_room_context(&state, cur_room.as_ref(), account_id as u64, &player_name);
+                        let pkt = sixcube::encode_s60007_rooms_reply_with_queue(
+                            "changed",
+                            "",
+                            cur_room.as_ref(),
+                            &vis,
+                            &online,
+                            queue_val,
+                        );
+                        if ws_tx.send(Message::Binary(pkt.into())).await.is_err() {
+                            break;
+                        }
+                        state.telemetry.inc_messages_out();
                     }
-                    state.telemetry.inc_messages_out();
                 }
                 // World Boss periodic 1s sync (shared HP, ranking, metadata, & round-close rewards).
                 if wb_conn.ready {
@@ -435,26 +443,14 @@ pub async fn handle_ws_connection(
                     }
                     Ok(ServerMessage::EngineFrames { profile, frames, .. }) => {
                         if profile == u64::from(account_id) {
-                            let skin_cat = state.db.as_ref().map(|db| crate::tank_skins::preload_effects(db));
-                            let my_vis = resolve_player_visual(state.db.as_ref(), u64::from(account_id));
-                            let mut selected_skins: std::collections::HashMap<u32, &crate::tank_skins::SkinEffectSpec> =
-                                std::collections::HashMap::new();
-                            if let Some(ref cat) = skin_cat {
-                                if let Some(spec) = cat.get_for_fighter(my_vis.tank_id as i64, my_vis.external_id) {
-                                    selected_skins.insert(1, spec);
-                                }
-                            }
+                            // Skin effect IDs are translated per fighter inside the engine service
+                            // (`Match::present`, port of `skin_effects.present_packets`).
                             for (mid, body) in frames {
                                 if mid == sixcube::S_BATTLE_END && sent_enriched_s1708 {
                                     sent_enriched_s1708 = false;
                                     continue;
                                 }
-                                let final_body = if selected_skins.is_empty() {
-                                    body
-                                } else {
-                                    crate::tank_skins::translate_packet(mid, &body, &selected_skins, 1)
-                                };
-                                let Ok(pkt) = sixcube::encode_sixcube_frame(mid, &final_body) else { continue };
+                                let Ok(pkt) = sixcube::encode_sixcube_frame(mid, &body) else { continue };
                                 if ws_tx.send(Message::Binary(pkt.into())).await.is_err() {
                                     break;
                                 }
@@ -467,6 +463,7 @@ pub async fn handle_ws_connection(
                         // and push live S1039 currency & S1100 bag updates to the client!
                         if let Some(db) = state.db.as_ref() {
                             let pid = u64::from(account_id);
+                            clear_selected_battle_tank(pid);
                             if let Some(me) = result.actors.iter().find(|a| a.account_id == pid) {
                                 let is_ranked = is_ranked_battle_room(room_id)
                                     || state
@@ -651,7 +648,22 @@ pub async fn handle_ws_connection(
                                     state.telemetry.inc_messages_out();
                                     sent_enriched_s1708 = true;
                                 }
-                                // Push updated currency (S1039) & reward bags (S1100 containers 2 & 3)
+                                // Push updated character level/EXP (S85), currency (S1039) & reward bags (S1100)
+                                if let Ok(Some((nl, ne))) = db.with_conn(|c| {
+                                    Ok(crate::match_rewards::apply_character_exp(c, pid, 0)
+                                        .ok()
+                                        .and_then(|v| {
+                                            Some((
+                                                v.get("newLevel")?.as_i64()?,
+                                                v.get("newExp")?.as_i64()?,
+                                            ))
+                                        }))
+                                }) {
+                                    for pkt in crate::match_rewards::level_update_packets(nl, ne) {
+                                        let _ = ws_tx.send(Message::Binary(pkt.into())).await;
+                                        state.telemetry.inc_messages_out();
+                                    }
+                                }
                                 if let Ok(Some(w)) = db.with_conn(|c| Ok(crate::py_storage::read_wallet(c, pid))) {
                                     let cur = crate::db::CurrencyState {
                                         cash: w[0],
@@ -775,7 +787,9 @@ pub async fn handle_ws_connection(
         evict_player_from_waiting_room(&state, account_id as u64, &player_name);
     }
     if kick_rx.is_some() && !superseded_by_newer {
-        broadcast_online_presence(&state, account_id as u64);
+        let st = state.clone();
+        let gone = account_id as u64;
+        tokio::task::spawn_blocking(move || broadcast_online_presence(&st, gone));
     }
     state.telemetry.on_connection_close();
 }
@@ -856,6 +870,7 @@ fn push_rank_queue_snapshots(
 /// Cleanly removes `pid` from any non-battle waiting room + ranked queue / pending reservation,
 /// notifies remaining room members via `S1700` + `S60007`, destroys empty rooms, and updates hall.
 fn evict_player_from_waiting_room(state: &Arc<GatewayState>, pid: u64, player_name: &str) {
+    clear_player_ranked_postmatch(pid);
     let affected = crate::ranked_queue::global()
         .lock()
         .map(|mut mm| mm.remove_player_on_disconnect(pid))
@@ -884,12 +899,33 @@ fn evict_player_from_waiting_room(state: &Arc<GatewayState>, pid: u64, player_na
                 &rvis,
                 &ronline,
             );
-            state.broadcast_room_frames(&rem_room, pid, &[rs1700, rs60007]);
+            broadcast_room_frames_active(state, &rem_room, pid, &[rs60007, rs1700]);
         }
         broadcast_hall_rooms(state, pid);
     }
     if !affected.is_empty() {
         push_rank_queue_snapshots(state, &affected, pid, sixcube::now_unix_ms() as i64);
+    }
+}
+
+/// Broadcasts `frames` to every human member in `room` except `exclude_pid` and peers who are
+/// still viewing their post-match settlement screen (so `S1700` never dismisses their results early).
+fn broadcast_room_frames_active(
+    state: &Arc<GatewayState>,
+    room: &crate::protocol::RoomSummary,
+    exclude_pid: u64,
+    frames: &[Vec<u8>],
+) {
+    for p in &room.players {
+        if p.player_id == exclude_pid || is_player_in_postmatch(p.player_id) {
+            continue;
+        }
+        for f in frames {
+            state.send_to_peer(
+                p.player_id,
+                crate::gateway::PeerEvent::SendFrame(f.clone()),
+            );
+        }
     }
 }
 
@@ -899,6 +935,14 @@ fn begin_prebattle_session(
     room_type: u8,
     duration_secs: u32,
 ) {
+    if let Some(room) = state
+        .lobby
+        .list_rooms()
+        .into_iter()
+        .find(|rm| rm.room_id == room_id)
+    {
+        clear_selected_battle_tanks_for_room(&room);
+    }
     let session = state.start_prebattle(room_id, room_type, duration_secs, sixcube::now_unix_ms());
     let st = state.clone();
     let expected_gen = session.generation;
@@ -967,6 +1011,7 @@ fn launch_battle_for_room(
         let _ = state.lobby.set_ready(p.player_id, true);
     }
     let _ = state.lobby.start_battle(initial_room.host_id);
+    enforce_unique_ranked_team_tanks(state, &initial_room);
     let room = state
         .lobby
         .list_rooms()
@@ -983,7 +1028,7 @@ fn launch_battle_for_room(
                 .map(|p| p.player_name.clone())
         })
         .unwrap_or_default();
-    let (vis, _) = build_room_context(state, Some(&room), ctx_pid, &ctx_name);
+    let (vis, _) = build_room_context_ex(state, Some(&room), ctx_pid, &ctx_name, true);
     let map_id = if room.map_id > 0 {
         room.map_id
     } else {
@@ -1054,15 +1099,15 @@ fn launch_quick_match_to_pick_tank(state: &Arc<GatewayState>, room_id: u64) {
     let host_id = rm0.host_id;
     let c1_humans = rm0.players.iter().filter(|p| p.camp == 1).count();
     let c2_humans = rm0.players.iter().filter(|p| p.camp == 2).count();
-    let c1_bots = rm0.bots.iter().filter(|b| b.camp == 1).count();
-    let c2_bots = rm0.bots.iter().filter(|b| b.camp == 2).count();
-    let need1 = 5usize.saturating_sub(c1_humans + c1_bots);
-    let need2 = 5usize.saturating_sub(c2_humans + c2_bots);
-    for _ in 0..need1 {
-        let _ = state.lobby.add_bot(host_id, 1, 5);
-    }
-    for _ in 0..need2 {
-        let _ = state.lobby.add_bot(host_id, 2, 5);
+    let total_bots = rm0.bots.len();
+    // So Tài quick-match respects MAX_SOTAI_BOTS (1 bot max): if both camps already have
+    // humans, add 0 bots; if one camp is empty, add at most 1 bot on that camp.
+    if total_bots < MAX_SOTAI_BOTS {
+        if c2_humans == 0 {
+            let _ = state.lobby.add_bot(host_id, 2, 5);
+        } else if c1_humans == 0 {
+            let _ = state.lobby.add_bot(host_id, 1, 5);
+        }
     }
     let Some(rm) = state
         .lobby
@@ -1110,9 +1155,14 @@ fn broadcast_online_presence(state: &Arc<GatewayState>, exclude_id: u64) {
             .lobby
             .room_of_player(peer_id)
             .and_then(|rid| all_rooms.iter().find(|rm| rm.room_id == rid));
-        if peer_room.map_or(false, |rm| {
-            rm.status == crate::protocol::RoomStatus::InBattle || state.is_in_prebattle(rm.room_id)
-        }) {
+        if is_player_in_postmatch(peer_id)
+            || peer_room.map_or(false, |rm| {
+                matches!(
+                    rm.status,
+                    crate::protocol::RoomStatus::InBattle | crate::protocol::RoomStatus::Finished
+                ) || state.is_in_prebattle(rm.room_id)
+            })
+        {
             continue;
         }
         let (vis, online) = build_room_context(state, peer_room, peer_id, &peer_name);
@@ -1163,6 +1213,18 @@ fn encode_public_hall_s1724(state: &Arc<GatewayState>, room_type: u8, site: i32)
 /// to all online peers not currently in battle, so players in the PvP hall see created/joined/left
 /// rooms and live online statuses immediately without refreshing the page.
 fn broadcast_hall_rooms(state: &Arc<GatewayState>, exclude_id: u64) {
+    // Fan-out to every idle online peer does SQLite work per peer; keep it off the async workers
+    // (it only targets OTHER peers, so ordering vs. the caller's own reply does not matter).
+    let st = state.clone();
+    match tokio::runtime::Handle::try_current() {
+        Ok(h) => {
+            h.spawn_blocking(move || broadcast_hall_rooms_now(&st, exclude_id));
+        }
+        Err(_) => broadcast_hall_rooms_now(&st, exclude_id),
+    }
+}
+
+fn broadcast_hall_rooms_now(state: &Arc<GatewayState>, exclude_id: u64) {
     let all_rooms = state.lobby.list_rooms();
     let s1724 = encode_public_hall_s1724(state, 1, 0);
     for (peer_id, peer_name) in state.list_online_peers() {
@@ -1173,9 +1235,14 @@ fn broadcast_hall_rooms(state: &Arc<GatewayState>, exclude_id: u64) {
             .lobby
             .room_of_player(peer_id)
             .and_then(|rid| all_rooms.iter().find(|rm| rm.room_id == rid));
-        if peer_room.map_or(false, |rm| {
-            rm.status == crate::protocol::RoomStatus::InBattle || state.is_in_prebattle(rm.room_id)
-        }) {
+        if is_player_in_postmatch(peer_id)
+            || peer_room.map_or(false, |rm| {
+                matches!(
+                    rm.status,
+                    crate::protocol::RoomStatus::InBattle | crate::protocol::RoomStatus::Finished
+                ) || state.is_in_prebattle(rm.room_id)
+            })
+        {
             continue;
         }
         state.send_to_peer(peer_id, crate::gateway::PeerEvent::SendFrame(s1724.clone()));
@@ -1387,6 +1454,14 @@ fn handle_sixcube_frame(
                 *session_key,
             ));
             out.push(sixcube::encode_sixcube_frame(S_WORLD_TRACK_CONFIRM, &[]).unwrap());
+            // Auto-normalize any overflowed character EXP and misplaced eggs/tickets (container 3 -> 2) before sending S1016/S1100.
+            if let Some(db) = state.db.as_ref() {
+                let _ = db.with_conn(|c| {
+                    let _ = crate::match_rewards::apply_character_exp(c, *account_id as u64, 0);
+                    let _ = crate::py_storage::normalize_misplaced_bag_items(c, *account_id as u64);
+                    Ok(())
+                });
+            }
             if let Some(mut prof) = state
                 .db
                 .as_ref()
@@ -1665,6 +1740,9 @@ fn handle_sixcube_frame(
                             }
                             out.push(sixcube::encode_s1039_currency_updated(&cur));
                             out.push(sixcube::encode_s1151_tank_updated(&row, 2));
+                            if !*scene_entered && battle_rx.is_none() {
+                                sync_waiting_room_visuals(state, pid, player_name, &mut out);
+                            }
                         }
                         Err(msg) => {
                             let tip = crate::account_ops::tip_packet(203, &msg);
@@ -1757,6 +1835,13 @@ fn handle_sixcube_frame(
                                     );
                                 }
                                 out.push(s_sel);
+                            } else if !in_battle {
+                                sync_waiting_room_visuals(
+                                    state,
+                                    *account_id as u64,
+                                    player_name,
+                                    &mut out,
+                                );
                             }
                         }
                         Err(msg) => {
@@ -1779,6 +1864,14 @@ fn handle_sixcube_frame(
                                 1, &tank_uuid, halo_id,
                             ));
                             out.push(sixcube::encode_s1151_tank_updated(&row, 1));
+                            if !*scene_entered && battle_rx.is_none() {
+                                sync_waiting_room_visuals(
+                                    state,
+                                    *account_id as u64,
+                                    player_name,
+                                    &mut out,
+                                );
+                            }
                         }
                         Err(_) => {
                             out.push(sixcube::encode_s1160_tank_halo_result(
@@ -1957,8 +2050,17 @@ fn handle_sixcube_frame(
                             } else {
                                 None
                             };
+                            let tank_egg_owned = if mystery_box_owned.is_none() {
+                                state
+                                    .db
+                                    .as_ref()
+                                    .and_then(|db| crate::gacha::tank_egg_box_def(db, item_id as u32))
+                            } else {
+                                None
+                            };
                             let bdef = mystery_box_owned
                                 .as_ref()
+                                .or(tank_egg_owned.as_ref())
                                 .or_else(|| shop.raw_boxes.get(&item_id.to_string()));
                             let box_name = bdef
                                 .and_then(|b| b.get("name").and_then(|v| v.as_str()))
@@ -2032,6 +2134,8 @@ fn handle_sixcube_frame(
                                 }
                                 serde_json::json!({
                                     "mode": "random",
+                                    // The native client (`validShopQuote`) only accepts 10/90 here;
+                                    // tank eggs' real odds are in their description and the roll.
                                     "main_percent": 10,
                                     "material_percent": 90,
                                     "duplicate_policy": dup_policy,
@@ -2444,11 +2548,11 @@ fn handle_sixcube_frame(
         }
         crate::pve::C_PVE_STAMINA_BUY => {
             if let Some(db) = state.db.as_ref() {
-                let mut st = crate::pve::load_pve_state(db, *account_id as u64);
-                st.stamina = (st.stamina + 100).min(crate::pve::MAX_STAMINA);
-                let _ = crate::pve::save_pve_state(db, *account_id as u64, &st);
-                out.push(crate::pve::encode_s1027_pve_thew(db, *account_id as u64));
-                out.push(sixcube::encode_s1045_limits());
+                out.extend(crate::pve::buy_stamina_c78(
+                    db,
+                    *account_id as u64,
+                    &frame.payload,
+                ));
             }
         }
         crate::mail::C_MAIL_REQUEST => {
@@ -2801,32 +2905,14 @@ fn handle_sixcube_frame(
         sixcube::C_PRIMARY_TANK => {
             if let Ok(tank_uuid) = r.string() {
                 if let Some(db) = state.db.as_ref() {
-                    match db.set_primary_tank(*account_id as u64, &tank_uuid) {
+                    let pid = *account_id as u64;
+                    clear_selected_battle_tank(pid);
+                    match db.set_primary_tank(pid, &tank_uuid) {
                         Ok(updated) if !updated.is_empty() => {
                             for row in &updated {
                                 out.push(sixcube::encode_s1151_tank_updated(row, 8));
                             }
-                            let pid = *account_id as u64;
-                            if let Some(room) = state.lobby.room_of_player(pid).and_then(|rid| {
-                                state
-                                    .lobby
-                                    .list_rooms()
-                                    .into_iter()
-                                    .find(|rm| rm.room_id == rid)
-                            }) {
-                                let (vis, online) =
-                                    build_room_context(state, Some(&room), pid, player_name);
-                                out.push(sixcube::encode_s1700_room_entered_with_visuals(
-                                    &room, &vis,
-                                ));
-                                out.push(sixcube::encode_s60007_rooms_reply_with_visuals(
-                                    "changed",
-                                    "",
-                                    Some(&room),
-                                    &vis,
-                                    &online,
-                                ));
-                            }
+                            sync_waiting_room_visuals(state, pid, player_name, &mut out);
                         }
                         _ => {
                             // Fallback for guest accounts whose starter tank isn't persisted in `garage`
@@ -2873,7 +2959,7 @@ fn handle_sixcube_frame(
             if *account_id > 0 {
                 state.lobby.touch_player(*account_id as u64);
             }
-            out.push(sixcube::encode_s1003_tick());
+            out.push(battle_s1003(state, *account_id, *active_scene_id));
         }
         C_CHAT_HEARTBEAT => {
             // Keepalive; no response required by `protocol.js`
@@ -2913,6 +2999,7 @@ fn handle_sixcube_frame(
                             .set_room_map_config(pid, normal_map_id, Some(4), Some(room_name))
                             .unwrap_or(created);
                         let _ = state.lobby.set_ready(pid, true);
+                        clear_selected_battle_tank(pid);
                         if let Ok((room_id, _)) = state.lobby.start_battle(pid) {
                             let (vis, _) = build_room_context(state, Some(&room), pid, player_name);
                             let state_weak = Arc::downgrade(state);
@@ -3031,6 +3118,12 @@ fn handle_sixcube_frame(
                     }
                 }
             } else {
+                if sotai_rooms_excluding_sole_owner(state, pid) >= MAX_SOTAI_ROOMS {
+                    out.push(sixcube::encode_s902_error(
+                        "Hiện đã đạt giới hạn tối đa 10 phòng So Tài. Hãy tham gia phòng có sẵn hoặc thử lại sau.",
+                    ));
+                    return out;
+                }
                 if let Some((old_rid, rem)) = state.lobby.leave_room(pid) {
                     if rem == 0 {
                         if let Some(h) = state.remove_battle(old_rid) {
@@ -3105,6 +3198,12 @@ fn handle_sixcube_frame(
                             launch_quick_match_to_pick_tank(state, qm_rid);
                         }
                     } else {
+                        if sotai_rooms_excluding_sole_owner(state, pid) >= MAX_SOTAI_ROOMS {
+                            out.push(sixcube::encode_s902_error(
+                                "Hiện đã đạt giới hạn tối đa 10 phòng So Tài. Hãy tham gia phòng có sẵn hoặc thử lại sau.",
+                            ));
+                            return out;
+                        }
                         const QM_MAPS: &[u32] = &[1, 4, 7, 9, 10, 12, 17, 19, 20, 34, 35, 37, 50];
                         let pick_map =
                             QM_MAPS[(sixcube::now_unix_ms() as usize / 1000) % QM_MAPS.len()];
@@ -3240,6 +3339,7 @@ fn handle_sixcube_frame(
                     *battle_rx = None;
                     *scene_entered = false;
                     *active_scene_id = 0;
+                    clear_player_ranked_postmatch(*account_id as u64);
                     if let Some((room_id, remaining)) = state.lobby.leave_room(*account_id as u64) {
                         if remaining == 0 {
                             state.clear_prebattle(room_id);
@@ -3267,10 +3367,11 @@ fn handle_sixcube_frame(
                                 &rvis,
                                 &ronline,
                             );
-                            state.broadcast_room_frames(
+                            broadcast_room_frames_active(
+                                state,
                                 &rem_room,
                                 *account_id as u64,
-                                &[rs1700, rs60007],
+                                &[rs60007, rs1700],
                             );
                         }
                         broadcast_hall_rooms(state, *account_id as u64);
@@ -3296,14 +3397,15 @@ fn handle_sixcube_frame(
                             &vis,
                             &online,
                         );
-                        state.broadcast_room_frames(
+                        broadcast_room_frames_active(
+                            state,
                             &room,
                             *account_id as u64,
-                            &[s1700.clone(), s60007.clone()],
+                            &[s60007.clone(), s1700.clone()],
                         );
                         out.push(sixcube::encode_s1701_room_op(op, *account_id, target));
-                        out.push(s1700);
                         out.push(s60007);
+                        out.push(s1700);
                     }
                 }
                 24 => {
@@ -3317,6 +3419,7 @@ fn handle_sixcube_frame(
                             .find(|rm| rm.room_id == rid)
                         {
                             for pl in &cur_room.players {
+                                clear_selected_battle_tank(pl.player_id);
                                 let _ = state.lobby.set_ready(pl.player_id, true);
                             }
                         }
@@ -3487,17 +3590,28 @@ fn handle_sixcube_frame(
             let tank_id = r.u32().unwrap_or(DEFAULT_TANK_ID);
             let container_type = r.u32().unwrap_or(0);
             let pid = *account_id as u64;
+            let cur_room = state.lobby.room_of_player(pid).and_then(|rid| {
+                state
+                    .lobby
+                    .list_rooms()
+                    .into_iter()
+                    .find(|rm| rm.room_id == rid)
+            });
             // Reject banned tank in Ranked ban/pick
-            let is_banned = state
-                .lobby
-                .room_of_player(pid)
-                .and_then(|rid| {
+            let is_banned = cur_room
+                .as_ref()
+                .and_then(|rm| {
                     crate::ranked_queue::global().lock().ok().and_then(|mm| {
                         mm.ban_picks
-                            .get(&rid)
+                            .get(&rm.room_id)
                             .map(|bp| bp.banned_set().contains(&(tank_id as i64)))
                     })
                 })
+                .unwrap_or(false);
+            // Reject tank already locked by a teammate on the same camp in Ranked
+            let is_taken_by_teammate = cur_room
+                .as_ref()
+                .map(|rm| ranked_teammate_locked_tanks(state, rm, pid).contains(&tank_id))
                 .unwrap_or(false);
             if !crate::engine::kits::is_ported(tank_id as i64) {
                 let mut tw = sixcube::BinWriter::new();
@@ -3512,6 +3626,13 @@ fn handle_sixcube_frame(
                     .i32(3997)
                     .u16(1)
                     .string("Tank này đã bị cấm trong trận Xếp Hạng.");
+                out.push(sixcube::encode_sixcube_frame(1501, &tw.finish()).unwrap());
+            } else if is_taken_by_teammate {
+                let mut tw = sixcube::BinWriter::new();
+                tw.u32(0)
+                    .i32(3997)
+                    .u16(1)
+                    .string("Đồng đội đã chọn tank này trong trận Xếp Hạng. Vui lòng chọn tank khác.");
                 out.push(sixcube::encode_sixcube_frame(1501, &tw.finish()).unwrap());
             } else {
                 // Save picked tank for this battle (keeps primary garage tank intact) & resolve real skin
@@ -3535,13 +3656,7 @@ fn handle_sixcube_frame(
                     .u32(skin_frame)
                     .u32(0);
                 let s_sel = sixcube::encode_sixcube_frame(S_TANK_SELECTED, &w.finish()).unwrap();
-                if let Some(room) = state.lobby.room_of_player(pid).and_then(|rid| {
-                    state
-                        .lobby
-                        .list_rooms()
-                        .into_iter()
-                        .find(|rm| rm.room_id == rid)
-                }) {
+                if let Some(room) = cur_room {
                     state.broadcast_room_frames(&room, pid, std::slice::from_ref(&s_sel));
                 }
                 out.push(s_sel);
@@ -3555,40 +3670,84 @@ fn handle_sixcube_frame(
             } else {
                 DEFAULT_TANK_ID
             };
+            let cur_room = state.lobby.room_of_player(pid).and_then(|rid| {
+                state
+                    .lobby
+                    .list_rooms()
+                    .into_iter()
+                    .find(|rm| rm.room_id == rid)
+            });
+            if let Some(ref room) = cur_room {
+                let is_banned = crate::ranked_queue::global()
+                    .lock()
+                    .ok()
+                    .and_then(|mm| {
+                        mm.ban_picks
+                            .get(&room.room_id)
+                            .map(|bp| bp.banned_set().contains(&(chosen_tank as i64)))
+                    })
+                    .unwrap_or(false);
+                if is_banned {
+                    let mut tw = sixcube::BinWriter::new();
+                    tw.u32(0)
+                        .i32(3997)
+                        .u16(1)
+                        .string("Tank này đã bị cấm trong trận Xếp Hạng. Vui lòng chọn tank khác.");
+                    out.push(sixcube::encode_sixcube_frame(1501, &tw.finish()).unwrap());
+                    return out;
+                }
+                if ranked_teammate_locked_tanks(state, room, pid).contains(&chosen_tank) {
+                    let mut tw = sixcube::BinWriter::new();
+                    tw.u32(0)
+                        .i32(3997)
+                        .u16(1)
+                        .string("Đồng đội đã chọn tank này trong trận Xếp Hạng. Vui lòng chọn tank khác.");
+                    out.push(sixcube::encode_sixcube_frame(1501, &tw.finish()).unwrap());
+                    return out;
+                }
+                if is_ranked_room(room) {
+                    if let Some(camp) = room
+                        .players
+                        .iter()
+                        .find(|p| p.player_id == pid)
+                        .map(|p| p.camp)
+                    {
+                        if let Ok(mut mm) = crate::ranked_queue::global().lock() {
+                            if let Some(bp) = mm.ban_picks.get_mut(&room.room_id) {
+                                let _ = bp.lock_pick(pid, camp, chosen_tank as i64);
+                            }
+                        }
+                    }
+                }
+            }
             let mut w = sixcube::BinWriter::new();
             w.u32(*account_id).u32(chosen_tank).u32(0);
             let s_lock = sixcube::encode_sixcube_frame(S_TANK_LOCKED, &w.finish()).unwrap();
             out.push(s_lock.clone());
 
             // Wait until all human players in the room have locked their tank, then start ONCE & broadcast S1705!
-            if let Some(room_id) = state.lobby.room_of_player(pid) {
+            if let Some(room) = cur_room {
+                let room_id = room.room_id;
                 let _ = state.lobby.set_ready(pid, true);
-                if let Some(room) = state
-                    .lobby
-                    .list_rooms()
-                    .into_iter()
-                    .find(|rm| rm.room_id == room_id)
+                state.broadcast_room_frames(&room, pid, std::slice::from_ref(&s_lock));
+                if !state.mark_tank_confirmed(&room, pid) {
+                    // Other human teammates/opponents are still picking their tank
+                } else if state.take_prebattle(room_id, None).is_some()
+                    || state.get_battle(room_id).is_none()
                 {
-                    state.broadcast_room_frames(&room, pid, std::slice::from_ref(&s_lock));
-                    if !state.mark_tank_confirmed(&room, pid) {
-                        // Other human teammates/opponents are still picking their tank
-                    } else if state.take_prebattle(room_id, None).is_some()
-                        || state.get_battle(room_id).is_none()
-                    {
-                        match launch_battle_for_room(state, room_id, Some(pid), Some(player_name)) {
-                            Some((handle, s1705)) => {
-                                *battle_rx = Some(handle.subscribe());
-                                *active_scene_id = room_id as u32;
-                                *scene_entered = false;
-                                out.push(s1705);
-                            }
-                            None => {
-                                if state.get_battle(room_id).is_none() {
-                                    out.push(sixcube::encode_s902_error(
-                                        "Không thể khởi tạo engine trận đấu.",
-                                    ));
-                                    return out;
-                                }
+                    match launch_battle_for_room(state, room_id, Some(pid), Some(player_name)) {
+                        Some((handle, s1705)) => {
+                            *battle_rx = Some(handle.subscribe());
+                            *active_scene_id = room_id as u32;
+                            *scene_entered = false;
+                            out.push(s1705);
+                        }
+                        None => {
+                            if state.get_battle(room_id).is_none() {
+                                out.push(sixcube::encode_s902_error(
+                                    "Không thể khởi tạo engine trận đấu.",
+                                ));
+                                return out;
                             }
                         }
                     }
@@ -3628,7 +3787,7 @@ fn handle_sixcube_frame(
                 }
             }
             // Synchronize client combat clock immediately on battle entry (S1003)
-            out.push(sixcube::encode_s1003_tick());
+            out.push(battle_s1003(state, *account_id, scene_id));
             if let Some(tx) = engine_tx_for(state, *account_id, scene_id) {
                 // multiplayer_battle.entry: snapshot (or barrier) arrives as EngineFrames.
                 let _ = tx.try_send(crate::engine::service::EngineCmd::Entry {
@@ -3913,7 +4072,9 @@ fn handle_sixcube_frame(
             *scene_entered = false;
             *active_scene_id = 0;
             let pid = *account_id as u64;
+            clear_selected_battle_tank(pid);
             let now_ms = sixcube::now_unix_ms() as i64;
+            let pending_ranked_bid = take_pending_ranked_battle_room(pid);
             let old_room_opt = state
                 .lobby
                 .room_of_player(pid)
@@ -3924,39 +4085,21 @@ fn handle_sixcube_frame(
                         .into_iter()
                         .find(|rm| rm.room_id == rid)
                 });
-            let battle_room_id = old_room_opt.as_ref().map(|rm| rm.room_id).unwrap_or(0);
-            let cur_is_ranked = is_ranked_battle_room(battle_room_id)
-                || old_room_opt
-                    .as_ref()
-                    .map(|rm| rm.mode == 9 || rm.name.starts_with("Đấu Xếp Hạng"))
-                    .unwrap_or(false);
-            if cur_is_ranked {
-                if let Some((room_id, remaining)) = state.lobby.leave_room(pid) {
-                    if let Ok(mut mm) = crate::ranked_queue::global().lock() {
-                        mm.ban_picks.remove(&room_id);
+            // If player is already seated in a waiting Ranked Team room with no pending battle return
+            // (e.g. duplicate C613 after return), keep them in their team room instead of evicting them.
+            let already_in_waiting_ranked_team = pending_ranked_bid.is_none()
+                && old_room_opt.as_ref().map_or(false, |rm| {
+                    rm.mode == 9
+                        && rm.status == crate::protocol::RoomStatus::Waiting
+                        && rm.bots.is_empty()
+                });
+            if already_in_waiting_ranked_team {
+                if let Some(ref rm) = old_room_opt {
+                    if prev_scene_id != 0 {
+                        out.push(sixcube::encode_s1707_scene_exit(prev_scene_id, *account_id));
                     }
-                    if remaining == 0 {
-                        state.clear_prebattle(room_id);
-                        if let Some(h) = state.remove_battle(room_id) {
-                            h.stop();
-                        }
-                    }
-                }
-                if prev_scene_id != 0 {
-                    out.push(sixcube::encode_s1707_scene_exit(prev_scene_id, *account_id));
-                }
-                // Preserve Ranked Team room ONLY for players who queued via Tạo Đội (party_id = Some).
-                // Solo players who used Gia Nhập Nhanh return cleanly to the Ranked lobby (no room).
-                let restored_room = restore_ranked_post_match_room(
-                    state,
-                    battle_room_id,
-                    pid,
-                    player_name,
-                );
-                if let Some(ref rm) = restored_room {
                     let (vis, online) = build_room_context(state, Some(rm), pid, player_name);
                     let s1700 = sixcube::encode_s1700_room_entered_with_visuals(rm, &vis);
-                    out.push(s1700.clone());
                     out.push(encode_s60007_for_peer(
                         "changed",
                         "",
@@ -3966,64 +4109,60 @@ fn handle_sixcube_frame(
                         pid,
                         now_ms,
                     ));
-                    for p in &rm.players {
-                        if p.player_id != pid {
-                            let peer_s6 = encode_s60007_for_peer(
-                                "changed",
-                                "",
-                                Some(rm),
-                                &vis,
-                                &online,
-                                p.player_id,
-                                now_ms,
-                            );
-                            state.send_to_peer(
-                                p.player_id,
-                                crate::gateway::PeerEvent::SendFrame(s1700.clone()),
-                            );
-                            state.send_to_peer(
-                                p.player_id,
-                                crate::gateway::PeerEvent::SendFrame(peer_s6),
-                            );
-                        }
-                    }
-                    broadcast_hall_rooms(state, pid);
-                } else {
-                    let (vis, online) = build_room_context(state, None, pid, player_name);
-                    out.push(sixcube::encode_s1701_room_op(1, *account_id, 0));
-                    out.push(encode_s60007_for_peer(
-                        "changed", "", None, &vis, &online, pid, now_ms,
-                    ));
-                    out.push(encode_public_hall_s1724(state, 1, 0));
-                    out.push(sixcube::encode_s1017_back_to_main());
+                    out.push(s1700);
                 }
             } else {
-                if let Some(rid) = state.lobby.room_of_player(pid) {
-                    if state.lobby.return_to_room(pid).is_none() {
-                        state.lobby.finish_battle(rid);
+                let battle_room_id = pending_ranked_bid
+                    .or_else(|| old_room_opt.as_ref().map(|rm| rm.room_id))
+                    .unwrap_or(prev_scene_id as u64);
+                let effective_scene_id = if prev_scene_id != 0 {
+                    prev_scene_id
+                } else {
+                    battle_room_id as u32
+                };
+                let cur_is_ranked = pending_ranked_bid.is_some()
+                    || is_ranked_battle_room(battle_room_id)
+                    || old_room_opt
+                        .as_ref()
+                        .map(|rm| rm.mode == 9 || rm.name.starts_with("Đấu Xếp Hạng"))
+                        .unwrap_or(false);
+                if cur_is_ranked {
+                    // Preserve Ranked Team room ONLY for players who queued via Tạo Đội (party_id = Some).
+                    // Pre-seats all still-connected teammates into one shared 5-player room while
+                    // keeping original party host intact; solo players (Gia Nhập Nhanh) return to Ranked lobby.
+                    let restored_room = restore_ranked_post_match_room(
+                        state,
+                        battle_room_id,
+                        pid,
+                        player_name,
+                    );
+                    if effective_scene_id != 0 {
+                        out.push(sixcube::encode_s1707_scene_exit(
+                            effective_scene_id,
+                            *account_id,
+                        ));
                     }
-                }
-                match state.lobby.return_to_room(pid) {
-                    Some(room) => {
-                        let (vis, online) =
-                            build_room_context(state, Some(&room), pid, player_name);
-                        let s1700 = sixcube::encode_s1700_room_entered_with_visuals(&room, &vis);
-                        out.push(s1700.clone());
+                    if let Some(ref rm) = restored_room {
+                        let (vis, online) = build_room_context(state, Some(rm), pid, player_name);
+                        let s1700 = sixcube::encode_s1700_room_entered_with_visuals(rm, &vis);
+                        // Send S60007 BEFORE S1700 so `state.multiplayer.room` already has
+                        // `ranked_team: true` & matching `room_id` when S1700 enters the room screen.
                         out.push(encode_s60007_for_peer(
                             "changed",
                             "",
-                            Some(&room),
+                            Some(rm),
                             &vis,
                             &online,
                             pid,
                             now_ms,
                         ));
-                        for p in &room.players {
-                            if p.player_id != pid {
+                        out.push(s1700.clone());
+                        for p in &rm.players {
+                            if p.player_id != pid && !is_player_in_postmatch(p.player_id) {
                                 let peer_s6 = encode_s60007_for_peer(
                                     "changed",
                                     "",
-                                    Some(&room),
+                                    Some(rm),
                                     &vis,
                                     &online,
                                     p.player_id,
@@ -4031,17 +4170,70 @@ fn handle_sixcube_frame(
                                 );
                                 state.send_to_peer(
                                     p.player_id,
-                                    crate::gateway::PeerEvent::SendFrame(s1700.clone()),
+                                    crate::gateway::PeerEvent::SendFrame(peer_s6),
                                 );
                                 state.send_to_peer(
                                     p.player_id,
-                                    crate::gateway::PeerEvent::SendFrame(peer_s6),
+                                    crate::gateway::PeerEvent::SendFrame(s1700.clone()),
                                 );
                             }
                         }
                         broadcast_hall_rooms(state, pid);
+                    } else {
+                        let (vis, online) = build_room_context(state, None, pid, player_name);
+                        out.push(sixcube::encode_s1701_room_op(1, *account_id, 0));
+                        out.push(encode_s60007_for_peer(
+                            "changed", "", None, &vis, &online, pid, now_ms,
+                        ));
+                        out.push(encode_public_hall_s1724(state, 1, 0));
+                        out.push(sixcube::encode_s1017_back_to_main());
                     }
-                    None => out.push(sixcube::encode_s1017_back_to_main()),
+                } else {
+                    if let Some(rid) = state.lobby.room_of_player(pid) {
+                        if state.lobby.return_to_room(pid).is_none() {
+                            state.lobby.finish_battle(rid);
+                        }
+                    }
+                    match state.lobby.return_to_room(pid) {
+                        Some(room) => {
+                            let (vis, online) =
+                                build_room_context(state, Some(&room), pid, player_name);
+                            let s1700 = sixcube::encode_s1700_room_entered_with_visuals(&room, &vis);
+                            out.push(encode_s60007_for_peer(
+                                "changed",
+                                "",
+                                Some(&room),
+                                &vis,
+                                &online,
+                                pid,
+                                now_ms,
+                            ));
+                            out.push(s1700.clone());
+                            for p in &room.players {
+                                if p.player_id != pid {
+                                    let peer_s6 = encode_s60007_for_peer(
+                                        "changed",
+                                        "",
+                                        Some(&room),
+                                        &vis,
+                                        &online,
+                                        p.player_id,
+                                        now_ms,
+                                    );
+                                    state.send_to_peer(
+                                        p.player_id,
+                                        crate::gateway::PeerEvent::SendFrame(peer_s6),
+                                    );
+                                    state.send_to_peer(
+                                        p.player_id,
+                                        crate::gateway::PeerEvent::SendFrame(s1700.clone()),
+                                    );
+                                }
+                            }
+                            broadcast_hall_rooms(state, pid);
+                        }
+                        None => out.push(sixcube::encode_s1017_back_to_main()),
+                    }
                 }
             }
         }
@@ -4110,6 +4302,7 @@ fn handle_sixcube_frame(
                         Some("Boss Thế Giới — Kẻ Hủy Diệt".to_string()),
                     );
                     let _ = state.lobby.set_ready(pid, true);
+                    clear_selected_battle_tank(pid);
                     let _ = state.lobby.start_battle(pid);
                     let room = state
                         .lobby
@@ -4160,6 +4353,8 @@ fn handle_sixcube_frame(
             *battle_rx = None;
             *scene_entered = false;
             *active_scene_id = 0;
+            clear_selected_battle_tank(*account_id as u64);
+            clear_player_ranked_postmatch(*account_id as u64);
             let affected_queue = crate::ranked_queue::global()
                 .lock()
                 .map(|mut mm| mm.cancel_party(*account_id as u64))
@@ -4186,7 +4381,12 @@ fn handle_sixcube_frame(
                         &rvis,
                         &ronline,
                     );
-                    state.broadcast_room_frames(&rem_room, *account_id as u64, &[rs1700, rs60007]);
+                    broadcast_room_frames_active(
+                        state,
+                        &rem_room,
+                        *account_id as u64,
+                        &[rs60007, rs1700],
+                    );
                 }
                 broadcast_hall_rooms(state, *account_id as u64);
             }
@@ -4307,7 +4507,7 @@ fn handle_sixcube_frame(
                                     &vis,
                                     &online,
                                 );
-                                state.broadcast_room_frames(&room, pid, &[s1700.clone(), peer_s6]);
+                                broadcast_room_frames_active(state, &room, pid, &[peer_s6, s1700.clone()]);
                                 out.push(sixcube::encode_s60007_rooms_reply_with_visuals(
                                     action,
                                     request_id,
@@ -4371,6 +4571,24 @@ fn handle_sixcube_frame(
                                         obj.insert("error".into(), serde_json::json!(&msg));
                                     }
                                     (snap, Some(msg))
+                                } else if rm
+                                    .players
+                                    .iter()
+                                    .any(|p| p.player_id != pid && is_player_in_postmatch(p.player_id))
+                                {
+                                    let msg = "Chờ đồng đội rời màn kết quả trước khi tìm trận.".to_string();
+                                    let mut snap = {
+                                        let mut mm = crate::ranked_queue::global().lock().unwrap();
+                                        mm.queue_snapshot_json(pid, now_ms)
+                                    };
+                                    if let Some(obj) = snap.as_object_mut() {
+                                        obj.insert(
+                                            "error_code".into(),
+                                            serde_json::json!("teammate_in_postmatch"),
+                                        );
+                                        obj.insert("error".into(), serde_json::json!(&msg));
+                                    }
+                                    (snap, Some(msg))
                                 } else {
                                     let members: Vec<crate::ranked_queue::QueueEntry> = rm
                                         .players
@@ -4391,6 +4609,8 @@ fn handle_sixcube_frame(
                                                 immediate,
                                                 auto_accept,
                                                 party_id: Some(rm.room_id),
+                                                party_host_id: Some(rm.host_id),
+                                                party_name: Some(rm.name.clone()),
                                             }
                                         })
                                         .collect();
@@ -4795,7 +5015,7 @@ fn handle_sixcube_frame(
                                 let s1700 =
                                     sixcube::encode_s1700_room_entered_with_visuals(&rm, &vis);
                                 for p in &rm.players {
-                                    if p.player_id != pid {
+                                    if p.player_id != pid && !is_player_in_postmatch(p.player_id) {
                                         let peer_s6 = encode_s60007_for_peer(
                                             "changed",
                                             "",
@@ -4807,11 +5027,11 @@ fn handle_sixcube_frame(
                                         );
                                         state.send_to_peer(
                                             p.player_id,
-                                            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
+                                            crate::gateway::PeerEvent::SendFrame(peer_s6),
                                         );
                                         state.send_to_peer(
                                             p.player_id,
-                                            crate::gateway::PeerEvent::SendFrame(peer_s6),
+                                            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
                                         );
                                     }
                                 }
@@ -4823,11 +5043,32 @@ fn handle_sixcube_frame(
                             let camp = req.get("camp").and_then(|v| v.as_u64()).unwrap_or(2) as u8;
                             let level =
                                 req.get("level").and_then(|v| v.as_u64()).unwrap_or(5) as u8;
+                            let existing_room = current_room();
+                            if let Some(ref cur) = existing_room {
+                                if is_sotai_room(cur) && cur.bots.len() >= MAX_SOTAI_BOTS {
+                                    let (vis, online) = build_room_context(
+                                        state,
+                                        Some(cur),
+                                        *account_id as u64,
+                                        player_name,
+                                    );
+                                    out.push(sixcube::encode_s60007_rooms_error(
+                                        action,
+                                        request_id,
+                                        "sotai_bot_limit",
+                                        "Phòng So Tài chỉ được thêm tối đa 1 Bot.",
+                                        Some(cur),
+                                        &vis,
+                                        &online,
+                                    ));
+                                    return out;
+                                }
+                            }
                             let room = state
                                 .lobby
                                 .add_bot(*account_id as u64, camp, level)
                                 .ok()
-                                .or_else(current_room);
+                                .or(existing_room);
                             let (vis, online) = build_room_context(
                                 state,
                                 room.as_ref(),
@@ -5009,7 +5250,7 @@ fn handle_sixcube_frame(
                                 let s1700 =
                                     sixcube::encode_s1700_room_entered_with_visuals(&rm, &vis);
                                 for p in &rm.players {
-                                    if p.player_id != pid {
+                                    if p.player_id != pid && !is_player_in_postmatch(p.player_id) {
                                         let peer_s6 = encode_s60007_for_peer(
                                             "changed",
                                             "",
@@ -5021,11 +5262,11 @@ fn handle_sixcube_frame(
                                         );
                                         state.send_to_peer(
                                             p.player_id,
-                                            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
+                                            crate::gateway::PeerEvent::SendFrame(peer_s6),
                                         );
                                         state.send_to_peer(
                                             p.player_id,
-                                            crate::gateway::PeerEvent::SendFrame(peer_s6),
+                                            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
                                         );
                                     }
                                 }
@@ -5178,7 +5419,7 @@ fn handle_sixcube_frame(
                                 let s1700 =
                                     sixcube::encode_s1700_room_entered_with_visuals(rm, &vis);
                                 for p in &rm.players {
-                                    if p.player_id != pid {
+                                    if p.player_id != pid && !is_player_in_postmatch(p.player_id) {
                                         let peer_s6 = encode_s60007_for_peer(
                                             "changed",
                                             "",
@@ -5190,11 +5431,11 @@ fn handle_sixcube_frame(
                                         );
                                         state.send_to_peer(
                                             p.player_id,
-                                            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
+                                            crate::gateway::PeerEvent::SendFrame(peer_s6),
                                         );
                                         state.send_to_peer(
                                             p.player_id,
-                                            crate::gateway::PeerEvent::SendFrame(peer_s6),
+                                            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
                                         );
                                     }
                                 }
@@ -5236,6 +5477,7 @@ fn handle_sixcube_frame(
                             *battle_rx = None;
                             *scene_entered = false;
                             *active_scene_id = 0;
+                            clear_player_ranked_postmatch(*account_id as u64);
                             let affected_queue = crate::ranked_queue::global()
                                 .lock()
                                 .map(|mut mm| mm.remove_player_on_disconnect(*account_id as u64))
@@ -5270,10 +5512,11 @@ fn handle_sixcube_frame(
                                         &rvis,
                                         &ronline,
                                     );
-                                    state.broadcast_room_frames(
+                                    broadcast_room_frames_active(
+                                        state,
                                         &rem_room,
                                         *account_id as u64,
-                                        &[rs1700, rs60007],
+                                        &[rs60007, rs1700],
                                     );
                                 }
                                 broadcast_hall_rooms(state, *account_id as u64);
@@ -5319,15 +5562,29 @@ fn handle_sixcube_frame(
     out
 }
 
+#[derive(Clone, Debug)]
+struct PartyReturnMeta {
+    host_id: u64,
+    room_name: String,
+    members: Vec<(u64, String)>,
+}
+
 #[derive(Default)]
 struct RankedReturnStore {
     /// Active/recent Ranked battle `room_id`s so `EngineSettled` and `C_EXIT_BATTLE_END`
     /// always recognize Ranked rooms even after another player leaves or `ban_picks` clears.
     ranked_battle_rooms: std::collections::HashSet<u64>,
+    /// `player_id -> battle_room_id` for players currently in a Ranked match / awaiting postmatch exit.
+    pending_return: std::collections::HashMap<u64, u64>,
     /// `(battle_room_id, player_id) -> origin party_id` (ONLY for players who queued via Tạo Đội).
     player_group: std::collections::HashMap<(u64, u64), u64>,
+    /// `(battle_room_id, party_id) -> original party host, room name, and member list`.
+    party_meta: std::collections::HashMap<(u64, u64), PartyReturnMeta>,
     /// `(battle_room_id, party_id) -> restored 5-player Ranked Team room_id`.
     restored_room: std::collections::HashMap<(u64, u64), u64>,
+    /// Teammates pre-seated into a restored Ranked Team room who have NOT yet dismissed their
+    /// Postmatch result screen (skip pushing `S1700` to them until they click `Về phòng`).
+    in_postmatch: std::collections::HashSet<u64>,
 }
 
 fn ranked_return_store() -> &'static std::sync::Mutex<RankedReturnStore> {
@@ -5346,6 +5603,55 @@ fn is_ranked_battle_room(room_id: u64) -> bool {
         .unwrap_or(false)
 }
 
+fn is_player_in_postmatch(pid: u64) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    ranked_return_store()
+        .lock()
+        .map(|st| st.in_postmatch.contains(&pid))
+        .unwrap_or(false)
+}
+
+fn take_pending_ranked_battle_room(pid: u64) -> Option<u64> {
+    if pid == 0 {
+        return None;
+    }
+    ranked_return_store().lock().ok().and_then(|mut st| {
+        st.in_postmatch.remove(&pid);
+        st.pending_return.remove(&pid)
+    })
+}
+
+fn clear_player_ranked_postmatch(pid: u64) {
+    if pid == 0 {
+        return;
+    }
+    if let Ok(mut st) = ranked_return_store().lock() {
+        st.in_postmatch.remove(&pid);
+        if let Some(bid) = st.pending_return.remove(&pid) {
+            st.player_group.remove(&(bid, pid));
+        }
+    }
+}
+
+fn leave_ranked_battle_room_if_in(state: &Arc<GatewayState>, pid: u64, battle_room_id: u64) {
+    if battle_room_id == 0 || state.lobby.room_of_player(pid) != Some(battle_room_id) {
+        return;
+    }
+    if let Some((room_id, remaining)) = state.lobby.leave_room(pid) {
+        if let Ok(mut mm) = crate::ranked_queue::global().lock() {
+            mm.ban_picks.remove(&room_id);
+        }
+        if remaining == 0 {
+            state.clear_prebattle(room_id);
+            if let Some(h) = state.remove_battle(room_id) {
+                h.stop();
+            }
+        }
+    }
+}
+
 fn record_ranked_post_match_groups(
     battle_room_id: u64,
     players: &std::collections::HashMap<u64, crate::ranked_queue::QueueEntry>,
@@ -5354,22 +5660,66 @@ fn record_ranked_post_match_groups(
         // Cap unbounded growth over long server uptime.
         if st.player_group.len() > 2048 || st.ranked_battle_rooms.len() > 2048 {
             st.player_group.clear();
+            st.party_meta.clear();
             st.restored_room.clear();
             st.ranked_battle_rooms.clear();
+            st.pending_return.clear();
+            st.in_postmatch.clear();
         }
         st.ranked_battle_rooms.insert(battle_room_id);
+        let mut grouped: std::collections::HashMap<u64, PartyReturnMeta> =
+            std::collections::HashMap::new();
         for (&pid, entry) in players {
+            st.in_postmatch.remove(&pid);
+            st.pending_return.insert(pid, battle_room_id);
             // ONLY players who queued from a Tạo Đội (Ranked Team) room get restored to a team room.
             // Solo players (Gia Nhập Nhanh, party_id == None) return cleanly to the Ranked lobby.
             if let Some(party_id) = entry.party_id {
                 st.player_group.insert((battle_room_id, pid), party_id);
+                let meta = grouped.entry(party_id).or_insert_with(|| PartyReturnMeta {
+                    host_id: entry.party_host_id.unwrap_or(pid),
+                    room_name: entry.party_name.clone().unwrap_or_default(),
+                    members: Vec::new(),
+                });
+                if let Some(hid) = entry.party_host_id {
+                    meta.host_id = hid;
+                }
+                if meta.room_name.trim().is_empty() {
+                    if let Some(ref rname) = entry.party_name {
+                        if !rname.trim().is_empty() {
+                            meta.room_name = rname.clone();
+                        }
+                    }
+                }
+                meta.members.push((pid, entry.name.clone()));
             }
+        }
+        for (party_id, mut meta) in grouped {
+            meta.members
+                .sort_by_key(|(mpid, _)| (if *mpid == meta.host_id { 0u8 } else { 1u8 }, *mpid));
+            if meta.room_name.trim().is_empty() {
+                let host_name = meta
+                    .members
+                    .iter()
+                    .find(|(mpid, _)| *mpid == meta.host_id)
+                    .or_else(|| meta.members.first())
+                    .map(|(_, n)| n.as_str())
+                    .unwrap_or("Đội");
+                meta.room_name = format!("Đội Xếp Hạng · {}", host_name);
+            }
+            st.party_meta.insert((battle_room_id, party_id), meta);
         }
     }
 }
 
 /// Returns `pid` into their shared 5-player Ranked Team room after a Ranked match ends
-/// ONLY if they queued from a Tạo Đội (`party_id == Some`), otherwise returns `None`.
+/// ONLY if they queued from a Tạo Đội (`party_id == Some`), otherwise leaves `battle_room_id`
+/// and returns `None` (clean Ranked lobby return for solo `Gia Nhập Nhanh`).
+///
+/// On the first teammate's return, all still-connected party members from `battle_room_id` are
+/// pre-seated together into the restored 5-player Ranked Team room with the original party host
+/// preserved, while teammates who haven't clicked `Về phòng` yet stay marked `in_postmatch` so
+/// their result screen is not prematurely dismissed.
 fn restore_ranked_post_match_room(
     state: &Arc<GatewayState>,
     battle_room_id: u64,
@@ -5377,31 +5727,121 @@ fn restore_ranked_post_match_room(
     player_name: &str,
 ) -> Option<crate::protocol::RoomSummary> {
     let mut st = ranked_return_store().lock().ok()?;
-    let group_key = st.player_group.remove(&(battle_room_id, pid))?;
+    st.in_postmatch.remove(&pid);
+    let Some(group_key) = st.player_group.remove(&(battle_room_id, pid)) else {
+        leave_ranked_battle_room_if_in(state, pid, battle_room_id);
+        return None;
+    };
+    let meta = st.party_meta.get(&(battle_room_id, group_key)).cloned();
+    let orig_host_id = meta.as_ref().map(|m| m.host_id).unwrap_or(pid);
+    let orig_room_name = meta
+        .as_ref()
+        .map(|m| m.room_name.clone())
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| format!("Đội Xếp Hạng · {}", player_name));
+
     if let Some(&target_rid) = st.restored_room.get(&(battle_room_id, group_key)) {
+        // Case A: this teammate was already pre-seated into `target_rid` when an earlier teammate returned.
+        if state.lobby.room_of_player(pid) == Some(target_rid) {
+            if let Some(rm) = state
+                .lobby
+                .list_rooms()
+                .into_iter()
+                .find(|r| r.room_id == target_rid)
+            {
+                if pid == orig_host_id && rm.host_id != orig_host_id {
+                    return Some(
+                        state
+                            .lobby
+                            .set_room_host(target_rid, orig_host_id, Some(orig_room_name))
+                            .unwrap_or(rm),
+                    );
+                }
+                return Some(rm);
+            }
+        }
+        // Case B: `target_rid` already exists and is still waiting; join this teammate into it.
+        leave_ranked_battle_room_if_in(state, pid, battle_room_id);
         if let Ok(rm) = state
             .lobby
             .join_room(target_rid, pid, player_name.to_string())
         {
+            if pid == orig_host_id && rm.host_id != orig_host_id {
+                return Some(
+                    state
+                        .lobby
+                        .set_room_host(target_rid, orig_host_id, Some(orig_room_name))
+                        .unwrap_or(rm),
+                );
+            }
             return Some(rm);
         }
     }
+
+    // First returning member of this party: collect all party members still in `battle_room_id`
+    // (always including `pid`) and seat them atomically into one clean 5-player Ranked Team room
+    // with the original party host preserved.
+    let mut eligible: Vec<(u64, String)> = Vec::new();
+    if let Some(ref m) = meta {
+        for (mpid, mname) in &m.members {
+            if *mpid == pid {
+                let display = if !player_name.trim().is_empty() {
+                    player_name.to_string()
+                } else {
+                    mname.clone()
+                };
+                eligible.push((*mpid, display));
+            } else if state.lobby.room_of_player(*mpid) == Some(battle_room_id)
+                && st.player_group.contains_key(&(battle_room_id, *mpid))
+                && state.is_peer_online(*mpid)
+            {
+                eligible.push((*mpid, mname.clone()));
+            }
+        }
+    }
+    if !eligible.iter().any(|(mpid, _)| *mpid == pid) {
+        eligible.push((pid, player_name.to_string()));
+    }
+    eligible.sort_by_key(|(mpid, _)| {
+        if *mpid == orig_host_id {
+            0u8
+        } else if *mpid == pid {
+            1u8
+        } else {
+            2u8
+        }
+    });
+
+    for (mpid, _) in &eligible {
+        leave_ranked_battle_room_if_in(state, *mpid, battle_room_id);
+    }
+
+    let (creator_id, creator_name) = eligible[0].clone();
     let created = state
         .lobby
-        .create_room(
-            pid,
-            player_name.to_string(),
-            format!("Đội Xếp Hạng · {}", player_name),
-            Some(5),
-        )
+        .create_room(creator_id, creator_name, orig_room_name.clone(), Some(5))
         .ok()?;
-    let configured = state
+    let mut final_rm = state
         .lobby
-        .set_room_map_config(pid, 37, Some(9u8), None)
+        .set_room_map_config(creator_id, 37, Some(9u8), Some(orig_room_name))
         .unwrap_or(created);
+
+    for (mpid, mname) in eligible.iter().skip(1) {
+        if let Ok(joined) = state
+            .lobby
+            .join_room(final_rm.room_id, *mpid, mname.clone())
+        {
+            final_rm = joined;
+        }
+    }
+    for (mpid, _) in &eligible {
+        if *mpid != pid {
+            st.in_postmatch.insert(*mpid);
+        }
+    }
     st.restored_room
-        .insert((battle_room_id, group_key), configured.room_id);
-    Some(configured)
+        .insert((battle_room_id, group_key), final_rm.room_id);
+    Some(final_rm)
 }
 
 fn selected_battle_tanks() -> &'static std::sync::Mutex<std::collections::HashMap<u64, u32>> {
@@ -5410,9 +5850,127 @@ fn selected_battle_tanks() -> &'static std::sync::Mutex<std::collections::HashMa
     M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
+fn clear_selected_battle_tank(account_id: u64) {
+    if let Ok(mut map) = selected_battle_tanks().lock() {
+        map.remove(&account_id);
+    }
+}
+
+fn clear_selected_battle_tanks_for_room(room: &crate::protocol::RoomSummary) {
+    if let Ok(mut map) = selected_battle_tanks().lock() {
+        for p in &room.players {
+            map.remove(&p.player_id);
+        }
+    }
+}
+
+fn sync_waiting_room_visuals(
+    state: &Arc<GatewayState>,
+    pid: u64,
+    player_name: &str,
+    out: &mut Vec<Vec<u8>>,
+) {
+    let Some(room) = state.lobby.room_of_player(pid).and_then(|rid| {
+        if state.get_battle(rid).is_some() || state.is_in_prebattle(rid) {
+            return None;
+        }
+        state
+            .lobby
+            .list_rooms()
+            .into_iter()
+            .find(|rm| rm.room_id == rid)
+    }) else {
+        return;
+    };
+    let now_ms = sixcube::now_unix_ms() as i64;
+    let (vis, online) = build_room_context(state, Some(&room), pid, player_name);
+    let s1700 = sixcube::encode_s1700_room_entered_with_visuals(&room, &vis);
+    out.push(s1700.clone());
+    out.push(encode_s60007_for_peer(
+        "changed",
+        "",
+        Some(&room),
+        &vis,
+        &online,
+        pid,
+        now_ms,
+    ));
+    for peer in &room.players {
+        if peer.player_id == pid || is_player_in_postmatch(peer.player_id) {
+            continue;
+        }
+        let peer_s6 = encode_s60007_for_peer(
+            "changed",
+            "",
+            Some(&room),
+            &vis,
+            &online,
+            peer.player_id,
+            now_ms,
+        );
+        state.send_to_peer(peer.player_id, crate::gateway::PeerEvent::SendFrame(peer_s6));
+        state.send_to_peer(
+            peer.player_id,
+            crate::gateway::PeerEvent::SendFrame(s1700.clone()),
+        );
+    }
+}
+
 fn resolve_player_visual(
     db: Option<&crate::db::DbStore>,
     account_id: u64,
+) -> sixcube::PlayerVisual {
+    resolve_player_visual_ex(db, account_id, true)
+}
+
+/// Online-list visuals (avatar / level / primary tank shown next to each online player) are pure
+/// display data, yet `build_room_context` is called for every peer on every presence / hall
+/// broadcast and every C_ROOMS_REQUEST, each time resolving EVERY online player (~1 ms of SQLite
+/// work apiece under the shared DB mutex) -> O(N^2) DB work on the async workers. Cache them for
+/// a few seconds. Room members (waiting room, Pick Tank, battle) never use this cache.
+const ONLINE_VISUAL_TTL: std::time::Duration = std::time::Duration::from_secs(3);
+
+fn online_visual_cache(
+) -> &'static std::sync::Mutex<std::collections::HashMap<u64, (std::time::Instant, sixcube::PlayerVisual)>>
+{
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u64, (std::time::Instant, sixcube::PlayerVisual)>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn cached_online_visual(
+    db: Option<&crate::db::DbStore>,
+    account_id: u64,
+) -> sixcube::PlayerVisual {
+    if let Ok(cache) = online_visual_cache().lock() {
+        if let Some((at, v)) = cache.get(&account_id) {
+            if at.elapsed() < ONLINE_VISUAL_TTL {
+                return v.clone();
+            }
+        }
+    }
+    let v = resolve_player_primary_visual(db, account_id);
+    if let Ok(mut cache) = online_visual_cache().lock() {
+        if cache.len() > 4096 {
+            cache.retain(|_, (at, _)| at.elapsed() < ONLINE_VISUAL_TTL);
+        }
+        cache.insert(account_id, (std::time::Instant::now(), v.clone()));
+    }
+    v
+}
+
+fn resolve_player_primary_visual(
+    db: Option<&crate::db::DbStore>,
+    account_id: u64,
+) -> sixcube::PlayerVisual {
+    resolve_player_visual_ex(db, account_id, false)
+}
+
+fn resolve_player_visual_ex(
+    db: Option<&crate::db::DbStore>,
+    account_id: u64,
+    use_picked: bool,
 ) -> sixcube::PlayerVisual {
     let mut vis = sixcube::PlayerVisual::default();
     let Some(store) = db else { return vis };
@@ -5429,10 +5987,14 @@ fn resolve_player_visual(
             }
         }
     }
-    let picked = selected_battle_tanks()
-        .lock()
-        .ok()
-        .and_then(|m| m.get(&account_id).copied());
+    let picked = if use_picked {
+        selected_battle_tanks()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&account_id).copied())
+    } else {
+        None
+    };
     if let Ok(garage) = store.load_garage_tanks(account_id) {
         // Only tanks with a ported kit can be used; an unported primary falls back to the
         // first ported tank the player owns (DEFAULT_TANK_ID if none).
@@ -5452,7 +6014,24 @@ fn resolve_player_visual(
             vis.skin_frame_type = primary.skin_frame_type;
         }
     }
-    if let Some(bt) = crate::boosters::active_battle_build(store, account_id) {
+    // Name tag: the player's guild team name (and team id), if any.
+    if let Ok(Some((gid, gname))) = store.with_conn(|c| {
+        Ok(c.query_row(
+            // Tag = the player's own team ("Đội của bạn"); guild name only if the team row is gone.
+            "SELECT m.team, COALESCE(t.name, g.name) FROM guild_members m
+               JOIN guilds g ON g.id = m.guild
+               LEFT JOIN guild_teams t ON t.id = m.team
+              WHERE m.profile = ?1",
+            [account_id as i64],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+        )
+        .ok())
+    }) {
+        vis.team_place = gid.max(0) as u32;
+        // Name tag shows at most 4 characters (Unicode chars, not bytes).
+        vis.team_name = gname.trim().chars().take(4).collect();
+    }
+        if let Some(bt) = crate::boosters::active_battle_build(store, account_id) {
         vis.bt_item_id = bt.template_id;
         vis.bt_rank = bt.rank;
         vis.bt_level = bt.level;
@@ -5473,6 +6052,22 @@ fn build_room_context(
     std::collections::HashMap<u64, sixcube::PlayerVisual>,
     Vec<sixcube::OnlineEntry>,
 ) {
+    build_room_context_ex(state, room, self_id, self_name, false)
+}
+
+/// `force_picked`: always honor Pick Tank selections. Needed by `launch_battle_for_room`, which
+/// runs after `take_prebattle` removed the prebattle session but before the battle is registered,
+/// so neither `is_in_prebattle` nor `get_battle` is true yet at that moment.
+fn build_room_context_ex(
+    state: &Arc<GatewayState>,
+    room: Option<&crate::protocol::RoomSummary>,
+    self_id: u64,
+    self_name: &str,
+    force_picked: bool,
+) -> (
+    std::collections::HashMap<u64, sixcube::PlayerVisual>,
+    Vec<sixcube::OnlineEntry>,
+) {
     let db = state.db.as_ref();
     let mut visuals = std::collections::HashMap::new();
     let mut online = Vec::new();
@@ -5485,8 +6080,13 @@ fn build_room_context(
     };
 
     if let Some(rm) = room {
+        // Only honor ephemeral Pick Tank selections when this room is actually in Pick Tank or active battle.
+        // Waiting rooms (PK & PvE) must ALWAYS show each player's current Garage primary tank!
+        let use_picked = force_picked
+            || state.is_in_prebattle(rm.room_id)
+            || state.get_battle(rm.room_id).is_some();
         for p in &rm.players {
-            let v = resolve_player_visual(db, p.player_id);
+            let v = resolve_player_visual_ex(db, p.player_id, use_picked);
             if seen_online.insert(p.player_id) {
                 let st_str = if state.get_battle(rm.room_id).is_some() {
                     "battle"
@@ -5509,7 +6109,7 @@ fn build_room_context(
     }
 
     if self_id > 0 && seen_online.insert(self_id) {
-        let v = resolve_player_visual(db, self_id);
+        let v = resolve_player_primary_visual(db, self_id);
         let st_str = match state.lobby.room_of_player(self_id) {
             Some(rid) if state.get_battle(rid).is_some() => "battle",
             _ if queue_status_for(self_id).is_some() => {
@@ -5534,7 +6134,7 @@ fn build_room_context(
         if peer_id == 0 || !seen_online.insert(peer_id) {
             continue;
         }
-        let v = resolve_player_visual(db, peer_id);
+        let v = cached_online_visual(db, peer_id);
         let st_str = match state.lobby.room_of_player(peer_id) {
             Some(rid) if state.get_battle(rid).is_some() => "battle",
             _ if queue_status_for(peer_id).is_some() => {
@@ -5556,9 +6156,185 @@ fn build_room_context(
     (visuals, online)
 }
 
+const MAX_SOTAI_ROOMS: usize = 10;
+const MAX_SOTAI_BOTS: usize = 1;
+
+fn is_ranked_room(rm: &crate::protocol::RoomSummary) -> bool {
+    rm.mode == 9 || is_ranked_battle_room(rm.room_id)
+}
+
+/// Returns all `tank_id`s already locked by OTHER human teammates on the same camp in a Ranked room.
+fn ranked_teammate_locked_tanks(
+    state: &Arc<GatewayState>,
+    room: &crate::protocol::RoomSummary,
+    pid: u64,
+) -> std::collections::HashSet<u32> {
+    let mut taken = std::collections::HashSet::new();
+    if !is_ranked_room(room) {
+        return taken;
+    }
+    let Some(my_camp) = room
+        .players
+        .iter()
+        .find(|p| p.player_id == pid)
+        .map(|p| p.camp)
+    else {
+        return taken;
+    };
+    let locked_ids: std::collections::HashSet<u64> = state
+        .confirmed_tanks_of(room.room_id)
+        .into_iter()
+        .map(|id| id as u64)
+        .collect();
+    for mate in &room.players {
+        if mate.player_id == pid || mate.camp != my_camp {
+            continue;
+        }
+        if locked_ids.contains(&mate.player_id) {
+            let tid = resolve_player_visual_ex(state.db.as_ref(), mate.player_id, true).tank_id;
+            if tid > 0 {
+                taken.insert(tid);
+            }
+        }
+    }
+    if let Ok(mm) = crate::ranked_queue::global().lock() {
+        if let Some(bp) = mm.ban_picks.get(&room.room_id) {
+            for tid in bp.team_locked_tanks(my_camp, Some(pid)) {
+                if tid > 0 {
+                    taken.insert(tid as u32);
+                }
+            }
+        }
+    }
+    taken
+}
+
+/// Ensures no Ranked team enters battle with two identical tanks (across humans & bots),
+/// auto-resolving unconfirmed/timeout human collisions and re-rolling colliding teammate bots.
+fn enforce_unique_ranked_team_tanks(
+    state: &Arc<GatewayState>,
+    room: &crate::protocol::RoomSummary,
+) {
+    if !is_ranked_room(room) {
+        return;
+    }
+    let banned_i64: std::collections::HashSet<i64> = crate::ranked_queue::global()
+        .lock()
+        .ok()
+        .and_then(|mm| mm.ban_picks.get(&room.room_id).map(|bp| bp.banned_set()))
+        .unwrap_or_default();
+    let banned_u32: std::collections::HashSet<u32> = banned_i64
+        .iter()
+        .filter(|&&t| t > 0)
+        .map(|&t| t as u32)
+        .collect();
+    let locked_ids: std::collections::HashSet<u64> = state
+        .confirmed_tanks_of(room.room_id)
+        .into_iter()
+        .map(|id| id as u64)
+        .collect();
+    let catalog = crate::fixtures::GameCatalog::shared();
+    let mut supported_vec: Vec<i64> = catalog
+        .tanks
+        .keys()
+        .copied()
+        .filter(|&id| crate::engine::kits::is_ported(id as i64))
+        .map(|id| id as i64)
+        .collect();
+    supported_vec.sort_unstable();
+    let supported_set: std::collections::HashSet<i64> = supported_vec.iter().copied().collect();
+
+    let mut used_by_camp: std::collections::HashMap<u8, std::collections::HashSet<u32>> =
+        std::collections::HashMap::new();
+
+    // Pass 1: Locked humans keep priority on their camp; Pass 2: Unlocked/timeout humans resolve conflicts.
+    for want_locked in [true, false] {
+        for p in &room.players {
+            if locked_ids.contains(&p.player_id) != want_locked {
+                continue;
+            }
+            let cur_tid = resolve_player_visual_ex(state.db.as_ref(), p.player_id, true).tank_id;
+            let cur_tid = if cur_tid > 0 { cur_tid } else { DEFAULT_TANK_ID };
+            let camp_used = used_by_camp.entry(p.camp).or_default();
+            if !banned_u32.contains(&cur_tid) && !camp_used.contains(&cur_tid) {
+                camp_used.insert(cur_tid);
+                continue;
+            }
+            let mate_i64: std::collections::HashSet<i64> =
+                camp_used.iter().map(|&t| t as i64).collect();
+            let chosen = state
+                .db
+                .as_ref()
+                .and_then(|db| db.load_garage_tanks(p.player_id).ok())
+                .and_then(|g| {
+                    let primary_uuid = g
+                        .iter()
+                        .find(|t| (t.ext_flag & 2) != 0)
+                        .map(|t| t.uuid.clone())
+                        .unwrap_or_default();
+                    let recs: Vec<crate::ranked_queue::OwnedTankRecord> = g
+                        .into_iter()
+                        .map(|t| crate::ranked_queue::OwnedTankRecord {
+                            uuid: t.uuid,
+                            tank_id: t.tank_id as i64,
+                            level: t.level as i32,
+                            cont_type: t.container_type as i32,
+                        })
+                        .collect();
+                    crate::ranked_queue::choose_timeout_tank(
+                        &recs,
+                        &primary_uuid,
+                        &banned_i64,
+                        &mate_i64,
+                        &supported_set,
+                    )
+                    .map(|r| r.tank_id as u32)
+                })
+                .filter(|t| !banned_u32.contains(t) && !camp_used.contains(t))
+                .or_else(|| {
+                    crate::ranked_queue::loaner_timeout_tank(
+                        &banned_i64,
+                        &mate_i64,
+                        &supported_vec,
+                    )
+                    .map(|t| t as u32)
+                })
+                .unwrap_or(cur_tid);
+            if let Ok(mut map) = selected_battle_tanks().lock() {
+                map.insert(p.player_id, chosen);
+            }
+            camp_used.insert(chosen);
+        }
+    }
+
+    state
+        .lobby
+        .dedupe_ranked_bot_tanks(room.room_id, &banned_u32, &used_by_camp);
+}
+
+fn is_sotai_room(rm: &crate::protocol::RoomSummary) -> bool {
+    rm.mode != 4
+        && rm.mode != 9
+        && rm.map_id != crate::world_boss_store::MAP as u32
+        && crate::pve::resolve_pve_map(rm.map_id).is_err()
+        && !rm.name.starts_with("Đấu Xếp Hạng")
+        && !rm.name.starts_with("Đội Xếp Hạng")
+}
+
+fn sotai_rooms_excluding_sole_owner(state: &GatewayState, pid: u64) -> usize {
+    state
+        .lobby
+        .list_rooms()
+        .into_iter()
+        .filter(|rm| {
+            is_sotai_room(rm) && !(rm.players.len() == 1 && rm.players[0].player_id == pid)
+        })
+        .count()
+}
+
 /// Applies the creator's saved `/api/bots/save` setup to a freshly created room, like
 /// `bot_setup.configure_room` in Python: authoritative map/mode/name from
-/// `room_map_config`, plus the configured ally/enemy bots (test_desert: 5 level-6 targets).
+/// `room_map_config`, plus up to `MAX_SOTAI_BOTS` bot for So Tài rooms.
 fn apply_saved_bot_setup(
     state: &Arc<GatewayState>,
     host_id: u64,
@@ -5587,8 +6363,14 @@ fn apply_saved_bot_setup(
             .ok()?
     };
     for (key, camp) in [("enemies", 2u8), ("allies", 1u8)] {
+        if room.bots.len() >= MAX_SOTAI_BOTS {
+            break;
+        }
         if let Some(levels) = setup.get(key).and_then(|v| v.as_array()) {
             for lv in levels {
+                if room.bots.len() >= MAX_SOTAI_BOTS {
+                    break;
+                }
                 let level = lv.as_u64().unwrap_or(5).clamp(1, 6) as u8;
                 match state.lobby.add_bot(host_id, camp, level) {
                     Ok(r) => room = r,
@@ -5598,6 +6380,22 @@ fn apply_saved_bot_setup(
         }
     }
     Some(room)
+}
+
+/// S1003 for this player: the room's engine clock while in a battle, wall clock otherwise.
+fn battle_s1003(state: &Arc<GatewayState>, account_id: u32, scene_id: u32) -> Vec<u8> {
+    let room = if scene_id != 0 && state.get_battle(scene_id as u64).is_some() {
+        Some(scene_id as u64)
+    } else {
+        state
+            .lobby
+            .room_of_player(account_id as u64)
+            .filter(|rid| state.get_battle(*rid).is_some())
+    };
+    match room.and_then(crate::engine::service::engine_now_ms) {
+        Some(ms) if ms > 0 => sixcube::encode_s1003_tick_at(ms as u64),
+        _ => sixcube::encode_s1003_tick(),
+    }
 }
 
 fn engine_tx_for(
@@ -5809,4 +6607,284 @@ fn start_engine_match(
         out_tx,
         tx,
     ))
+}
+
+#[cfg(test)]
+mod ranked_return_tests {
+    use super::*;
+    use crate::config::ServerConfig;
+    use crate::ranked_queue::QueueEntry;
+
+    fn make_entry(
+        pid: u64,
+        name: &str,
+        party_id: Option<u64>,
+        party_host_id: Option<u64>,
+        party_name: Option<&str>,
+    ) -> QueueEntry {
+        QueueEntry {
+            account_id: pid,
+            name: name.to_string(),
+            avatar_id: 1,
+            rating: Some(1200),
+            joined_at_ms: 1000,
+            immediate: true,
+            auto_accept: false,
+            party_id,
+            party_host_id,
+            party_name: party_name.map(|s| s.to_string()),
+        }
+    }
+
+    #[test]
+    fn ranked_party_post_match_preserves_all_members_and_original_host() {
+        let state = GatewayState::with_system_clock(ServerConfig::default());
+        // Register online peers (Host=9101, Member1=9102, Member2=9103, Solo=9104)
+        let (tx1, _rx1) = tokio::sync::mpsc::unbounded_channel();
+        let (tx2, _rx2) = tokio::sync::mpsc::unbounded_channel();
+        let (tx3, _rx3) = tokio::sync::mpsc::unbounded_channel();
+        let (tx4, _rx4) = tokio::sync::mpsc::unbounded_channel();
+        state.register_peer(9101, "HostA".into(), tx1);
+        state.register_peer(9102, "MemB".into(), tx2);
+        state.register_peer(9103, "MemC".into(), tx3);
+        state.register_peer(9104, "SoloD".into(), tx4);
+
+        // --- Case 1: Host clicks Về phòng FIRST, then MemB & MemC click Về phòng; SoloD returns to lobby ---
+        let b1 = state
+            .lobby
+            .create_room(9101, "HostA".into(), "Đấu Xếp Hạng · Map 37".into(), Some(10))
+            .unwrap();
+        let _ = state.lobby.join_room(b1.room_id, 9102, "MemB".into()).unwrap();
+        let _ = state.lobby.join_room(b1.room_id, 9103, "MemC".into()).unwrap();
+        let _ = state.lobby.join_room(b1.room_id, 9104, "SoloD".into()).unwrap();
+        let _ = state.lobby.set_room_map_config(9101, 37, Some(9), None);
+        let _ = state.lobby.finish_battle(b1.room_id);
+
+        let mut players = std::collections::HashMap::new();
+        players.insert(9101, make_entry(9101, "HostA", Some(5001), Some(9101), Some("Đội Xếp Hạng · HostA")));
+        players.insert(9102, make_entry(9102, "MemB", Some(5001), Some(9101), Some("Đội Xếp Hạng · HostA")));
+        players.insert(9103, make_entry(9103, "MemC", Some(5001), Some(9101), Some("Đội Xếp Hạng · HostA")));
+        players.insert(9104, make_entry(9104, "SoloD", None, None, None));
+        record_ranked_post_match_groups(b1.room_id, &players);
+
+        // Host returns first -> restored room immediately holds all 3 party members with HostA as host
+        assert_eq!(take_pending_ranked_battle_room(9101), Some(b1.room_id));
+        let r_host = restore_ranked_post_match_room(&state, b1.room_id, 9101, "HostA")
+            .expect("host must return to team room");
+        assert_eq!(r_host.mode, 9);
+        assert_eq!(r_host.max_players, 5);
+        assert_eq!(r_host.host_id, 9101);
+        assert_eq!(r_host.players.len(), 3);
+        assert!(is_player_in_postmatch(9102));
+        assert!(is_player_in_postmatch(9103));
+        assert!(!is_player_in_postmatch(9101));
+
+        // MemB returns -> lands in the EXACT SAME room with HostA still as host
+        assert_eq!(take_pending_ranked_battle_room(9102), Some(b1.room_id));
+        assert!(!is_player_in_postmatch(9102));
+        let r_b = restore_ranked_post_match_room(&state, b1.room_id, 9102, "MemB")
+            .expect("member B must stay in team room");
+        assert_eq!(r_b.room_id, r_host.room_id);
+        assert_eq!(r_b.host_id, 9101);
+        assert_eq!(r_b.players.len(), 3);
+
+        // MemC returns -> same room, all 3 intact
+        assert_eq!(take_pending_ranked_battle_room(9103), Some(b1.room_id));
+        let r_c = restore_ranked_post_match_room(&state, b1.room_id, 9103, "MemC")
+            .expect("member C must stay in team room");
+        assert_eq!(r_c.room_id, r_host.room_id);
+        assert_eq!(r_c.host_id, 9101);
+        assert_eq!(r_c.players.len(), 3);
+
+        // SoloD returns -> None (clean Ranked lobby, no room)
+        assert_eq!(take_pending_ranked_battle_room(9104), Some(b1.room_id));
+        let r_solo = restore_ranked_post_match_room(&state, b1.room_id, 9104, "SoloD");
+        assert!(r_solo.is_none(), "solo player must return to lobby");
+        assert_eq!(state.lobby.room_of_player(9104), None);
+
+        // Clean up rooms from Case 1
+        let _ = state.lobby.leave_room(9101);
+        let _ = state.lobby.leave_room(9102);
+        let _ = state.lobby.leave_room(9103);
+
+        // --- Case 2: Member clicks Về phòng BEFORE Host -> original HostA is STILL preserved as host! ---
+        let b2 = state
+            .lobby
+            .create_room(9102, "MemB".into(), "Đấu Xếp Hạng · Map 4".into(), Some(10))
+            .unwrap();
+        let _ = state.lobby.join_room(b2.room_id, 9101, "HostA".into()).unwrap();
+        let _ = state.lobby.set_room_map_config(9102, 4, Some(9), None);
+        let _ = state.lobby.finish_battle(b2.room_id);
+
+        let mut players2 = std::collections::HashMap::new();
+        players2.insert(9101, make_entry(9101, "HostA", Some(5002), Some(9101), Some("Đội Xếp Hạng · HostA")));
+        players2.insert(9102, make_entry(9102, "MemB", Some(5002), Some(9101), Some("Đội Xếp Hạng · HostA")));
+        record_ranked_post_match_groups(b2.room_id, &players2);
+
+        // MemB returns FIRST
+        assert_eq!(take_pending_ranked_battle_room(9102), Some(b2.room_id));
+        let r2_b = restore_ranked_post_match_room(&state, b2.room_id, 9102, "MemB")
+            .expect("member B returning first must restore team room");
+        assert_eq!(r2_b.host_id, 9101, "original host must be preserved even when member exits first");
+        assert_eq!(r2_b.players.len(), 2);
+        assert!(is_player_in_postmatch(9101));
+
+        // HostA returns SECOND -> lands in same room as host
+        assert_eq!(take_pending_ranked_battle_room(9101), Some(b2.room_id));
+        let r2_a = restore_ranked_post_match_room(&state, b2.room_id, 9101, "HostA")
+            .expect("host returning second must join same room");
+        assert_eq!(r2_a.room_id, r2_b.room_id);
+        assert_eq!(r2_a.host_id, 9101);
+        assert_eq!(r2_a.players.len(), 2);
+    }
+
+    #[test]
+    fn waiting_room_primary_tank_not_overridden_by_stale_pick() {
+        let db = crate::db::DbStore::open(":memory:").expect("in-memory db");
+        let auth = db.register("sync_primary_u", "pw123").expect("register");
+        let pid = auth.profile_id;
+        // Seed a second ported tank (Thach Sanh 10000063, Săn Ma skin 10631) alongside starter Iron Man
+        let ts_uuid = "tank-10000063-test";
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, 99, ?2, ?3, ?4)",
+                rusqlite::params![
+                    pid as i64,
+                    ts_uuid,
+                    10000063i64,
+                    serde_json::json!({
+                        "uuid": ts_uuid,
+                        "tank_id": 10000063u32,
+                        "level": 1u32,
+                        "ext_flag": 0u32,
+                        "external_id": 10631u32,
+                        "halo_id": 0u32
+                    })
+                    .to_string()
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .expect("seed second tank");
+
+        db.set_primary_tank(pid, ts_uuid).expect("set primary");
+
+        // Simulate stale Pick Tank choice left over from an earlier PK match
+        selected_battle_tanks().lock().unwrap().insert(pid, 10000001);
+
+        // Waiting room / Garage primary resolution MUST ignore stale Pick Tank and return Thach Sanh + Săn Ma skin
+        let primary_vis = resolve_player_primary_visual(Some(&db), pid);
+        assert_eq!(primary_vis.tank_id, 10000063);
+        assert_eq!(primary_vis.external_id, 10631);
+
+        // Clearing stale pick (as done on C_PRIMARY_TANK / PvE start / battle end) makes battle visual match too
+        clear_selected_battle_tank(pid);
+        let battle_vis = resolve_player_visual(Some(&db), pid);
+        assert_eq!(battle_vis.tank_id, 10000063);
+        assert_eq!(battle_vis.external_id, 10631);
+    }
+
+    #[test]
+    fn sotai_room_cap_and_bot_cap_do_not_count_pve_or_ranked() {
+        let state = GatewayState::with_system_clock(ServerConfig::default());
+        // Seed 1 PvE room + 1 Ranked room -> must NOT count toward MAX_SOTAI_ROOMS (10)
+        let _ = state.lobby.create_room(8001, "PvE1".into(), "Phó bản".into(), Some(3)).unwrap();
+        let pve_rm = state.lobby.set_room_map_config(8001, 201, Some(4), None).unwrap();
+        assert!(!is_sotai_room(&pve_rm));
+
+        let _ = state.lobby.create_room(8002, "Rank1".into(), "Đội Xếp Hạng · Rank1".into(), Some(5)).unwrap();
+        let rank_rm = state.lobby.set_room_map_config(8002, 37, Some(9), None).unwrap();
+        assert!(!is_sotai_room(&rank_rm));
+
+        // Create 10 So Tài rooms -> all 10 count
+        for i in 0..MAX_SOTAI_ROOMS {
+            let uid = 8100 + i as u64;
+            let rm = state
+                .lobby
+                .create_room(uid, format!("P{}", i), format!("So Tai {}", i), Some(10))
+                .unwrap();
+            assert!(is_sotai_room(&rm));
+        }
+        assert_eq!(sotai_rooms_excluding_sole_owner(&state, 9999), MAX_SOTAI_ROOMS);
+        // Existing sole owner recreating their own room is not blocked by their own room slot
+        assert_eq!(sotai_rooms_excluding_sole_owner(&state, 8100), MAX_SOTAI_ROOMS - 1);
+    }
+
+    #[test]
+    fn ranked_team_forbids_duplicate_tanks_for_humans_and_bots() {
+        let state = GatewayState::with_system_clock(ServerConfig::default());
+        let rm0 = state
+            .lobby
+            .create_room(9501, "R1".into(), "XH".into(), Some(10))
+            .unwrap();
+        let _ = state
+            .lobby
+            .set_room_map_config(9501, 37, Some(9), None)
+            .unwrap();
+        let _ = state.lobby.join_room(rm0.room_id, 9502, "R2".into()).unwrap();
+        let _ = state.lobby.join_room(rm0.room_id, 9503, "R3".into()).unwrap();
+        let _ = state.lobby.switch_camp(9501, Some(1));
+        let _ = state.lobby.switch_camp(9502, Some(1));
+        let _ = state.lobby.switch_camp(9503, Some(2));
+        // Add bots on both camps to verify bot deduplication as well
+        let _ = state.lobby.add_bot(9501, 1, 5);
+        let _ = state.lobby.add_bot(9501, 1, 5);
+        let _ = state.lobby.add_bot(9501, 2, 5);
+        let rm = state
+            .lobby
+            .list_rooms()
+            .into_iter()
+            .find(|r| r.room_id == rm0.room_id)
+            .unwrap();
+        assert!(is_ranked_room(&rm));
+
+        // Player 1 (Camp 1) picks & locks Iron Man (10000001)
+        selected_battle_tanks().lock().unwrap().insert(9501, 10000001);
+        let _ = state.mark_tank_confirmed(&rm, 9501);
+
+        // Teammate Player 2 (Camp 1) sees 10000001 as taken!
+        let p2_taken = ranked_teammate_locked_tanks(&state, &rm, 9502);
+        assert!(
+            p2_taken.contains(&10000001),
+            "teammate on Camp 1 must see Iron Man as already locked"
+        );
+        // Enemy Player 3 (Camp 2) does NOT see Camp 1's lock as taken (mirror match across teams allowed)
+        let p3_taken = ranked_teammate_locked_tanks(&state, &rm, 9503);
+        assert!(
+            !p3_taken.contains(&10000001),
+            "enemy on Camp 2 must still be allowed to pick Iron Man"
+        );
+
+        // Even if unlocked Player 2 still holds duplicate 10000001 at launch timeout,
+        // enforce_unique_ranked_team_tanks must reassign Player 2 and deduplicate all bots per camp!
+        selected_battle_tanks().lock().unwrap().insert(9502, 10000001);
+        selected_battle_tanks().lock().unwrap().insert(9503, 10000001);
+        enforce_unique_ranked_team_tanks(&state, &rm);
+
+        let rm_after = state
+            .lobby
+            .list_rooms()
+            .into_iter()
+            .find(|r| r.room_id == rm0.room_id)
+            .unwrap();
+        let p1_tid = *selected_battle_tanks().lock().unwrap().get(&9501).unwrap();
+        let p2_tid = *selected_battle_tanks().lock().unwrap().get(&9502).unwrap();
+        let p3_tid = *selected_battle_tanks().lock().unwrap().get(&9503).unwrap();
+        assert_eq!(p1_tid, 10000001);
+        assert_ne!(p2_tid, 10000001, "Camp 1 Player 2 must be reassigned off duplicate tank");
+        assert_eq!(p3_tid, 10000001, "Camp 2 Player 3 may keep Iron Man");
+
+        for camp in [1u8, 2u8] {
+            let mut seen = std::collections::HashSet::new();
+            for p in rm_after.players.iter().filter(|p| p.camp == camp) {
+                let tid = *selected_battle_tanks().lock().unwrap().get(&p.player_id).unwrap();
+                assert!(seen.insert(tid), "duplicate human tank {tid} on camp {camp}");
+            }
+            for b in rm_after.bots.iter().filter(|b| b.camp == camp) {
+                assert!(seen.insert(b.tank_id), "duplicate bot tank {} on camp {camp}", b.tank_id);
+            }
+        }
+        clear_selected_battle_tanks_for_room(&rm_after);
+    }
 }

@@ -1,8 +1,12 @@
 # Build artifacts & diff scratch
 /target/
 /target_ag_snapshot/
+/target_ag_release/
+/target_bench_rel/
 /.diff_tmp/
 **/*.rs.bk
+**/__pycache__/
+*.pyc
 
 # Local databases, VPS backups & secrets (never commit player data or keys)
 /backups/

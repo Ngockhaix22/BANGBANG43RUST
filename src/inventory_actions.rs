@@ -33,8 +33,9 @@ fn grocery_capacity(conn: &Connection, pid: u64) -> i64 {
     .optional()
     .ok()
     .flatten()
-    .and_then(|s| s.trim().parse().ok())
-    .unwrap_or(45)
+    .and_then(|s| s.trim().parse::<i64>().ok())
+    .unwrap_or(135)
+    .max(135)
 }
 
 /// (HTTP status, body)
@@ -53,7 +54,7 @@ pub fn move_item(
     }
     let c = container.to_string();
     let cap = match c.as_str() {
-        "2" => grocery_capacity(conn, pid).max(45),
+        "2" => grocery_capacity(conn, pid).max(135),
         "3" | "5" => 135,
         "4" | "10" => 100,
         "6" => 512,

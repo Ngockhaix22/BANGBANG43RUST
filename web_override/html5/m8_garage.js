@@ -1,4 +1,6 @@
 import {KURAMA,foxName,foxIcon} from './kurama/skin.js';
+import {DEKU,dekuName,dekuIcon} from './deku/skin.js';
+import {SASUKE_SSS,sasukeName,sasukeIcon} from './sasuke/skin.js';
 import {renderNativePaging} from './m81_num_paging.js';
 import {renderGarageWizard} from './m81_garage_wizard.js';
 import {nativeGarageSkinState} from './m83_tank_presentation.js';
@@ -27,7 +29,7 @@ export function garageSkillDisplay(catalog,tank) {
   const ids=catalog.tanks?.[tank.tankId]?.skills||{},overrides=catalog.skinAttributes?.[tank.externalId]?.skills||{};
   return [ids.nSkill4?'nSkill4':'nSkill3','nSkill1','nSkill2'].map(key=>{
     const base=catalog.skills?.[`${ids[key]}:1`],visual=catalog.skills?.[`${overrides[key]}:1`]||base;
-    return base?{...base,foxIcon:foxIcon(tank.externalId,ids[key]),name:visual?.name||base.name,icon:visual?.icon||base.icon}:null;
+    return base?{...base,foxIcon:foxIcon(tank.externalId,ids[key])||dekuIcon(tank.externalId,ids[key])||sasukeIcon(tank.externalId,ids[key]),name:visual?.name||base.name,icon:visual?.icon||base.icon}:null;
   });
 }
 
@@ -141,29 +143,37 @@ export function tankProgression(catalog, tank, meta) {
   return { kind, reason: '', costs, affordable: costs.every((cost) => cost.owned >= cost.count), nextTank, successRate: rate };
 }
 
-const rankedSkin=row=>row.itemId||row.externalId===KURAMA;
+const CUSTOM_SKINS = [
+  { tankId: 10000044, id: KURAMA, name: foxName },
+  { tankId: 10000056, id: DEKU, name: dekuName },
+  { tankId: 10000093, id: SASUKE_SSS, name: sasukeName },
+];
+const isCustomSkin = ext => CUSTOM_SKINS.some(s => s.id === Number(ext));
+const rankedSkin=row=>row.itemId||isCustomSkin(row.externalId);
 
 function skinGalleryWithCustom(catalog, meta, tank, presentation, serverSeconds) {
   const rows = nativeSkinGallery(catalog, meta, tank, presentation, serverSeconds);
-  if (Number(tank?.tankId) === 10000044 && !rows.some((r) => Number(r.externalId) === KURAMA)) {
-    const ownedItem = (meta?.containers?.['6']?.items || []).find(
-      (it) => Number(it.templateId) === KURAMA && Number(it.count || 0) > 0 && Number(it.lifeTime || 0) === 0
-    );
-    const active = Boolean(ownedItem) && Number(tank?.externalId) === KURAMA;
-    rows.push({
-      itemId: KURAMA,
-      externalId: KURAMA,
-      tankId: 10000044,
-      name: foxName,
-      quality: 5,
-      levelLook: false,
-      owned: Boolean(ownedItem),
-      active,
-      usable: true,
-      itemUuid: ownedItem?.uuid || '',
-      equipmentToken: ownedItem?.uuid || `skin-${KURAMA}`,
-      lifeTime: Number(ownedItem?.lifeTime || 0),
-    });
+  for (const spec of CUSTOM_SKINS) {
+    if (Number(tank?.tankId) === spec.tankId && !rows.some((r) => Number(r.externalId) === spec.id)) {
+      const ownedItem = (meta?.containers?.['6']?.items || []).find(
+        (it) => Number(it.templateId) === spec.id && Number(it.count || 0) > 0 && Number(it.lifeTime || 0) === 0
+      );
+      const active = Boolean(ownedItem) && Number(tank?.externalId) === spec.id;
+      rows.push({
+        itemId: spec.id,
+        externalId: spec.id,
+        tankId: spec.tankId,
+        name: spec.name,
+        quality: 5,
+        levelLook: false,
+        owned: Boolean(ownedItem),
+        active,
+        usable: true,
+        itemUuid: ownedItem?.uuid || '',
+        equipmentToken: ownedItem?.uuid || `skin-${spec.id}`,
+        lifeTime: Number(ownedItem?.lifeTime || 0),
+      });
+    }
   }
   return rows;
 }
@@ -346,10 +356,10 @@ export class M8Garage {
 
   ui(key) { return this.assets?.get(key) || this.assets?.ui?.assets?.[key] || null; }
   image(key, alt = '') { return assetImage(this.ui(key), alt); }
-  portrait(tankOrExternal, size, className = '') {
+  portrait(tankOrExternal, size, className = '', slotKey = '') {
     const tank=typeof tankOrExternal==='object'?tankOrExternal:null;
     const externalId=tank?this.external(tank):tankOrExternal;
-    const key=[tank?.uuid||externalId,externalId,tank?.level||1,tank?.haloId||0,size,className].join(':');
+    const key=[tank?.uuid||externalId,externalId,tank?.level||1,tank?.haloId||0,size,className,slotKey].join(':');
     let node=this.portraits.get(key);
     if(!node){
       node=this.assets.createPortrait(externalId,{size,className,tank,animate:true});
@@ -361,7 +371,8 @@ export class M8Garage {
   external(tank) { return this.assets.tankExternal(tank); }
   name(tank) {
     const ext=this.external(tank);
-    if(Number(ext)===KURAMA)return foxName;
+    const customMatch=CUSTOM_SKINS.find(s=>s.id===Number(ext));
+    if(customMatch)return customMatch.name;
     const skin=(this.catalog.skins||[]).find(row=>row.externalId===ext);
     return nativeText(this.catalog.items?.[skin?.itemId]?.name||this.catalog.tanks?.[tank.tankId]?.name||this.assets.tankName(tank.tankId));
   }
@@ -609,12 +620,13 @@ export class M8Garage {
       stage.append(positioned(this.image(tank.skinFrameType===2?'garage.skinPreviewOrange':'garage.skinPreviewPurple'),697,427));
     const clock=this.client.lastClock,serverSeconds=clock?clock.packet.serverTimeSeconds+Math.max(0,performance.now()-clock.receivedAt)/1000:null;
     const skinState=nativeGarageSkinState(this.assets.presentation,this.catalog,tank,this.snapshot.meta,serverSeconds);
-    if(Number(tank.tankId)===10000044){
-      const fox=skinGalleryWithCustom(this.catalog,this.snapshot.meta,tank,this.assets.presentation,serverSeconds)
-        .find(row=>row.externalId===KURAMA);
-      if(fox){
-        skinState.qualities.add(fox.quality);
-        if(fox.owned&&!tank.unowned)skinState.activeQualities.add(fox.quality);
+    const customSpec=CUSTOM_SKINS.find(s=>s.tankId===Number(tank.tankId));
+    if(customSpec){
+      const customRow=skinGalleryWithCustom(this.catalog,this.snapshot.meta,tank,this.assets.presentation,serverSeconds)
+        .find(row=>row.externalId===customSpec.id);
+      if(customRow){
+        skinState.qualities.add(customRow.quality);
+        if(customRow.owned&&!tank.unowned)skinState.activeQualities.add(customRow.quality);
       }
     }
     if(skinState.recommendedExternalId)stage.append(positioned(this.portrait({...tank,externalId:skinState.recommendedExternalId},100,'m8-garage-skin-preview'),712,431,100,100));
@@ -939,7 +951,7 @@ export class M8Garage {
     art('tank_skin_attr_total_t',66,51);
     dialog.append(textBlock('HP +0%  TC +0%',32,77,205,{fontSize:'14px',fontWeight:'700',textAlign:'center',color:'#ffe000'}));
     const ownedQualities=new Set(all.filter(row=>rankedSkin(row)&&row.owned&&
-      (row.externalId!==KURAMA||!tank.unowned)).map(row=>row.quality));
+      (!isCustomSkin(row.externalId)||!tank.unowned)).map(row=>row.quality));
     SKIN_QUALITIES.filter(([value])=>value).forEach(([value,label],index)=>{
       const owned=ownedQualities.has(value),y=99+index*49;
       dialog.append(textBlock(`Có skin cấp ${label}`,32,y,154,{fontSize:'14px',fontWeight:'700',color:owned?'#fff':'#a5c5da'}),
@@ -959,16 +971,17 @@ export class M8Garage {
     const list=positioned(element('div',null,'m85-skin-list'),260,115,690,380);
     list.setAttribute('aria-label','Danh sách trang phục tank');
     const skinKey=(skin,idx)=>`${idx}:${skin.itemId}:${skin.externalId}`;
-    const makeCard=(skin,leftPx,live=false)=>{
+    const makeCard=(skin,leftPx,live=false,rowKey='')=>{
       const card=positioned(element('section',null,'m85-skin-card'),leftPx,0,230,380);
       card.dataset.skinItemId=String(skin.itemId);
       if(skin.levelLook)card.dataset.levelLookExternalId=String(skin.externalId);
       const booth=this.ui('m85.tank.booth');if(booth)card.append(positioned(this.image('m85.tank.booth'),(230-booth.width)/2,98,booth.width,booth.height));
       const skinTank={...tank,externalId:skin.externalId};
+      const cardSlotKey=rowKey||`${skin.itemId}:${skin.quality}:${skin.levelLook?1:0}:${skin.externalId}`;
       let portraitNode;
       if(live){
         const ext=this.external(skinTank);
-        const pKey=[skinTank.uuid||ext,ext,skinTank.level||1,skinTank.haloId||0,200,'m85-skin-portrait'].join(':');
+        const pKey=[skinTank.uuid||ext,ext,skinTank.level||1,skinTank.haloId||0,200,'m85-skin-portrait',cardSlotKey].join(':');
         portraitNode=this.portraits.get(pKey);
         if(!portraitNode){
           portraitNode=this.assets.createPortrait(ext,{size:200,className:'m85-skin-portrait',tank:skinTank,animate:true});
@@ -977,7 +990,7 @@ export class M8Garage {
         this.activePortraits?.add(pKey);
         if(portraitNode.isConnected)this.assets.menuAnimations.beforeReparent(portraitNode);
       }else{
-        portraitNode=this.portrait(skinTank,200,'m85-skin-portrait');
+        portraitNode=this.portrait(skinTank,200,'m85-skin-portrait',cardSlotKey);
       }
       card.append(positioned(portraitNode,15,50,200,200),
         textBlock(skin.name,0,15,230,{fontSize:'14px',fontWeight:'700',textAlign:'center',color:SKIN_COLORS[skin.quality]||'#fff'}));
@@ -1084,8 +1097,9 @@ export class M8Garage {
     };
     rows.slice(this.skinScroll,this.skinScroll+3).forEach((skin,offset)=>{
       const idx=this.skinScroll+offset;
-      const card=makeCard(skin,offset*230,false);
-      card.dataset.skinRowKey=skinKey(skin,idx);
+      const key=skinKey(skin,idx);
+      const card=makeCard(skin,offset*230,false,key);
+      card.dataset.skinRowKey=key;
       list.append(card);
     });
     dialog.append(list);
@@ -1129,7 +1143,7 @@ export class M8Garage {
         if(card){
           card.style.left=`${leftPx}px`;
         }else{
-          card=makeCard(skin,leftPx,true);
+          card=makeCard(skin,leftPx,true,key);
           card.dataset.skinRowKey=key;
           liveList.append(card);
           addedNew=true;

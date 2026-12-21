@@ -444,6 +444,11 @@ pub struct Arena {
     pub bots: super::bot::BotState,
     pub tank_test: bool,
     pub multiplayer: bool,
+    /// Server-only presentation fix (not in the Python original, OFF by default so the byte-diff
+    /// harness stays identical): map turrets (`iType 4`, e.g. "Pháo Đài (Stars War)" 1152/1153)
+    /// have a 24×24 template box — only the barrel — while the sprite is 120×120. When set,
+    /// bullets hit a 72×72 body box instead. Movement collision is unchanged.
+    pub wide_turret_hitbox: bool,
     /// Hook for the bot brain (`bot_ai.tick`), set by the owner of the arena.
     pub bot_tick: Option<fn(&mut Arena, i64) -> Packets>,
     /// Hook for map scripts (`map_objects.tick` and friends).
@@ -492,6 +497,7 @@ impl Arena {
             bots: Default::default(),
             tank_test: false,
             multiplayer: true,
+            wide_turret_hitbox: false,
             bot_tick: None,
             map_tick: None,
         }
@@ -583,6 +589,66 @@ impl Arena {
             }
         }
         self.queue(due, Ev::Actor(owner, Kind::Custom(name.to_string(), data)));
+    }
+
+    /// Removes pending enemy bullet flights matching `predicate(pos)` and returns S1564 expired_bullets.
+    pub fn erase_enemy_bullets<F: FnMut(P) -> bool>(
+        &mut self,
+        id: u32,
+        now: i64,
+        mut predicate: F,
+    ) -> Packets {
+        let my_camp = self.a(id).camp;
+        let mut ids: Vec<u32> = Vec::new();
+        let mut keep = Vec::with_capacity(self.pending.len());
+        for event in std::mem::take(&mut self.pending) {
+            let mut drop_it = false;
+            if let Ev::Actor(owner, Kind::Flight(ref f)) = event.ev {
+                if f.kind == "bullet"
+                    && self.has(owner)
+                    && self.a(owner).camp != my_camp
+                {
+                    let pos = if f.target.is_some() {
+                        f.pos
+                    } else {
+                        let frac = ((now - f.begin) as f64 / (f.finish - f.begin).max(1) as f64)
+                            .clamp(0.0, 1.0);
+                        point_at(f.start, f.end, frac)
+                    };
+                    if predicate(pos) {
+                        ids.push(f.id);
+                        drop_it = true;
+                    }
+                }
+            }
+            if !drop_it {
+                keep.push(event);
+            }
+        }
+        self.pending = keep;
+        super::heapq::heapify(&mut self.pending);
+        if ids.is_empty() {
+            return vec![];
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        vec![Scene {
+            expired_bullets: ids.into_iter().map(|i| W::default().u32(i).done()).collect(),
+            ..Default::default()
+        }
+        .packet()]
+    }
+
+    pub fn pk_finished(&self) -> bool {
+        self.pk.as_ref().map_or(false, |p| p.finished)
+    }
+
+    pub fn pos_at(&self, id: u32, now: i64) -> P {
+        if let Some(p) = self.a(id).kit.position_override(self, id, now) {
+            p
+        } else {
+            self.a(id).position_at(now)
+        }
     }
 
     /// Removes the pending flight events of `flight_id` (water-wall cut).
@@ -1644,7 +1710,7 @@ impl Arena {
                     let lock = self.active_buffs.get(&(id, 50353)).map(|e| e.0);
                     self.am(id).speed_lock = lock;
                 }
-                let mut pos = self.a(id).position_at(now);
+                let mut pos = self.pos_at(id, now);
                 let a = self.a(id);
                 if let Some(m) = a.motion {
                     if a.motion_kind == 0 && a.forced_until > now && m.3 > now {
@@ -1796,7 +1862,7 @@ impl Arena {
         {
             return vec![];
         }
-        let mut amount = amount;
+        let mut amount = amount * self.a(id).kit.restore_hp_scale(self, id, now);
         let heal_bal =
             crate::tank_balance::live_combat_multiplier(self.a(id).info.tank_id, "shieldHealPct");
         if heal_bal != Dec::ONE {
@@ -1814,7 +1880,11 @@ impl Arena {
             .any(|t| self.has_buff(id, t, now));
         let wound = if poison { dl(".3") } else { Dec::ZERO };
         let raw = amount * (Dec::ONE + self.attr_bonus(id, &[21], now)).max(Dec::ZERO);
-        let (_, effective, after) = heal(raw, self.a(id).hp, self.a(id).max_hp, &[wound]);
+        let (potential, effective, after) = heal(raw, self.a(id).hp, self.a(id).max_hp, &[wound]);
+        let k = self.a(id).kit;
+        if let Some(p) = k.defer_heal(self, id, potential, now) {
+            return p;
+        }
         if effective > Dec::ZERO {
             self.commit_hp(id, after, now, false)
         } else {
@@ -1824,6 +1894,13 @@ impl Arena {
 
     /// `skill_cooldown` (crystal CDR + base-mode battle level rate + live Admin balance).
     pub fn skill_cooldown(&self, id: u32, duration: i64, slot: Option<u8>) -> i64 {
+        if let Some(cd) = self.a(id).kit.skill_cooldown_override(self, id, duration, slot) {
+            return cd;
+        }
+        self.skill_cooldown_base(id, duration, slot)
+    }
+
+    pub fn skill_cooldown_base(&self, id: u32, duration: i64, slot: Option<u8>) -> i64 {
         let mut duration = duration;
         if slot != Some(0) {
             let cd_bal = crate::tank_balance::live_combat_multiplier(
@@ -2385,7 +2462,7 @@ impl Arena {
             critical: crit,
             immune: self.damage_immune(tid, school, now, opt.periodic),
             inverse_armor: opt.inverse_armor
-                || (school == School::Physical && sk.uses_inverse_armor()),
+                || sk.uses_inverse_armor_at(self, src, basic, school, now),
             armor_constant: tk.armor_constant(self, tid),
         };
         let mut amount = (damage_amount(raw, &args) - opt.hp_swap_loss).max(Dec::ZERO);
@@ -2463,6 +2540,17 @@ impl Arena {
             school,
             now,
             floor,
+        );
+        let hit = tk.defer_hit(
+            self,
+            tid,
+            hit,
+            now,
+            src,
+            school,
+            opt.source_generation,
+            opt.resolved.is_some(),
+            opt.credit_override,
         );
         if let Some(prot) = tk.prevent_lethal_hit(self, tid, &hit, now) {
             transfer_packets.extend(prot);
@@ -2664,6 +2752,9 @@ impl Arena {
         } else {
             self.a(tid).kit
         };
+        if tk.dodge_projectile(self, tid, now) {
+            return true;
+        }
         if tk.blocks_projectile(self, tid, src, now) {
             return true;
         }
@@ -2671,6 +2762,15 @@ impl Arena {
             && self.current_flight.as_ref().map_or(false, |f| f.basic)
         {
             return true;
+        }
+        if matches!(self.a(tid).info.tank_id, 10000111 | 10000055)
+            && self.has_buff(tid, 386111, now)
+        {
+            if let Some(fl) = self.current_flight.clone() {
+                if tk.try_reflect_projectile(self, tid, &fl, now) {
+                    return true;
+                }
+            }
         }
         if self.has_buff(tid, 351401, now) && self.a(tid).info.tank_id != 10000118 {
             if let Some(fl) = self.current_flight.clone() {
@@ -2687,17 +2787,17 @@ impl Arena {
 
     pub fn stop_position(&self, id: u32, now: i64, position: Option<P>) -> P {
         let a = self.a(id);
-        let pos = position.unwrap_or_else(|| a.position_at(now));
+        let pos = position.unwrap_or_else(|| self.pos_at(id, now));
         let origin = a.motion.map(|m| m.0).unwrap_or(pos);
         self.clip_motion(origin, pos, now, false)
     }
 
-    pub fn set_motion(
+    pub fn set_motion_f64(
         &mut self,
         id: u32,
         start: P,
         dest: P,
-        speed: i64,
+        speed: f64,
         now: i64,
         kind: u8,
         ignore_walls: bool,
@@ -2715,12 +2815,25 @@ impl Arena {
         };
         let start = self.geometry.clamp_tank_position(start);
         let dest = self.clip_motion(start, dest, now, ignore_walls);
-        let duration = (pyround(dist(start, dest) * 1000.0 / speed.max(1) as f64)).max(1);
+        let duration = (pyround(dist(start, dest) * 1000.0 / speed.max(1.0))).max(1);
         let a = self.am(id);
         a.position = dest;
         a.motion = Some((start, dest, now, now + duration));
         a.motion_kind = kind;
         duration
+    }
+
+    pub fn set_motion(
+        &mut self,
+        id: u32,
+        start: P,
+        dest: P,
+        speed: i64,
+        now: i64,
+        kind: u8,
+        ignore_walls: bool,
+    ) -> i64 {
+        self.set_motion_f64(id, start, dest, speed as f64, now, kind, ignore_walls)
     }
 
     pub fn move_destination(&self, id: u32, start: P, dest: P) -> P {
@@ -3274,7 +3387,17 @@ impl Arena {
         radius: f64,
     ) -> Option<f64> {
         let t = self.a(tid);
-        if let Some(r) = t.map_rect {
+        if let Some(mut r) = t.map_rect {
+            if self.wide_turret_hitbox && t.info.flag("map_turret") {
+                const HALF: f64 = 36.0; // 72×72 body
+                let (cx, cy) = ((r.0 + r.2) / 2.0, (r.1 + r.3) / 2.0);
+                r = (
+                    r.0.min(cx - HALF),
+                    r.1.min(cy - HALF),
+                    r.2.max(cx + HALF),
+                    r.3.max(cy + HALF),
+                );
+            }
             let hit = rect_contact(start, end, [&r], (radius - TANK_CONTACT_RADIUS).max(0.0))?;
             return Some((hit - 1e-7).max(0.0));
         }
@@ -3690,7 +3813,7 @@ impl Arena {
                         && (!self.geometry.can_walk_to(start)
                             || rect_contact(start, start, &water, 35.999).is_some())
                     {
-                        let current = self.a(id).position_at(now);
+                        let current = self.pos_at(id, now);
                         if self.geometry.can_walk_to(current)
                             && rect_contact(current, current, &water, 35.999).is_none()
                         {

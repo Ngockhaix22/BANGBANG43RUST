@@ -550,3 +550,65 @@ fn dump_tank_stats() {
     }
     std::fs::write(outp, serde_json::Value::Object(out).to_string()).unwrap();
 }
+
+/// `skin_effects.translate_packets` (multiplayer): every fighter's skin by actor id, not only
+/// actor 1, plus reviewed NPCs owned by a skinned fighter.
+#[test]
+fn skin_effects_translate_for_every_fighter_and_owned_npc() {
+    use crate::tank_skins::{translate_frames_for_arena, SkinEffectCatalog, SkinEffectSpec};
+    let Some(mut ar) = arena_19() else { return };
+    let s1 = ar.geometry.spawn(1, 0, false);
+    ar.spawn_actor(1, info(101, 10000001, true), 1, s1);
+    ar.spawn_actor(2, info(102, 10000001, false), 2, (s1.0 + 300.0, s1.1));
+    let mut skinned = info(103, 10000001, true);
+    skinned.tank_ext = 777;
+    ar.spawn_actor(3, skinned, 1, (s1.0 + 100.0, s1.1));
+    let mut npc = info(0, 0, false);
+    npc.extra.insert("npc_template".into(), serde_json::json!(5555));
+    npc.extra.insert("owner".into(), serde_json::json!(3));
+    ar.spawn_actor(9, npc, 1, (s1.0 + 120.0, s1.1));
+    let mut spec = SkinEffectSpec { tank_id: 10000001, ..Default::default() };
+    spec.skill.insert(111, 999);
+    spec.npc.insert(5555, 6666);
+    let mut cat = SkinEffectCatalog::default();
+    cat.by_ext.insert(777, spec);
+    // S1583 (skill end): u32 owner, u32 skill id.
+    let pkt = |owner: u32| (1583u16, [owner.to_le_bytes(), 111u32.to_le_bytes()].concat());
+    let out = translate_frames_for_arena(&cat, &ar, 1, vec![pkt(3), pkt(2), pkt(9)]);
+    let skill = |i: usize| u32::from_le_bytes(out[i].1[4..8].try_into().unwrap());
+    assert_eq!(skill(0), 999, "actor 3 wears the skin -> cosmetic id");
+    assert_eq!(skill(1), 111, "actor 2 has no skin -> base id");
+    assert_eq!(skill(2), 999, "npc owned by actor 3 inherits the skin");
+    // Wrong tank for that skin ext -> no translation.
+    ar.am(3).info.tank_id = 10000002;
+    let out = translate_frames_for_arena(&cat, &ar, 1, vec![pkt(3)]);
+    assert_eq!(u32::from_le_bytes(out[0].1[4..8].try_into().unwrap()), 111);
+}
+
+/// Live-only `wide_turret_hitbox`: Stars War turrets (map 19, template 1152/1153) are hit on
+/// their 72×72 body, not only on the 24×24 barrel box; off = Python parity.
+#[test]
+fn stars_war_turret_body_hitbox() {
+    let Some(mut ar) = arena_19() else { return };
+    super::map_objects::install(&mut ar);
+    let tid = *ar
+        .actors
+        .iter()
+        .find(|(_, a)| matches!(a.info.int("npc_template"), 1152 | 1153))
+        .expect("turret on map 19")
+        .0;
+    let r = ar.a(tid).map_rect.unwrap();
+    let (cx, cy) = ((r.0 + r.2) / 2.0, (r.1 + r.3) / 2.0);
+    // Horizontal shot 30 px below the centre: misses the 24×24 box, crosses the 72×72 body.
+    let (s, e) = ((cx - 200.0, cy + 30.0), (cx + 200.0, cy + 30.0));
+    let centre = ((cx - 200.0, cy), (cx + 200.0, cy));
+    let radius = super::geometry::TANK_CONTACT_RADIUS;
+    ar.wide_turret_hitbox = false;
+    assert!(ar.actor_contact(s, e, tid, 0, 0, radius).is_none(), "parity: barrel box only");
+    assert!(ar.actor_contact(centre.0, centre.1, tid, 0, 0, radius).is_some());
+    ar.wide_turret_hitbox = true;
+    assert!(ar.actor_contact(s, e, tid, 0, 0, radius).is_some(), "body hit counts");
+    assert!(ar.actor_contact(centre.0, centre.1, tid, 0, 0, radius).is_some());
+    // Far outside the body still misses.
+    assert!(ar.actor_contact((cx - 200.0, cy + 60.0), (cx + 200.0, cy + 60.0), tid, 0, 0, radius).is_none());
+}

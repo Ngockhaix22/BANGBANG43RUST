@@ -343,3 +343,207 @@
   - Updated `m83_battle_halo.js` to fetch `./m83_battle_halo_catalog.json?v=bb43-halo-2` with `{ cache: 'no-store' }` and removed hardcoded `?v=3/4/5` imports in `m8_ui.js` / `m8_account_ui.js`.
   - Upgraded `Cache-Control` in `preview_proxy.rs` to `no-store, no-cache, must-revalidate, max-age=0` for unversioned overrides & catalogs, and `public, max-age=31536000, immutable` for `?v=ov-` / content-hashed PNGs.
 - **Verification**: 142/142 tests passed, merged via `tools/parallel/merge_from_ag.sh --apply`.
+
+## 2026-12-18 — Fix giữ đủ thành viên phòng Đội Xếp Hạng (5 người) sau trận (local)
+- **Nguyên nhân**:
+  1. `restore_ranked_post_match_room` trước đây chỉ khôi phục từng người một khi bấm `Về phòng`: chủ phòng bấm trước bị rơi vào phòng mới `1/5` (thiếu thành viên), thành viên bấm trước lại chiếm quyền chủ phòng, hoặc nếu `room_of_player` bị clear / trận kết thúc đã set `RoomStatus::Finished` thì thành viên bị rơi vào nhánh `None` → gửi `S1017` đá ra sảnh.
+  2. `broadcast_hall_rooms` / `broadcast_online_presence` / `rank_tick` không bỏ qua phòng `RoomStatus::Finished`, nên khi chủ phòng rời trận trước, các thành viên đang xem bảng tổng kết bị đẩy `S60007` của phòng trận cũ (`phase="waiting"`, `ranked_team=false`).
+  3. `C_EXIT_BATTLE_END` trước đây gửi `S1700` trước `S60007`, làm client chuyển sang màn hình `room` khi `multiplayer.room` vẫn giữ phòng trận cũ.
+- **Đã sửa** (`src/ranked_queue.rs`, `src/lobby.rs`, `src/ws_adapter.rs`, `tests/html5_protocol_tests.rs`):
+  - Lưu `party_host_id` & `party_name` theo `QueueEntry` và `PartyReturnMeta` + `pending_return` + `in_postmatch` trong `RankedReturnStore`.
+  - Khi người đầu tiên của tổ đội bấm `Về phòng`, khôi phục nguyên phòng Đội Xếp Hạng 5 người (`mode=9`, giữ đúng chủ đội gốc) và giữ chỗ sẵn cho toàn bộ thành viên còn online trong tổ đội; thành viên vẫn xem bảng tổng kết bình thường (không bị đẩy `S1700` sớm), khi bấm `Về phòng` sẽ vào đúng phòng đó cùng chủ phòng, gửi `S60007` trước `S1700`.
+  - Bổ sung `LobbyManager::set_room_host`, chặn `rank_queue` khi còn đồng đội ở màn kết quả, bỏ qua broadcast tới peer ở `RoomStatus::Finished`/`in_postmatch`, giữ nguyên hành vi solo `Gia Nhập Nhanh` về sảnh XH.
+- **Kiểm tra**: 144/144 test pass (gồm unit test `ranked_party_post_match_preserves_all_members_and_original_host` + E2E 2 client WS `ranked_party_two_clients_return_to_same_team_room_after_match`). Chưa deploy VPS.
+
+## 2026-12-18 — Fix Dark Knight (10000030) skill E tàng hình & số CD 9007199 (local)
+- **Nguyên nhân**:
+  1. `src/engine/kits/darkknight.rs` (port 1:1 từ Python cũ) gọi `ar.remove_buff(id, 305202, now, false)` mỗi khi bắn/dùng chiêu (`slot != 1`), làm bắn thường cũng mất tàng hình 5s của chiêu E (mất luôn +25% tốc & xuyên 25% giáp).
+  2. Khi E đang tàng hình, server gán `cooldowns[1] = i64::MAX` (chờ hết tàng hình mới bắt đầu hồi 8s) và gửi thẳng `i64::MAX` qua `S1572`, client `combat_state.js` kẹp về `Number.MAX_SAFE_INTEGER` (`9007199254740991`) và `m7_robo_hud.js` hiển thị `9007199...` tràn khỏi ô E.
+- **Đã sửa** (chỉ chỉnh riêng Dark Knight + guard HUD, giữ nguyên nhặt phẩm tàng hình `30105` trên map bắn là mất):
+  - `src/engine/kits/darkknight.rs`: Bỏ xóa buff `305202` khi bắn/dùng chiêu; trong `cooldown()` gửi `0` trên wire khi `raw == i64::MAX` (buff `305204` vẫn khóa ô E bằng icon cấm đỏ, hết 5s tàng hình mới bắt đầu đếm ngược 8s). Bổ sung unit test `dark_knight_e_stealth_persists_when_shooting_and_hides_sentinel_cd`.
+  - `web_override/html5/m7_robo_hud.js`: Ẩn chữ & vòng quay CD khi `remainingMs >= 86_400_000` (sentinel CD tạm dừng).
+- **Kiểm tra**: 145/145 test pass + `node --check m7_robo_hud.js` OK (lưu ý `10000030` cố ý khác hành vi Python gốc theo yêu cầu gameplay của user). Chưa deploy VPS.
+
+## 2026-12-18 — Fix character EXP overflow (146%–149% không lên cấp) & live S85 level/EXP sync
+- **Nguyên nhân**:
+  1. `pve::sweep_stage_v2` (Càn Quét Phó Bản) cộng thẳng `ws["exp"] = prev_exp + exp_gained` vào `worlds.state` mà không qua bảng cấp `CharLevelTemplate_table`, làm EXP vượt >100% (VD: `Lv.12 10170/6800 (149%)`) mà không tự tăng cấp.
+  2. `match_rewards::level_update_packets` (`S85` field `28: level`, `29: exp`) chưa được gửi sau trận (`ws_adapter.rs` `EngineSettled`) hoặc sau càn quét PvE (`preview_proxy.rs` `/api/pve/sweep`), nên thanh cấp/EXP ngoài sảnh không cập nhật trực tiếp.
+- **Sửa đổi**:
+  - `src/pve.rs`: `sweep_stage_v2` gọi `match_rewards::apply_character_exp(c, profile_id, exp_gained)` để tự cộng dồn và lên nhiều cấp đúng bảng `CharLevelTemplate_table`, trả thêm `newLevel`/`newExp`/`leveledUp`.
+  - `src/preview_proxy.rs`: `/api/pve/sweep` đẩy live `S85` (level/EXP), `S1039` (tiền), `S1027` (thể lực), `S1100` (túi đồ) cho client đang online.
+  - `src/ws_adapter.rs`: đẩy live `S85` sau khi kết thúc trận (`EngineSettled`) và gọi `apply_character_exp(c, pid, 0)` ở `C_ENTER` khi đăng nhập để tự động sửa các tài khoản đã bị tràn EXP trước đó (VD: `Lv.12 10170/6800` → `Lv.13 3370/8300`).
+  - `src/match_rewards.rs`: `apply_character_exp` bỏ qua `UPDATE worlds` nếu `gain == 0` và không tràn EXP; thêm unit test `character_exp_rolls_over_levels_and_auto_heals_overflow`.
+- **Kiểm tra**: Toàn bộ 146 bài test Rust đạt (`146 passed, 0 failed, 7 ignored`).
+
+## 2026-12-18 — Profile Chủ Chiến lên hàng đầu + Bảng XH Thường & Bảng XH Tank hiện skin & vòng sáng động như Gara
+- **Profile (`XEM NHÂN VẬT`)**:
+  - `src/preview_proxy.rs` (`observechar.php`): sắp xếp tank **Chủ Chiến** (`(ext_flag & 2) != 0` → fallback `selected_tank_uuid` / `tank_id`) lên vị trí đầu tiên (`index 0`), trả kèm `is_primary`, `ext_flag`, `char_maintank*`, `halo_id`.
+  - `web_override/html5/m84_profile.js`: luôn đưa Chủ Chiến lên hàng đầu, tự chọn mặc định khi đổi hồ sơ, gắn nhãn `Chủ chiến` gọn và render tank + vòng sáng 2 lớp (`haloBehindBody: false`) giống hệt Gara.
+- **Bảng XH Thường (`X.HẠNG` & `QUÂN HÀM`)**:
+  - `src/db.rs` (`list_all_public_hero_rows_with_tank_cnt`): lấy đúng tank **Chủ Chiến** (`ext_flag & 2 != 0`) cùng `level`, `external_id` (skin) và `halo_id` (vòng sáng) thực tế thay vì luôn lấy tank mặc định đầu tiên (`ordinal = 0`); đồng bộ `char_avatar` từ `cosmetic_shop_profile`.
+  - `web_override/html5/m81_profile.js` & `web_override/login_sky.css`: hiển thị tank + skin + vòng sáng 2 lớp (`haloBehindBody: false`, `size: 218`) ở phía trước trên bục (`z-index: 2`) và đẩy avatar nhân vật gọn sang phía sau bên phải (`z-index: 1`) để không che tank và vòng sáng.
+- **Bảng XH Tank (`TANK`)**:
+  - `src/db.rs` (`list_mastery_tanks_catalog` & `tank_mastery_leaderboard`): đọc thêm `level`, `external_id` (skin) và `halo_id` (vòng sáng) từ `garage` của người chơi Top 1 cho từng tank (`top1Level`, `top1ExternalId`, `top1HaloId`).
+  - `web_override/html5/m82_leaderboard.js` & `web_override/login_sky.css`: bỏ `clearEffect: true` và vòng CSS giả `.bb-tm-ring`, render từng ô tank bằng skin + cấp + vòng sáng động thật của Top 1 (`animate: true, haloBehindBody: false`) giống hệt Gara.
+- **Kiểm tra**: `node --check` 3 file JS đạt; toàn bộ **147/147** bài test Rust đạt (`0 failed, 7 ignored`, bao gồm test mới `leaderboard_uses_primary_tank_and_mastery_top1_skin_and_halo`).
+
+## 2026-12-18 — Fix chat thế giới / người ngoài trận lọt vào khung chat trong trận
+- **Nguyên nhân**: `web_override/html5/battle_view.js` (`attachBattleChatBus`) chỉ lọc `m.channel === 'system'` nên mọi tin nhắn `world` (Thế Giới), `guild`, `whisper` từ `fvnChatBus` đều bị đẩy vào `battleChatLog` trong trận đấu.
+- **Sửa đổi**: `web_override/html5/battle_view.js` chỉ nhận kênh `room` / `team`, đối chiếu đúng `roomId` phòng hiện tại và bắt buộc người gửi phải thuộc danh sách `combat.actors` trong trận đấu hiện tại (`fromProfileId` / `accountId` / tên).
+- **Kiểm tra**: `node --check battle_view.js` đạt; đồng bộ sang `D:\BANGBANG_RUST\web_override\html5\battle_view.js`, server local tự cập nhật hash `?v=ov-...` trong `importmap`.
+
+## 2026-12-18 — Banner quảng cáo Discord chạy chữ định kỳ ngoài sảnh
+- Cắt gọn ảnh banner khung vàng xanh trong suốt thành `web_override/promo_banner.webp` (`984×165`, WebP RGBA).
+- Thêm hiệu ứng & trình chạy chữ quảng cáo Discord trong `web_override/ui_polish.css` và `web_override/ui_polish.js`:
+  - Hiển thị gọn ở vùng trời phía trên chính giữa sảnh, tự ẩn khi vào trận / màn đăng nhập / có thông báo admin.
+  - Chu kỳ **60 giây (1 phút) / lần**, mỗi lượt chạy mượt **14 giây** (lượt đầu xuất hiện sau 5 giây khi vào sảnh), xoay vòng 3 nội dung mời vào Discord báo lỗi & nhận Giftcode.
+  - Hiệu ứng trượt bật nhẹ khi xuất hiện, ánh sáng viền vàng dịu, vệt sáng lướt qua khung kính, sao lấp lánh 2 bên, chữ chạy mượt mờ 2 đầu khung, rê chuột tạm dừng để bấm mở link Discord (`https://discord.gg/4USNuXh5R`) và có nút `×` ẩn nhanh.
+- Kiểm tra: `node --check ui_polish.js` đạt; đồng bộ sang `D:\BANGBANG_RUST\web_override\`, kiểm tra HTTP 200 cả 3 asset trên local.
+
+## 2026-12-18 — Fix Trứng Tank Ngẫu Nhiên & Vé Quay 777 rơi vào tab Nguyên Liệu và lỗi không mở được trứng
+- **Nguyên nhân**:
+  1. `match_rewards::container_for` (khi nhận thưởng trận / đổi quà sự kiện) và nhánh fallback của `gacha::open_box_atomic` trả về container `3` (`NGUYÊN LIỆU`) cho các item tuỳ biến chưa có trong `client_ItemTemplate_table` như `2019999` (`Trứng Tank Ngẫu Nhiên`) và `2003171` (`Vé Quay 777`).
+  2. `gacha::open_box_atomic` chỉ kiểm tra và trừ trứng ở container `2` (`VP`), nên trứng đang nằm ở container `3` báo lỗi `"Không đủ số lượng Trứng/Hộp trong Túi để mở."`.
+- **Sửa đổi**:
+  - `src/py_storage.rs`: thêm `must_be_vp_container`, `normalize_misplaced_in_map`, `normalize_misplaced_bag_items` để tự động chuyển toàn bộ Trứng Tank Ngẫu Nhiên (`2019999`), Trứng Tank (`raw_boxes`) và Vé Quay 777 (`2003171`) lỡ nằm ở ngăn `3` (`NGUYÊN LIỆU`) về ngăn `2` (`VP`).
+  - `src/match_rewards.rs`, `src/progression.rs`, `src/gacha.rs`: ép các vật phẩm trên luôn vào ngăn `2` (`VP`); `open_box_atomic` tự chuẩn hóa ngăn `3 → 2` ngay trước khi mở nên trứng nằm sẵn ở `NGUYÊN LIỆU` vẫn mở thành công ngay lập tức.
+  - `src/ws_adapter.rs`: gọi `normalize_misplaced_bag_items` lúc đăng nhập (`C_ENTER`) để tự sửa tài khoản cũ (như `IZ9`).
+- **Kiểm tra**: unit test mới `mystery_egg_in_material_bag_auto_migrates_to_vp_and_opens` cùng toàn bộ 136 lib tests đạt (`0 failed, 7 ignored`).
+
+## 2026-12-18 — Sửa UI bán vật phẩm nhỏ gọn nút 3D + chuyển toàn bộ tiền bán ra thành Bạc
+- **Backend** (`src/boosters.rs`):
+  - `build_economy_quote` (`sell` / `dismantle`): chuyển `currency: "silver"`, đơn giá **100 Bạc / đơn vị** (bán vật phẩm/nguyên liệu) và **1.000 Bạc / trợ thủ** (tách trợ thủ).
+  - `handle_economy_request` (`apply`): cộng tiền vào **`wallet[1]` (Bạc)** thay vì `wallet[0]` (Xu Vàng), đẩy `S1039` cập nhật ví Bạc trực tiếp.
+  - Thêm unit test `sell_item_credits_silver_not_cash` xác nhận Xu Vàng & Xu Khóa không đổi, Bạc tăng đúng `qty * 100`.
+- **Frontend** (`web_override/html5/m81332_economy_protocol.js`, `m81332_economy_ui.js`, `m81332_economy.css`):
+  - Cập nhật validator `validQuote` hỗ trợ `currency: "silver"` (giữ tương thích ngược `"cash"`).
+  - Thiết kế lại hộp thoại bán vật phẩm nhỏ gọn (`max-width: 372px`), khung kính xanh Bang Bang, tiêu đề nổi + nút đóng `×` tròn 3D, bộ chỉnh số lượng 3D (`−`, ô số, `+`, `Tất cả`) cập nhật tổng Bạc tức thì, và toàn bộ nút bấm 3D bóng nổi (`Bán ngay` vàng cam, `Xác nhận bán` xanh lá, `Chọn lại` xanh dương, `Hủy` đỏ).
+- **Kiểm tra**: `node --check` 2 file JS đạt; unit test `sell_item_credits_silver_not_cash` đạt.
+
+## 2026-12-18 — Chế độ chọn bán nhiều vật phẩm cùng lúc + mở rộng thêm 2 trang túi đồ (3 trang = 135 ô)
+- **Mở rộng túi đồ (+2 trang → 3 trang = 135 ô cho cả VP và Nguyên liệu)**:
+  - `web_override/html5/m8_account_ui.js` (`inventoryPage`): nâng sức chứa tối thiểu ngăn `2` (`VP`) và ngăn `3` (`NGUYÊN LIỆU`) từ `45` (1 trang) lên `135` (3 trang `1/3`, `2/3`, `3/3`).
+  - `src/inventory_actions.rs`, `src/login_frames.rs`, `src/match_rewards.rs`: nâng `grocery_capacity` mặc định lên `135` (`grocery_add = 90`) để di chuyển/kéo thả mượt trên cả 3 trang.
+- **Chọn bán nhiều vật phẩm cùng lúc**:
+  - `web_override/html5/m8_account_ui.js` & `web_override/ui_polish.css`: bấm **`BÁN VP`** chuyển sang chế độ chọn nhiều; bấm lần lượt các ô cần bán (kể cả qua nhiều trang) sẽ sáng viền vàng + dấu tick `✓`, kèm thanh xác nhận nhỏ gọn (`Đã chọn N ô`, nút 3D **`Bán (N)`** và **`Hủy`**).
+  - `web_override/html5/m81332_economy_ui.js` & `m81332_economy.css`: hỗ trợ số lượng riêng từng món (`quantities` Map, mặc định chọn cả chồng khi bán nhiều món, kèm nút `− / +` mini từng dòng), cộng tổng Bạc trực tiếp và bán tất cả trong 1 giao dịch nguyên tử `C60004`.
+- **Kiểm tra**: `node --check` đạt; toàn bộ 137/137 lib tests đạt (`0 failed, 7 ignored`).
+
+
+## 2026-12-18 — Đổi nút Zalo trang Login sang Fanpage Facebook (asset 3D đồng bộ 100%)
+- **Asset mới**: vẽ lại `web_override/out/16_btn_fanpage.png` (`376×111` RGBA, supersample 2× LANCZOS) đồng bộ 100% style bóng 3D kẹo với `09_btn_tai_client.png` và `11_btn_discord.png` (viền xanh dương sáng, điểm chói góc trên trái, huy hiệu chữ `f` trắng tròn, chữ `Tham gia / Fanpage` và mũi tên `>`).
+- **Trang Login** (`web_override/login_sky.js`):
+  - Xóa nút `Tham gia Zalo` (`16_btn_zalo.png`), thay bằng nút `Tham gia Fanpage` (`16_btn_fanpage.png?v=1`) trỏ thẳng tới `https://www.facebook.com/profile.php?id=61597325213662`.
+  - Cập nhật nội dung modal "Quên mật khẩu?" từ `Discord hoặc Zalo` sang `Discord hoặc Fanpage`.
+- **Kiểm tra**: `node --check` đạt; kiểm tra thực tế trên Chrome tại `http://127.0.0.1:8080/html5/` xác nhận hiển thị sắc nét cả 3 nút (`Tải Client`, `Tham gia Discord`, `Tham gia Fanpage`), `zaloCount === 0`, đúng link Facebook và `0` lỗi console.
+
+
+## 2026-12-18 — Kiểm tra toàn bộ 96 tank & fix triệt để mọi lỗi tank/skin bị tàng hình (Gara + trong trận)
+- **Nguyên nhân đã phát hiện**:
+  1. **Tranh chấp DOM node trong Skin Gallery (`m8_garage.js`)**: 41 thẻ skin trùng `externalId` dùng chung key cache `this.portraits`, khiến thẻ thứ 2 kéo mất node ảnh của thẻ thứ 1 → bệ xanh trống trơn (đúng lỗi `Thạch Sanh 2` bị tàng hình).
+  2. **Bảng tiến hóa cấp tank (`tank_level_evolution.js` & `src/tank_skins.rs`)**:
+     - 13 tank dùng `base` externalId không tồn tại trong HUD & battle catalog (`Groot 483→833`, `Minion 10504→10711`, `Thạch Sanh 452→453`, `Na Tra 641→642`, `Gia Cát Lượng 661→662`, `Natsu 721→722`, `Kirito 781→782`, `Tư Mã Ý 867→868`, `Ngưu Ma Vương 823→824`, `Hỏa Thần 870→871`, `Hikari 864→865`, `Thạch Thần 880→881`, `Tsubasa 886→887`).
+     - 15 tank trùng `lv4 == lv5` dù có sẵn hình bậc II hợp lệ (`Thạch Sanh 454/455`, `Người Sói 244/245`, `Lữ Bố 574/575`, `Kaneki 584/585`, `Zoro 594/595`, `Thủy Tinh 614/615`, `Doraemon 624/625`, `Doctor Strange 652/653`, `Kurumi 772/773`, `Hoa Mộc Lan 812/813`, `Sniper 818/819`, `Elsa 862/863`, `Chu Du 890/891`, `Night Wing 896/897`, `Daredevil 899/900`), cộng các tank 1 hình thái (`10000116..10000121`) sinh thẻ lặp.
+  3. **Skin lỗi catalog (`m85_tank_ui.js`)**: `Fire Dance (Điêu Thuyền)` (`2907415`) dùng `candidate.externalId = 10701` (rỗng) thay vì `definition.externalId = 3007415`; 2 skin chưa có asset (`Xe Bí Ngô II 10701`, `Xạ Thủ Bóng Đêm 10648`) hiện thẻ rỗng khi chưa sở hữu.
+  4. **Lưới an toàn trong trận (`tank_appearance.js`, `m6_assets.js`)**: nếu `externalId` bị hỏng/cũ trong DB hoặc buff biến hình type 55 trỏ tới ID thiếu (vd buff `410111 → 10721`), `actorAppearance` trả về `null` làm tank tàng hình hoàn toàn.
+- **Đã sửa & đồng bộ**:
+  - `web_override/html5/tank_level_evolution.js`, `m8_garage.js`, `m85_tank_ui.js`, `m8_assets.js`, `tank_appearance.js`, `m6_assets.js`.
+  - `src/tank_skins.rs` (đồng bộ `EVOLUTION_RULES`, thêm `sanitize_external_id` + unit test `evolution_rules_have_no_duplicate_or_known_broken_externals`), `src/db.rs` (tự động sanitize `external_id` hỏng cũ khi đọc DB), `src/lobby.rs` (bot fallback an toàn).
+- **Kiểm tra**: `node --check` 6/6 file JS đạt; `cargo test --lib` đạt **138/138** (`0 failed, 7 ignored`); quét trực tiếp trên Chrome toàn bộ **96 tank × 6 cấp + 415 thẻ skin**: `missingHudCount = 0`, `missingBattleCount = 0`, `dupLevelLooksCount = 0`, `legacyFailuresCount = 0`, `buff410111Visible = true`, `all96SceneDepsSupported = true`; chụp kiểm tra trực quan Gara **Thạch Sanh / Thạch Sanh 2 / Thạch Sanh 3** hiển thị đủ cả 3 hình.
+
+
+## 2026-12-18 — Chuyển Thông Báo Toàn Server của Admin sang chạy trên dải banner vàng chữ chạy
+- **Frontend**:
+  - `web_override/html5/fvn_events.js` (`handleServerAnnouncement`): chuyển banner thông báo Admin sang dùng chung khung `promo_banner.webp?v=2` + hiệu ứng ánh sáng/lấp lánh + chữ chạy marquee mượt theo độ dài câu (`THÔNG BÁO ADMIN` nhãn đỏ-vàng 3D), giữ nguyên âm thanh chuông báo, không có nút `×`, không chặn click (`pointer-events: none`), tự tạm ẩn quảng cáo Discord khi Admin phát thông báo để không chồng lên nhau.
+  - `web_override/ui_polish.css`: thêm style `.bb-srv-notify.bb-promo-ticker.is-admin` (`z-index: 2147482500`, lặp marquee suốt thời lượng Admin cấu hình, hiển thị xuyên suốt Sảnh, Phòng & Trong Trận).
+- **Kiểm tra**: `node --check` đạt; kiểm tra thực tế trên Chrome tại `http://127.0.0.1:8080/html5/` xác nhận `promoBefore: true -> promoAfter: false`, banner Admin hiển thị chuẩn giữa màn hình, `0` lỗi console.
+- **Fix bổ sung SSE phía Rust (`src/chat.rs`, `src/admin_center.rs`, `src/preview_proxy.rs`)**:
+  - Trước đó `/api/chat/stream` chưa phát `event: announcement` trong vòng lặp SSE và gói `init` gửi chuỗi thô thay vì object `{ id, text, durationSec, sound, expiresMs }`.
+  - Đã thêm `ServerAnnouncement` + `set_announcement_full` / `get_active_announcement` trong `src/chat.rs` (kèm unit test `server_announcement_lifecycle_tracks_seq_and_clear`), nối `admin_center.rs` và phát `event: announcement` theo thời gian thực qua `/api/chat/stream` (kể cả khi tắt hoặc hết hạn).
+  - Kiểm thử end-to-end thật (`POST /api/admin-center/broadcast` → SSE → tự bật trên Chrome, `POST /api/admin-center/broadcast/clear` → tự tắt ngay), `0` lỗi console.
+
+
+## 2026-12-18 — Deploy toàn bộ thay đổi mới nhất lên VPS (`bangbang43.space`)
+- **Pre-check**: `cargo test --lib` tại `D:\BANGBANG_RUST` đạt **139/139** (`0 failed, 7 ignored`).
+- **Triển khai**:
+  - Cập nhật `tools/deploy_vps.sh` bổ sung đầy đủ 8 file HTML5 override mới vào block proxy nginx (`m81332_economy.{css,protocol.js,ui.js}`, `m81_profile.js`, `m82_leaderboard.js`, `m84_profile.js`, `m85_tank_ui.js`, `tank_appearance.js`).
+  - Upload `web_override/out/16_btn_fanpage.png` + 38 file thay đổi (Rust + `web_override`), backup nóng DB VPS (`bangbang_pre_deploy_20261218_175346.sqlite3`), build release & restart `bangbang.service`, reload `nginx`.
+- **Xác minh thực tế trên `https://bangbang43.space`**: `bangbang.service` & `nginx` đều `active`; 14/14 route công khai mới (`16_btn_fanpage.png`, `promo_banner.webp`, `login_sky.js`, `ui_polish.*`, `tank_appearance.js`, `m85_tank_ui.js`, `m81332_economy.*`, `m82_leaderboard.js`, `m84_profile.js`, `fvn_events.js`) trả **HTTPS 200** và đúng nội dung override mới.
+
+
+## 2026-12-18 — Fix lag / đơ trình duyệt khi mở Bảng Anh Hùng (tab TANK / QUÂN HÀM) & Hồ Sơ + deploy VPS (2s)
+- **Nguyên nhân**:
+  1. Tab **TANK** (`web_override/html5/m82_leaderboard.js`) tạo cùng lúc **96 portrait có `animate: true`** cho toàn bộ danh sách 96 tank, khởi chạy hàng chục player Ruffle/SWF WebAssembly + 96 vòng `requestAnimationFrame` cùng lúc.
+  2. `m8_account_ui.js` (`render` / `dispose`) và `m84_profile.js` thay DOM (`replaceChildren` / `node.remove`) mà không gọi `.dispose()` trên `.m8-portrait`, làm rò rỉ vĩnh viễn Ruffle players & animation loops mỗi lần đổi tab hoặc bấm dòng → đơ trình duyệt.
+- **Đã sửa & deploy VPS (`2s`, không cần restart server)**:
+  - `m82_leaderboard.js`: chỉ chạy animation cho **1 tank đang chọn** (`animate: isSelected, preferNative: false`), các ô thumbnail 90px còn lại dùng ảnh tĩnh + `loading="lazy"`.
+  - `m8_account_ui.js`: luôn gọi `p.dispose?.()` cho toàn bộ `.m8-portrait` cũ trước `replaceChildren` và khi đóng modal `dispose()`.
+  - `m84_profile.js` & `m81_profile.js`: dọn `.dispose()` khi cuộn danh sách tank Hồ Sơ, thumbnail 60px dùng `animate: false`, preview lớn dùng `preferNative: false` (sprite HTML5 24 FPS mượt thay vì khởi tạo Ruffle WASM mỗi lần click dòng).
+
+
+## 2026-12-18 — Fix nguyên liệu nâng tank & chip/đá nâng trợ thủ rơi nhầm tab VP (container 2) + tự động chuyển về tab Nguyên Liệu (container 3)
+- **Nguyên nhân**:
+  - `admin_center.rs` (thêm vật phẩm vào Shop) mặc định `containerType = 2`, và `db.rs::buy_shop_offer` tin `offer.container_type > 0` trước khi tra `client_ItemTemplate_table.nContType`, khiến nguyên liệu nâng tank (`3000001..3000006`, đá, sao, mảnh...) và chip/tinh thể/dung dịch/đá trợ thủ (`3700001..`, `3800001..`, `3900001..`, `4000001`) mua từ Shop rơi vào tab **VP (`2`)**.
+  - `boosters.rs` chỉ đọc chip & nguyên liệu nâng trợ thủ từ tab **NGUYÊN LIỆU (`3`)**, nên không nâng cấp trợ thủ được khi nguyên liệu bị kẹt ở tab `VP`.
+- **Đã sửa (local — chưa restart VPS)**:
+  - `src/py_storage.rs`: thêm `canonical_item_container(conn, item_id, fallback)` (tra chuẩn `client_ItemTemplate_table.nContType`, giữ nguyên Trứng Tank `2019999` / Vé Quay `2003171` / Rương mở được ở tab `2`, Phiếu Skin SSS `3000952` & toàn bộ nguyên liệu tank/trợ thủ ở tab `3`). Nâng cấp `normalize_misplaced_bag_items` tự động sửa **2 chiều** khi đăng nhập (`C_ENTER`): rương/trứng/vé quay bị nhầm ở `3 → 2`, và toàn bộ nguyên liệu tank/trợ thủ bị kẹt ở `2 → 3`.
+  - `src/db.rs` (`buy_shop_offer`), `src/admin_center.rs` (thêm/bulk-add Shop), `src/progression.rs` (`grant_item`), `src/gacha.rs` (`open_box_atomic`): đều dùng `canonical_item_container` thống nhất.
+  - `src/boosters.rs`: tự chạy `normalize_misplaced_bag_items` trước các thao tác cho ăn / nâng bậc / tăng sao / chuyển đổi trợ thủ và đồng bộ `S1100` cho cả container `[2, 3, 5]`.
+- **Kiểm tra**: thêm unit test `normalize_misplaced_bag_items_sorts_materials_to_3_and_eggs_to_2`; toàn bộ **140/140** lib tests đạt (`0 failed, 7 ignored`); đã build bản release local và khởi động server local `http://127.0.0.1:8080/`.
+- **Deploy VPS (`bangbang43.space`)**: tải 6 file Rust (`py_storage.rs`, `db.rs`, `admin_center.rs`, `progression.rs`, `gacha.rs`, `boosters.rs`), backup nóng DB `bangbang_pre_deploy_20261218_190722.sqlite3`, build release + restart `bangbang.service` thành công (`active`, `HEALTH_OK 200 /html5/`).
+
+## 2026-12-19 — Mobile performance, Gift Code keyboard, original snowy lobby HUD & Thach Sanh Space wall-pierce
+- Fixed Thạch Sanh Space-enhanced arrows (`338311` Xuyên Tâm Tiễn) in `src/engine/kits/thachsanh.rs` (`through_walls: true`, skipping inner wall stop in `flight()`) while keeping normal arrows (`338100`) blocked by walls; added unit test (`141 passed, 0 failed`).
+- Fixed mobile virtual keyboard dismissal on Gift Code / event modal inputs in `web_override/html5/fvn_events.js` (`rescaleModalViewport()` in place instead of `renderModal()` destroying DOM on `resize`).
+- Restored original snowy glossy lobby bottom HUD bar on mobile (`web_override/mobile_hud.css`, `web_override/mobile_hud.js`).
+- Integrated mobile battle optimizations (`web_override/mobile_hud.js`, `battle_loading.js`, `html5/battle_input.js`, `html5/battle_view.js`, `html5/m6_assets.js`, `html5/m7_robo_hud.js`, `html5/m8_assets.js`) eliminating forced synchronous layouts (`getBoundingClientRect` / `getClientRects` → 0/3s), background loading canvas loop, and ~77% DOM mutations; added `battle_input` to `tools/deploy_vps.sh` nginx proxy rules.
+
+### 2026-12-19 — Deploy VPS (assets-only, 0 downtime): Mobile MOBA HUD, Custom Layout Editor & Crowded-Fight Target Lock
+- **Merged AG -> Main (`merge_from_ag.sh --apply`) & Deployed (`tools/deploy_vps.sh`, 2s, ZERO Rust rebuild / ZERO restart)**:
+  - `web_override/mobile_hud.js`
+  - `web_override/mobile_hud.css`
+  - `web_override/html5/battle_input.js`
+- **Changes live on `https://bangbang43.space`**:
+  - Floating dynamic left-corner joystick (`.bb-mob-joy-zone`), compact attack button (`74x74`), circular `✕` cancel button, respawn banner repositioned near HP bar.
+  - Dedicated 3D `📱 Mobile` tab in Settings + full-screen drag-and-drop Custom HUD Layout Editor (`localStorage`, live real-time CSS updates without reload).
+  - Wild Rift MOBA aiming & crowded-fight target lock: 5-slot stable concentric portrait arc (`.bb-mob-tlock`), locked-target priority for both basic attacks and point/selected skills (`forcedTargetId` in `BattleInput.sendCast`), clean click-to-shoot preservation for direct canvas taps.
+- **Verified**: `node --check` passed; 4/4 live HTTPS asset checks `200 OK` with `no-store` cache headers and updated markers confirmed.
+
+### 2026-12-19 — Deploy VPS (assets-only, 0 downtime): Fix Mobile Cooldown Display & OOM/Auto-Reload Prevention
+- **Merged AG -> Main (`merge_from_ag.sh --apply`) & Deployed (`tools/deploy_vps.sh`, 2s, ZERO Rust rebuild / ZERO restart)**:
+  - `web_override/mobile_hud.css`
+  - `web_override/mobile_hud.js`
+  - `web_override/anti_devtools.js`
+  - `web_override/html5/m6_assets.js`
+  - `web_override/html5/battle_view.js`
+- **Changes live on `https://bangbang43.space`**:
+  - Centered mobile `.m7-skill-time` cooldown text (`100% × 100%`), brightened text by scoping `:disabled` grayscale filter to `.m7-skill-icon` only, high-contrast radial `.m7-skill-clock`, moved `.m7-skill-count`/`.m7-skill-charge-ring` inside circular rim, `object-fit: contain` for lock/ban icons.
+  - Reduced mobile OOM/reload risk: lowered decoded image budget (`144 MB` iOS / `184 MB` Android), cleared `image.src = ''` on eviction, capped mobile GPU prewarm (`64 MB`), mobile DPR (`1.35×`), and `aimCanvas` DPR (`1.25×`, shrunk to `1×1` outside battle), and skipped `anti_devtools.js` `checkDebuggerTiming()` on touch/mobile devices to prevent >500ms GC stalls from false-tripping F12 reload lockouts.
+- **Verified**: `node --check` passed; 5/5 live HTTPS checks `200 OK` with updated markers confirmed.
+
+### 2026-12-19 — Hotfix VPS (assets-only, 0 downtime): Fix Mobile 95% Loading Stall & Fixed 5-Slot Target Lock
+- **Deployed ONLY 3 asset files (`tools/deploy_vps.sh`, 2s, ZERO Rust rebuild / ZERO restart; tank-primary sync in `src/ws_adapter.rs` kept in AG for later)**:
+  - `web_override/html5/m6_assets.js`: restored mobile `maxDecodedBytes` to `288 MB` and ensured pinned required scene assets (`pinnedUrls`) never throw `decoded_memory_limit` to stall 5v5 loading at 78%/95%.
+  - `web_override/mobile_hud.js` & `web_override/mobile_hud.css`: permanent per-match fixed 5-slot enemy target-lock positions (`[data-slot="0".."4"]`) so hiding enemies 2 & 4 never shifts enemies 3 & 5 out of place.
+- **Verified**: `node --check` passed; 3/3 live HTTPS checks `200 OK` with updated markers confirmed.
+
+
+### 2026-12-21 — Port 13 Tank Kits (Batch 1 + Batch 2, 78/97 → 91/97) — 100% Byte-Identical
+- **Core engine hooks (`src/engine/arena.rs`, `src/engine/kits/mod.rs`, `src/engine/kits/pea.rs`, `src/engine/kits/sniper.rs`)**:
+  - Added `uses_inverse_armor_at`, `clear_hidden_traps`, `try_reflect_projectile`, `dodge_projectile`, `restore_hp_scale`, `defer_heal`, `defer_hit`, `skill_cooldown_override`, `position_override` + `Arena::pos_at`, `Arena::set_motion_f64`, `Arena::erase_enemy_bullets`, `Arena::pk_finished`.
+- **13 Tank IDs ported & verified 3/3 `identical` (`script2` A, `script2` B, `script5` — 39/39 runs)**:
+  1. `10000118` Giao Long (`src/engine/kits/zoro.rs`): `366/366`, `445/445`, `896/896`
+  2. `10000119` Xích Lôi Ma Thần (`src/engine/kits/zoro.rs`): `629/629`, `445/445`, `945/945`
+  3. `10000104` Falcon (`src/engine/kits/falcon.rs`): `756/756`, `498/498`, `1294/1294`
+  4. `10000107` Hikari (`src/engine/kits/hikari.rs`): `682/682`, `457/457`, `1025/1025`
+  5. `10000111` Tsubasa (`src/engine/kits/tsubasa.rs`): `511/511`, `433/433`, `832/832`
+  6. `10000103` Ox / Ngưu Ma Vương (`src/engine/kits/ox.rs`): `659/659`, `609/609`, `1210/1210`
+  7. `10000102` Saitama (`src/engine/kits/saitama.rs`): `405/405`, `587/587`, `950/950`
+  8. `10000115` Daredevil (`src/engine/kits/daredevil.rs`): `643/643`, `627/627`, `1526/1526`
+  9. `10000114` NightWing (`src/engine/kits/nightwing.rs`): `776/776`, `478/478`, `1295/1295`
+  10. `10000108` Shadowblade (`src/engine/kits/shadowblade.rs`): `728/728`, `546/546`, `1141/1141`
+  11. `10000048` Assassin (`src/engine/kits/assassin.rs`): `854/854`, `484/484`, `981/981`
+  12. `10000109` StoneGod (`src/engine/kits/stonegod.rs`): `676/676`, `522/522`, `1101/1101`
+  13. `10000105` FireGod (`src/engine/kits/firegod.rs`): `665/665`, `468/468`, `1032/1032`
+- **Test update (`src/gacha.rs`)**: Updated `open_box_works_on_py_storage_inventory_and_preserves_wallet` now that Giao Long (`10000118` / egg `2009308`) is ported and opens cleanly while preserving wallet.
+- **Verified**: All 167/167 Rust tests pass + full combat byte-diff suite (`10000001`, all 89 untouched/new kits, bot diff `3830/3830` identical; only the 2 intentional user-requested gameplay overrides `10000030` Dark Knight & `10000063` Thạch Sanh differ from legacy Python). Merged into `D:\BANGBANG_RUST` (6 remaining Batch 3 WIP kits stashed in scratch for next batch).

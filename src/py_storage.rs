@@ -193,6 +193,107 @@ pub fn add_item_to_container(
     write_inventory(conn, profile_id, &containers)
 }
 
+/// Items that must ALWAYS reside in container `2` (`VP` / Vật phẩm) — never in container `3` (`NGUYÊN LIỆU`).
+pub fn must_be_vp_container(item_id: u64) -> bool {
+    if item_id == crate::gacha::MYSTERY_TANK_EGG_ID as u64
+        || item_id == crate::chill_event::CHILL_TICKET_ITEM_ID
+    {
+        return true;
+    }
+    crate::shop::ShopCatalog::shared()
+        .raw_boxes
+        .contains_key(&item_id.to_string())
+}
+
+/// Resolves the canonical inventory container (`2`=VP, `3`=NGUYÊN LIỆU, `4`=Avatar, `5`=Trợ thủ,
+/// `6`=Skin, `7`=Phông nền, `9`=Hào quang, `10`=Pha lê) from `client_ItemTemplate_table`.
+/// `must_be_vp_container` items (Mystery Egg, Spin Ticket, openable boxes) always stay in container `2`.
+pub fn canonical_item_container(conn: &Connection, item_id: u64, fallback: u32) -> u32 {
+    if item_id == 0 {
+        return fallback;
+    }
+    if crate::player_loadout::CUSTOM_HALOS.contains(&(item_id as u32)) {
+        return 9;
+    }
+    if must_be_vp_container(item_id) {
+        return 2;
+    }
+    if item_id == crate::tank_skins::SKIN_TICKET_SSS_ID as u64 {
+        return 3;
+    }
+    conn.query_row(
+        "SELECT CAST(nContType AS INTEGER) FROM client_ItemTemplate_table WHERE nItemId = ?1 ORDER BY _ordinal DESC LIMIT 1",
+        rusqlite::params![item_id.to_string()],
+        |r| r.get::<_, i64>(0),
+    )
+    .ok()
+    .filter(|&c| matches!(c, 1..=10))
+    .map(|c| c as u32)
+    .unwrap_or(fallback)
+}
+
+/// Moves any openable eggs/boxes or tickets accidentally placed in container `"3"` (`NGUYÊN LIỆU`)
+/// into container `"2"` (`VP`) in-place. Returns `true` if anything moved.
+pub fn normalize_misplaced_in_map(containers: &mut Map<String, Value>) -> bool {
+    let mut moved: Vec<(u64, i64)> = Vec::new();
+    if let Some(arr) = containers.get_mut("3").and_then(|v| v.as_array_mut()) {
+        arr.retain(|it| {
+            let tid = int(it, "template_id").max(0) as u64;
+            let cnt = int(it, "count");
+            if cnt > 0 && must_be_vp_container(tid) {
+                moved.push((tid, cnt));
+                false
+            } else {
+                true
+            }
+        });
+    }
+    if moved.is_empty() {
+        return false;
+    }
+    for (tid, cnt) in moved {
+        add_item(containers, tid, 2, cnt, "migrate");
+    }
+    true
+}
+
+/// Bidirectional auto-heal using `client_ItemTemplate_table`:
+/// - Moves openable eggs/boxes/tickets accidentally placed in `"3"` (`NGUYÊN LIỆU`) -> `"2"` (`VP`).
+/// - Moves tank/booster upgrade materials (`nContType = 3`, e.g. armor shards, gems, booster chips/crystals/stones)
+///   accidentally placed in `"2"` (`VP`) -> `"3"` (`NGUYÊN LIỆU`) so Tank & Booster upgrades work properly.
+/// Zero DB writes when already clean.
+pub fn normalize_misplaced_bag_items(conn: &Connection, profile_id: u64) -> Result<bool, String> {
+    let Some(mut containers) = read_inventory(conn, profile_id) else {
+        return Ok(false);
+    };
+    let mut changed = normalize_misplaced_in_map(&mut containers);
+    let mut moved_to_mat: Vec<(u64, i64)> = Vec::new();
+    if let Some(arr) = containers.get_mut("2").and_then(|v| v.as_array_mut()) {
+        arr.retain(|it| {
+            let tid = int(it, "template_id").max(0) as u64;
+            let cnt = int(it, "count");
+            if cnt > 0 && !must_be_vp_container(tid) && canonical_item_container(conn, tid, 2) == 3
+            {
+                moved_to_mat.push((tid, cnt));
+                false
+            } else {
+                true
+            }
+        });
+    }
+    if !moved_to_mat.is_empty() {
+        for (tid, cnt) in moved_to_mat {
+            add_item(&mut containers, tid, 3, cnt, "migrate-mat");
+        }
+        changed = true;
+    }
+    if !changed {
+        return Ok(false);
+    }
+    write_inventory(conn, profile_id, &containers)?;
+    Ok(true)
+}
+
 /// Total quantity of `item_id` across all containers (or a specific container).
 pub fn count_item(conn: &Connection, profile_id: u64, item_id: u64, container: Option<u32>) -> i64 {
     let Some(containers) = read_inventory(conn, profile_id) else {
@@ -314,5 +415,69 @@ mod tests {
         assert_eq!(aggregate(&inv), vec![(2005018, 2, 3), (3000006, 3, 20)]);
         write_inventory(&conn, 7, &inv).unwrap();
         assert_eq!(read_inventory(&conn, 7).unwrap(), inv);
+    }
+
+    #[test]
+    fn normalize_misplaced_bag_items_sorts_materials_to_3_and_eggs_to_2() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute(
+            "CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "CREATE TABLE client_ItemTemplate_table (_ordinal INTEGER, nItemId TEXT, nContType TEXT)",
+            [],
+        )
+        .unwrap();
+        for (ord, id, ct) in [
+            (1, "3000001", "3"), // tank armor shard
+            (2, "3000006", "3"), // volfram lv6
+            (3, "3700001", "3"), // booster EXP chip
+            (4, "3800001", "3"), // booster crystal
+            (5, "3900001", "3"), // booster rate fluid
+            (6, "4000001", "3"), // booster aptitude stone
+            (7, "8000006", "2"), // pve sweep ticket (VP)
+            (8, "2003171", "3"), // spin ticket -> forced VP by must_be_vp_container
+        ] {
+            conn.execute(
+                "INSERT INTO client_ItemTemplate_table VALUES(?1, ?2, ?3)",
+                rusqlite::params![ord, id, ct],
+            )
+            .unwrap();
+        }
+        // Misplace materials into container 2 (VP) and eggs/tickets into container 3 (NGUYÊN LIỆU)
+        let mut inv = Map::new();
+        add_item(&mut inv, 3000001, 2, 100, "bug");
+        add_item(&mut inv, 3000006, 2, 50, "bug");
+        add_item(&mut inv, 3700001, 2, 20, "bug");
+        add_item(&mut inv, 3800001, 2, 15, "bug");
+        add_item(&mut inv, 3900001, 2, 10, "bug");
+        add_item(&mut inv, 4000001, 2, 5, "bug");
+        add_item(&mut inv, 8000006, 2, 7, "ok");
+        add_item(&mut inv, crate::gacha::MYSTERY_TANK_EGG_ID as u64, 3, 2, "bug");
+        add_item(&mut inv, crate::chill_event::CHILL_TICKET_ITEM_ID, 3, 4, "bug");
+        write_inventory(&conn, 42, &inv).unwrap();
+
+        assert!(normalize_misplaced_bag_items(&conn, 42).unwrap());
+        // Must be strictly idempotent on second run (zero ping-pong)
+        assert!(!normalize_misplaced_bag_items(&conn, 42).unwrap());
+
+        assert_eq!(count_item(&conn, 42, 3000001, Some(3)), 100);
+        assert_eq!(count_item(&conn, 42, 3000001, Some(2)), 0);
+        assert_eq!(count_item(&conn, 42, 3000006, Some(3)), 50);
+        assert_eq!(count_item(&conn, 42, 3700001, Some(3)), 20);
+        assert_eq!(count_item(&conn, 42, 3800001, Some(3)), 15);
+        assert_eq!(count_item(&conn, 42, 3900001, Some(3)), 10);
+        assert_eq!(count_item(&conn, 42, 4000001, Some(3)), 5);
+        assert_eq!(count_item(&conn, 42, 8000006, Some(2)), 7);
+        assert_eq!(
+            count_item(&conn, 42, crate::gacha::MYSTERY_TANK_EGG_ID as u64, Some(2)),
+            2
+        );
+        assert_eq!(
+            count_item(&conn, 42, crate::chill_event::CHILL_TICKET_ITEM_ID, Some(2)),
+            4
+        );
     }
 }

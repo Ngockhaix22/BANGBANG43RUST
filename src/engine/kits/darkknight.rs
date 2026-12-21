@@ -152,7 +152,12 @@ impl Kit for DarkKnight {
     }
 
     fn cooldown(&self, ar: &Arena, id: u32, slot: u8, _changed: bool) -> Packet {
-        let mut b = props(slot_id(slot), slot, -1, ar.a(id).cooldowns.get(&slot).copied().unwrap_or(0).max(0) as u64, 0);
+        let raw = ar.a(id).cooldowns.get(&slot).copied().unwrap_or(0);
+        // While E stealth is active, server stores `i64::MAX` as an ending-based CD sentinel
+        // (buff 305204 seals slot 1 with the red lock icon). Send `0` on wire so the client
+        // never displays `Number.MAX_SAFE_INTEGER` (9007199...) before the 8s CD begins.
+        let wire_end = if raw == i64::MAX { 0u64 } else { raw.max(0) as u64 };
+        let mut b = props(slot_id(slot), slot, -1, wire_end, 0);
         b.extend_from_slice(&id.to_le_bytes());
         Packet::new(1572, b)
     }
@@ -321,7 +326,10 @@ impl Kit for DarkKnight {
             return vec![];
         }
         let pen = if ar.has_buff(id, 305201, now) { dl(".25") } else { Dec::ZERO };
-        let mut packets = if slot != 1 { ar.remove_buff(id, 305202, now, false) } else { vec![] };
+        // Dark Knight's E stealth (305202) stays active while firing/casting skills so his
+        // 5s stealth + 25% speed + 25% armor-pen window works as described (only map pickup
+        // stealth breaks on attack).
+        let mut packets = Vec::new();
         let power = ar.combat_stat(id, "iAttack", now);
         if slot == 1 {
             ar.am(id).cooldowns.insert(1, i64::MAX);
@@ -396,5 +404,99 @@ impl Kit for DarkKnight {
         }
         packets.push(self.cooldown(ar, id, slot, false));
         packets
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::arena::{Arena, Info};
+    use super::super::super::geometry::BattleMap;
+    use super::super::super::protocol::W;
+
+    fn make_dark_knight_arena() -> (Arena, u32, u32) {
+        let conn = rusqlite::Connection::open("data/bangbang_test.sqlite3").expect("test db");
+        let _ = super::super::super::data::init(&conn);
+        let geom = BattleMap::load(&conn, 4).expect("map 4");
+        let mut ar = Arena::new(1, geom, 1000);
+        let dk = ar.spawn_actor(
+            101,
+            Info {
+                acct_id: 101,
+                name: "DK".into(),
+                tank_id: 10000030,
+                tank_level: 5,
+                human: true,
+                in_room: true,
+                ..Default::default()
+            },
+            1,
+            (400.0, 400.0),
+        );
+        let enemy = ar.spawn_actor(
+            102,
+            Info {
+                acct_id: 102,
+                name: "Enemy".into(),
+                tank_id: 10000001,
+                tank_level: 5,
+                human: true,
+                in_room: true,
+                ..Default::default()
+            },
+            2,
+            (650.0, 400.0),
+        );
+        (ar, dk, enemy)
+    }
+
+    fn c503(scene_id: u32, target: u32, slot: u8, x: i16, y: i16) -> Vec<u8> {
+        W::default().u32(scene_id).u32(target).u8(slot).i16(x).i16(y).done()
+    }
+
+    #[test]
+    fn dark_knight_e_stealth_persists_when_shooting_and_hides_sentinel_cd() {
+        let (mut ar, dk, _enemy) = make_dark_knight_arena();
+        let t0 = 10_000i64;
+
+        // 1. Cast E (slot 1): enters 5s stealth (305202 + 305201..305205) and wire S1572 end == 0 (not i64::MAX)
+        let cast_e = ar.handle(dk, 503, &c503(1, 0, 1, 400, 400), t0);
+        assert!(ar.has_buff(dk, 305202, t0), "must gain stealth buff 305202");
+        assert!(ar.has_buff(dk, 305201, t0), "must gain armor-pen buff 305201");
+        assert!(ar.has_buff(dk, 305204, t0), "must gain E-seal buff 305204");
+        assert_eq!(ar.a(dk).cooldowns.get(&1).copied(), Some(i64::MAX));
+
+        // Verify wire S1572 for slot 1 encodes end_time == 0 (not i64::MAX -> 9007199...)
+        let s1572_e = cast_e
+            .iter()
+            .find(|p| p.mid == 1572 && p.body.len() >= 19 && p.body[4] == 1)
+            .expect("must emit S1572 for slot 1");
+        let wire_end = u64::from_le_bytes(s1572_e.body[7..15].try_into().unwrap());
+        assert_eq!(wire_end, 0, "ending-based stealth CD must send 0 on wire, not i64::MAX");
+
+        // 2. Shoot basic attack (slot 0) while stealthed -> MUST remain stealthed!
+        let t1 = t0 + 500;
+        let _ = ar.handle(dk, 503, &c503(1, 0, 0, 650, 400), t1);
+        assert!(ar.has_buff(dk, 305202, t1), "shooting basic attack must NOT break Dark Knight E stealth");
+        assert!(ar.has_buff(dk, 305201, t1), "25% armor pen buff must remain active while shooting");
+
+        // 3. Cast R (slot 10) while stealthed -> MUST remain stealthed!
+        let t2 = t0 + 1200;
+        let _ = ar.handle(dk, 503, &c503(1, 0, 10, 650, 400), t2);
+        assert!(ar.has_buff(dk, 305202, t2), "casting R must NOT break Dark Knight E stealth");
+
+        // 4. Map stealth pickup (30105) MUST STILL break when shooting!
+        let _ = ar.buff(dk, 30105, t2 + 100, None, Some(10_000), None, false);
+        assert!(ar.has_buff(dk, 30105, t2 + 100));
+        let _ = ar.handle(dk, 503, &c503(1, 0, 0, 650, 400), t2 + 1200);
+        assert!(!ar.has_buff(dk, 30105, t2 + 1200), "map stealth pickup 30105 must STILL break on attack");
+        assert!(ar.has_buff(dk, 305202, t2 + 1200), "Dark Knight E stealth 305202 still active until 5s expiry");
+
+        // 5. After 5s stealth expires -> buffs removed and 8s cooldown starts cleanly
+        let t_end = t0 + 5000;
+        let _ = ar.tick(t_end);
+        assert!(!ar.has_buff(dk, 305202, t_end), "stealth must expire at 5s");
+        assert!(!ar.has_buff(dk, 305204, t_end), "E-seal must clear when stealth ends");
+        let cd_end = ar.a(dk).cooldowns.get(&1).copied().unwrap_or(0);
+        assert!(cd_end > t_end && cd_end <= t_end + 8000, "real 8s CD must begin after stealth ends, got {}", cd_end - t_end);
     }
 }

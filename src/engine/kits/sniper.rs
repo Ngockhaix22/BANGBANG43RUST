@@ -644,4 +644,19 @@ impl Kit for Sniper {
         packets.extend(ar.sync_speed(id, now));
         packets
     }
+
+    fn clear_hidden_traps(&self, ar: &mut Arena, id: u32, center: P, radius: f64, _now: i64) -> Packets {
+        let mut packets = Vec::new();
+        let keys: Vec<u32> = st(ar, id)
+            .traps
+            .iter()
+            .filter(|(_, t)| !t.triggered && dist(center, t.pos) <= radius)
+            .map(|(&ident, _)| ident)
+            .collect();
+        for ident in keys {
+            stm(ar, id).traps.remove(&ident);
+            packets.extend(ar.remove_object(ident, false));
+        }
+        packets
+    }
 }

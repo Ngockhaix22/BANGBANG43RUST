@@ -979,6 +979,8 @@ function refreshBadges() {
 
 function makeStage(w, h, bgSrc, bgH = h) {
   const stage = el('div', 'fvn-panel-stage');
+  stage.dataset.fvnBaseW = String(w);
+  stage.dataset.fvnBaseH = String(h);
   stage.style.width = `${w}px`;
   stage.style.height = `${h}px`;
   const maxW = Math.max(320, window.innerWidth - 40);
@@ -1356,7 +1358,7 @@ function renderExchangePanel() {
       Object.assign(document.createElement('img'), { src: on ? `${P2}/fa_tab_on.png` : `${P2}/fa_tab.png`, alt: '' }),
       el('span', null, label)
     );
-    b.onclick = () => { store.exchangeTab = id; store.giftCodeMsg = ''; renderModal(); };
+    b.onclick = () => { store.exchangeTab = id; store.giftCodeMsg = ''; if (id === 'tank') store.tankItems = null; renderModal(); };
     stage.append(b);
   });
 
@@ -1435,6 +1437,8 @@ function renderExchangePanel() {
       renderModal();
     };
     body.append(gcBox);
+  } else if (store.exchangeTab === 'tank') {
+    renderTankItemExchange(body);
   } else {
     body.append(el('div', 'fvn-ex-empty', 'Hiện chưa có vật phẩm đổi trong mục này.'));
   }
@@ -1449,6 +1453,104 @@ function renderExchangePanel() {
   );
   stage.append(pager);
   return stage;
+}
+
+// ── ĐỔI > TANK ITEM: 100 Mảnh của một tank đổi lấy tank đó (server: tank_exchange.rs) ──
+async function loadTankItems(force = false) {
+  if (store.tankItemsLoading || (store.tankItems && !force)) return;
+  store.tankItemsLoading = true;
+  try {
+    const res = await fetch('/api/exchange/tank-items', { cache: 'no-store', credentials: 'same-origin' });
+    const data = await res.json().catch(() => null);
+    store.tankItems = data?.success ? data : { items: [], message: data?.message || 'Không tải được danh sách.' };
+  } catch {
+    store.tankItems = { items: [], message: 'Không kết nối được máy chủ.' };
+  } finally {
+    store.tankItemsLoading = false;
+    if (!overlay.hidden && store.exchangeTab === 'tank') renderModal();
+  }
+}
+
+async function doTankItemExchange(item) {
+  if (!item || store.tankItemBusy) return;
+  store.tankItemBusy = item.tankId;
+  renderModal();
+  try {
+    const res = await fetch('/api/exchange/tank-item', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ tankId: Number(item.tankId) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.success) {
+      store.tankItems = data;
+      showToast(data.message || `Đổi thành công ${item.tankName}!`);
+    } else {
+      showToast(data?.message || 'Đổi tank thất bại.');
+    }
+  } catch {
+    showToast('Không kết nối được máy chủ.');
+  } finally {
+    store.tankItemBusy = 0;
+    renderModal();
+  }
+}
+
+function renderTankItemExchange(body) {
+  if (!store.tankItems) {
+    loadTankItems();
+    body.append(el('div', 'fvn-ex-empty', 'Đang tải danh sách tank...'));
+    return;
+  }
+  const items = (store.tankItems.items || []).slice().sort((a, b) =>
+    Number(b.canExchange) - Number(a.canExchange) || Number(a.owned) - Number(b.owned)
+    || (b.have || 0) - (a.have || 0) || a.tankId - b.tankId);
+  if (!items.length) {
+    body.append(el('div', 'fvn-ex-empty', store.tankItems.message || 'Hiện chưa có vật phẩm đổi trong mục này.'));
+    return;
+  }
+  const list = document.createElement('div');
+  Object.assign(list.style, {
+    position: 'absolute', left: '24px', right: '24px', top: '8px', bottom: '8px', overflowY: 'auto',
+    display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', alignContent: 'start',
+  });
+  for (const it of items) {
+    const card = document.createElement('div');
+    Object.assign(card.style, {
+      display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px 10px', borderRadius: '10px',
+      background: it.canExchange ? 'rgba(40,140,60,0.35)' : 'rgba(0,40,80,0.45)',
+      border: `1px solid ${it.canExchange ? '#7dff8a' : 'rgba(150,210,255,0.35)'}`,
+      color: '#e9f7ff', fontWeight: '800', fontSize: '13px', textShadow: '0 1px 2px rgba(0,16,36,0.85)',
+    });
+    const name = document.createElement('div');
+    name.textContent = it.tankName || `Tank ${it.tankId}`;
+    name.style.fontSize = '14px';
+    const prog = document.createElement('div');
+    const have = Number(it.have || 0), need = Number(it.need || 100);
+    prog.textContent = `${it.shardName || 'Mảnh'}: ${have}/${need}`;
+    prog.style.color = have >= need ? '#8dff9e' : '#ffd3a8';
+    const bar = document.createElement('div');
+    Object.assign(bar.style, { height: '6px', borderRadius: '3px', background: 'rgba(255,255,255,0.15)', overflow: 'hidden' });
+    const fill = document.createElement('div');
+    Object.assign(fill.style, { height: '100%', width: `${Math.min(100, (have / need) * 100)}%`, background: have >= need ? '#58e06a' : '#ffb347' });
+    bar.append(fill);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.testid = `tank-item-exchange-${it.tankId}`;
+    const busy = store.tankItemBusy === it.tankId;
+    btn.textContent = it.owned ? 'ĐÃ SỞ HỮU' : busy ? 'ĐANG ĐỔI...' : 'ĐỔI TANK';
+    btn.disabled = !it.canExchange || !!store.tankItemBusy;
+    Object.assign(btn.style, {
+      marginTop: '2px', padding: '4px 0', border: '0', borderRadius: '6px', fontWeight: '900', fontSize: '12px',
+      color: '#fff', cursor: btn.disabled ? 'default' : 'pointer',
+      background: btn.disabled ? '#5b6b7a' : 'linear-gradient(#6fd04a,#2f9a1f)',
+    });
+    btn.onclick = () => doTankItemExchange(it);
+    card.append(name, prog, bar, btn);
+    list.append(card);
+  }
+  body.append(list);
 }
 
 // ── 4. Image 5: VUI ĐỔI THƯỞNG / ĐỔI THƯỞNG (ui/fairp_atlas.gd) ──
@@ -2425,9 +2527,27 @@ function renderModal() {
   refreshBadges();
 }
 
-window.addEventListener('resize', () => {
-  if (!overlay.hidden) renderModal();
-});
+function rescaleModalViewport() {
+  if (overlay.hidden) return;
+  const stage = panelViewport.firstElementChild;
+  if (!stage) return;
+  const active = document.activeElement;
+  if (active && overlay.contains(active) && active.matches('input,textarea,[contenteditable="true"]')) {
+    try { active.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch {}
+    return;
+  }
+  const w = Number(stage.dataset.fvnBaseW) || parseFloat(stage.style.width) || 0;
+  const h = Number(stage.dataset.fvnBaseH) || parseFloat(stage.style.height) || 0;
+  if (!(w > 0 && h > 0)) return;
+  const maxW = Math.max(320, window.innerWidth - 40);
+  const maxH = Math.max(240, window.innerHeight - 36);
+  const scale = Math.min(1, maxW / w, maxH / h);
+  stage.style.transform = scale < 0.999 ? `scale(${scale})` : 'none';
+  panelViewport.style.width = `${Math.round(w * scale)}px`;
+  panelViewport.style.height = `${Math.round(h * scale)}px`;
+}
+
+window.addEventListener('resize', rescaleModalViewport);
 
 // Public API
 window.fvnOpenEvents = (tabId) => {
@@ -3264,6 +3384,7 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
         if (!res.ok) return;
         const data = await res.json();
         applyChatPayload(data, forceFull || chatLastId < 0);
+        if (data.announcement) handleServerAnnouncement(data.announcement, { isInit: false });
       } catch {}
       finally { chatPollBusy = false; }
     };
@@ -3340,13 +3461,13 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
     const hideServerAnnouncement = () => {
       if (annHideTimer) { clearTimeout(annHideTimer); annHideTimer = null; }
       if (!annEl) return;
-      annEl.classList.remove('is-open');
+      annEl.classList.remove('is-open', 'is-visible');
       const target = annEl;
       setTimeout(() => {
         if (target && !target.classList.contains('is-open') && target.parentNode) {
           target.remove();
         }
-      }, 320);
+      }, 450);
     };
 
     const handleServerAnnouncement = (ann, { isInit = false } = {}) => {
@@ -3358,19 +3479,45 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
       const isNew = id > 0 && id !== lastAnnId;
       if (id > 0) lastAnnId = id;
 
+      // Ưu tiên thông báo Admin: tạm ẩn dòng quảng cáo Discord để không chồng lên nhau
+      try { window.bbPromoTicker?.hide?.(); } catch {}
+
       if (!annEl || !annEl.isConnected) {
         annEl = document.createElement('div');
-        annEl.className = 'bb-srv-notify';
+        annEl.className = 'bb-srv-notify bb-promo-ticker is-admin';
         annEl.setAttribute('role', 'status');
         annEl.setAttribute('aria-live', 'assertive');
         annEl.dataset.testid = 'server-notification-banner';
-        annEl.innerHTML = `<div class="bb-srv-notify-outer"><div class="bb-srv-notify-inner">${MEGAPHONE_SVG}<div class="bb-srv-notify-text"></div><button type="button" class="bb-srv-notify-close" title="Đóng thông báo" aria-label="Đóng thông báo">×</button></div></div>`;
-        annEl.querySelector('.bb-srv-notify-close').onclick = hideServerAnnouncement;
+        annEl.innerHTML =
+          `<div class="bb-promo-ticker-link">` +
+            `<img class="bb-promo-ticker-bg" src="/login_override/promo_banner.webp?v=2" alt="" draggable="false" />` +
+            `<span class="bb-promo-ticker-sheen" aria-hidden="true"></span>` +
+            `<span class="bb-promo-sparkle sp-1" aria-hidden="true">✦</span>` +
+            `<span class="bb-promo-sparkle sp-2" aria-hidden="true">✧</span>` +
+            `<span class="bb-promo-sparkle sp-3" aria-hidden="true">✦</span>` +
+            `<span class="bb-promo-sparkle sp-4" aria-hidden="true">✧</span>` +
+            `<div class="bb-promo-viewport"><div class="bb-promo-track"></div></div>` +
+          `</div>`;
         document.body.appendChild(annEl);
       }
-      const txtEl = annEl.querySelector('.bb-srv-notify-text');
-      if (txtEl) txtEl.textContent = String(ann.text);
-      requestAnimationFrame(() => annEl && annEl.classList.add('is-open'));
+      const text = String(ann.text).trim();
+      const viewport = annEl.querySelector('.bb-promo-viewport');
+      if (viewport) {
+        const track = document.createElement('div');
+        track.className = 'bb-promo-track';
+        // Điều chỉnh tốc độ chữ chạy mượt theo độ dài câu thông báo (~8.5s - 15s / vòng)
+        const loopSec = Math.max(8.5, Math.min(16, 7.2 + text.length * 0.055));
+        track.style.setProperty('--bb-promo-loop-dur', `${loopSec.toFixed(2)}s`);
+        const tag = document.createElement('span');
+        tag.className = 'bb-promo-tag is-admin';
+        tag.textContent = 'THÔNG BÁO ADMIN';
+        const msgSpan = document.createElement('span');
+        msgSpan.className = 'bb-promo-admin-msg';
+        msgSpan.textContent = text;
+        track.append(tag, msgSpan);
+        viewport.replaceChildren(track);
+      }
+      requestAnimationFrame(() => annEl && annEl.classList.add('is-open', 'is-visible'));
 
       if (ann.sound !== false && (isNew || !isInit)) {
         playServerNotifySound();

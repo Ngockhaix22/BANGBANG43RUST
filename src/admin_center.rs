@@ -1559,6 +1559,9 @@ fn cached_shop_catalog_and_visible(db: Option<&DbStore>) -> (Value, Vec<Value>) 
         .map(|b| format!("{:02x}", b))
         .collect();
     let mut boxes = shop.raw_boxes.clone();
+    for (k, v) in db.map(crate::gacha::tank_egg_client_boxes).unwrap_or_default() {
+        boxes.insert(k, v);
+    }
     boxes.insert(
         crate::gacha::MYSTERY_TANK_EGG_ID.to_string(),
         crate::gacha::build_mystery_egg_box_def(db),
@@ -3374,6 +3377,14 @@ pub fn handle(
                     icon_u = tank_icon_url(store, rtid);
                 }
             }
+            let resolved_ct = if grant_kind == "tank" {
+                0u64
+            } else if grant_kind == "skin" {
+                6u64
+            } else {
+                let fb = body.get("containerType").and_then(|v| v.as_u64()).filter(|&c| c > 0).unwrap_or(2) as u32;
+                store.with_conn(|c| Ok(crate::py_storage::canonical_item_container(c, item_id, fb))).unwrap_or(fb) as u64
+            };
             let offer = json!({
                 "goodsId": next_gid,
                 "itemId": item_id,
@@ -3381,7 +3392,7 @@ pub fn handle(
                 "grantKind": grant_kind,
                 "name": name,
                 "description": body.get("description").and_then(|v| v.as_str()).unwrap_or(""),
-                "containerType": body.get("containerType").and_then(|v| v.as_u64()).unwrap_or(if grant_kind == "tank" { 0 } else { 2 }),
+                "containerType": resolved_ct,
                 "maxCount": if grant_kind == "tank" { 1 } else { body.get("maxCount").and_then(|v| v.as_i64()).unwrap_or(999).max(1) },
                 "payments": payments,
                 "icon": icon_object_for_url(&icon_u),
@@ -3482,6 +3493,14 @@ pub fn handle(
                         icon_u = tank_icon_url(store, rtid);
                     }
                 }
+                let resolved_ct = if gk == "tank" {
+                    0u64
+                } else if gk == "skin" {
+                    6u64
+                } else {
+                    let fb = entry.get("container").and_then(|v| v.as_u64()).filter(|&c| c > 0).unwrap_or(2) as u32;
+                    store.with_conn(|c| Ok(crate::py_storage::canonical_item_container(c, item_id, fb))).unwrap_or(fb) as u64
+                };
                 let offer = json!({
                     "goodsId": next_gid,
                     "itemId": item_id,
@@ -3489,7 +3508,7 @@ pub fn handle(
                     "grantKind": gk,
                     "name": name,
                     "description": entry.get("description").and_then(|v| v.as_str()).unwrap_or(""),
-                    "containerType": entry.get("container").and_then(|v| v.as_u64()).unwrap_or(if gk == "tank" { 0 } else { 2 }),
+                    "containerType": resolved_ct,
                     "maxCount": if gk == "tank" { 1 } else { 999 },
                     "payments": [{"key": "primary", "coinType": coin_type, "price": price, "quantity": if gk == "tank" { 1 } else { qty }}],
                     "icon": icon_object_for_url(&icon_u),
@@ -4483,15 +4502,18 @@ pub fn handle(
             }
             let duration_sec = body.get("durationSec").and_then(|v| v.as_i64()).unwrap_or(15).clamp(3, 300);
             let sound = body.get("sound").and_then(|v| v.as_bool()).unwrap_or(true);
-            chat.set_announcement(text);
+            let live = chat.set_announcement_full(text, duration_sec as u64, sound);
+            let created = live.as_ref().map(|a| a.created_ms as i64).unwrap_or_else(now_ms);
+            let expires = live.as_ref().map(|a| a.expires_ms as i64).unwrap_or_else(|| created + duration_sec * 1000);
             let ann = json!({
-                "id": now_ms(),
+                "id": live.as_ref().map(|a| a.id as i64).unwrap_or(created),
                 "text": text,
                 "sender": "Admin",
                 "durationSec": duration_sec,
                 "sound": sound,
-                "createdAt": now_ms(),
-                "expiresAt": now_ms() + duration_sec * 1000,
+                "createdAt": created,
+                "expiresAt": expires,
+                "expiresMs": expires,
             });
             let mut st = state().lock().expect("admin state lock");
             st.current_announcement = Some(ann.clone());
@@ -4506,7 +4528,7 @@ pub fn handle(
         }
 
         ("POST", "/api/admin-center/broadcast/clear") => {
-            chat.set_announcement("");
+            let _ = chat.set_announcement_full("", 0, false);
             let mut st = state().lock().expect("admin state lock");
             st.current_announcement = None;
             AdminResponse::ok(json!({

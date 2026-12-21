@@ -255,9 +255,10 @@ impl Kit for Elsa {
                 packets
             }
             "elsa_ring" => {
-                let (obj, pos, power) = {
-                    let c = &st(ar, id).casts[&key];
-                    (c.id, c.pos, c.power)
+                // Kit state (`casts`) is not part of a match checkpoint while the queued event is,
+                // so after a server restart the cast can be gone: skip instead of panicking the room.
+                let Some((obj, pos, power)) = st(ar, id).casts.get(&key).map(|c| (c.id, c.pos, c.power)) else {
+                    return vec![];
                 };
                 let mut packets = ar.remove_object(obj, false);
                 let (ident, packet) = ar.add_object(id, 381403, pos);

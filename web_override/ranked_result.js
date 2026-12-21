@@ -68,7 +68,27 @@
     }, 10000);
   }
 
-  function pollRankedDelta() {
+  let wasInBattle = false;
+  let hadResult = false;
+  const RESULT_SELECTOR = '.m86-result, .m8-result, .battle-result, .m86-battle-end, .m81-end';
+
+  // Cheap checks only: read the `hidden` property / class list, never layout
+  // (offsetParent, getComputedStyle) so this never forces a reflow mid-battle.
+  function isBattleActive() {
+    if (document.body && document.body.classList.contains('bb-mobile-hud-active')) {
+      return true;
+    }
+    const bp = document.getElementById('battle-panel');
+    return !!(bp && !bp.hidden);
+  }
+
+  function hasResultOverlay() {
+    const el = document.querySelector(RESULT_SELECTOR);
+    return !!(el && !el.hidden);
+  }
+
+  function pollRankedDelta(force) {
+    if (!force && isBattleActive() && !hasResultOverlay()) return;
     const now = Date.now();
     if (now - lastCheckedAt < 3500) return;
     lastCheckedAt = now;
@@ -82,12 +102,23 @@
       .catch(() => {});
   }
 
-  // Trigger immediately when battle-end overlay appears or when returning from battle
-  const mo = new MutationObserver(() => {
-    if (document.querySelector('.m86-result, .m8-result, .battle-result, .m86-battle-end, .m81-end')) {
-      pollRankedDelta();
+  function evaluateBattleState() {
+    const inBattle = isBattleActive();
+    const showResult = hasResultOverlay();
+    // Fire only on transitions: result overlay just appeared, or the battle just ended.
+    if ((showResult && !hadResult) || (wasInBattle && !inBattle)) {
+      pollRankedDelta(true);
     }
-  });
-  mo.observe(document.documentElement, { childList: true, subtree: true });
-  setInterval(pollRankedDelta, 5000);
+    hadResult = showResult;
+    wasInBattle = inBattle;
+  }
+
+  // No page-wide MutationObserver and no 5s network polling: a 1s timer with two
+  // property reads is enough to catch the battle-end overlay / leaving a battle.
+  setInterval(evaluateBattleState, 1000);
+  wasInBattle = isBattleActive();
+  hadResult = hasResultOverlay();
+  if (!wasInBattle) {
+    pollRankedDelta(false);
+  }
 })();

@@ -36,7 +36,8 @@ pub struct QueueConfig {
 impl Default for QueueConfig {
     fn default() -> Self {
         Self {
-            rank_wait_ms: 15_000,
+            // Wait up to 1 minute for other humans before a lone unit is bot-filled.
+            rank_wait_ms: 60_000,
             rank_accept_wait_ms: 15_000,
             rank_requeue_cooldown_ms: 3_000,
             rank_decline_window_ms: 60_000,
@@ -62,6 +63,8 @@ pub struct QueueEntry {
     pub immediate: bool,
     pub auto_accept: bool,
     pub party_id: Option<u64>,
+    pub party_host_id: Option<u64>,
+    pub party_name: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +88,7 @@ pub struct BanPickState {
     pub human_banned: HashSet<u64>,
     pub human_camps: HashMap<u64, u8>,
     pub picks: HashMap<u64, i64>,
+    pub locked: HashMap<u64, i64>,
     pub ban_deadline_ms: i64,
     pub pick_deadline_ms: i64,
 }
@@ -105,6 +109,7 @@ impl BanPickState {
             human_banned: HashSet::new(),
             human_camps,
             picks: HashMap::new(),
+            locked: HashMap::new(),
             ban_deadline_ms: now_ms + ban_ms,
             pick_deadline_ms: now_ms + ban_ms + pick_ms,
         }
@@ -179,6 +184,19 @@ impl BanPickState {
         self.pick_deadline_ms = now_ms + pick_ms;
     }
 
+    pub fn team_locked_tanks(&self, camp: u8, exclude_pid: Option<u64>) -> Vec<i64> {
+        let mut out = Vec::new();
+        for (&pid, &tid) in &self.locked {
+            if Some(pid) == exclude_pid || tid <= 0 {
+                continue;
+            }
+            if self.human_camps.get(&pid).copied() == Some(camp) && !out.contains(&tid) {
+                out.push(tid);
+            }
+        }
+        out
+    }
+
     pub fn submit_pick(&mut self, account_id: u64, tank_id: i64) -> Result<(), QueueError> {
         if self.banned_set().contains(&tank_id) {
             return Err(QueueError {
@@ -186,7 +204,30 @@ impl BanPickState {
                 message: "Tank này đã bị cấm trong trận xếp hạng.".into(),
             });
         }
+        if let Some(&camp) = self.human_camps.get(&account_id) {
+            if self
+                .team_locked_tanks(camp, Some(account_id))
+                .contains(&tank_id)
+            {
+                return Err(QueueError {
+                    code: "tank_taken_by_teammate",
+                    message: "Đồng đội đã chọn tank này trong trận Xếp Hạng.".into(),
+                });
+            }
+        }
         self.picks.insert(account_id, tank_id);
+        Ok(())
+    }
+
+    pub fn lock_pick(
+        &mut self,
+        account_id: u64,
+        camp: u8,
+        tank_id: i64,
+    ) -> Result<(), QueueError> {
+        self.human_camps.entry(account_id).or_insert(camp);
+        self.submit_pick(account_id, tank_id)?;
+        self.locked.insert(account_id, tank_id);
         Ok(())
     }
 
@@ -198,6 +239,8 @@ impl BanPickState {
         } else {
             0
         };
+        let locked_1 = self.team_locked_tanks(1, None);
+        let locked_2 = self.team_locked_tanks(2, None);
         json!({
             "phase": self.phase,
             "remaining_ms": rem,
@@ -207,6 +250,10 @@ impl BanPickState {
             },
             "banned_ids": self.banned_set().into_iter().collect::<Vec<_>>(),
             "picks": self.picks,
+            "team_locked_tanks": {
+                "1": locked_1,
+                "2": locked_2,
+            },
         })
     }
 }
@@ -238,7 +285,10 @@ pub fn choose_timeout_tank(
     if eligible.is_empty() {
         return None;
     }
-    if let Some(primary) = eligible.iter().find(|r| r.uuid == primary_uuid) {
+    if let Some(primary) = eligible
+        .iter()
+        .find(|r| r.uuid == primary_uuid && !teammate_tanks.contains(&r.tank_id))
+    {
         return Some((*primary).clone());
     }
     let non_dup: Vec<&&OwnedTankRecord> = eligible
@@ -375,6 +425,8 @@ impl RankedMatchmaker {
             immediate,
             auto_accept,
             party_id: None,
+            party_host_id: None,
+            party_name: None,
         });
         self.try_form_reservations(now_ms);
         Ok(())
@@ -637,30 +689,50 @@ impl RankedMatchmaker {
             self.create_reservation(group, now_ms);
         }
 
-        // 2. If >= 2 humans are waiting and the oldest waited >= rank_wait_ms (or requested immediate), pack them together
-        if self.queue.len() >= 2 {
-            let ready = self
-                .queue
-                .iter()
-                .any(|e| now_ms - e.joined_at_ms >= self.config.rank_wait_ms || e.immediate);
-            if ready {
+        // A "unit" is one solo player or one whole party (never split).
+        let units = self.queue_unit_count();
+        let any_ready = self
+            .queue
+            .iter()
+            .any(|e| now_ms - e.joined_at_ms >= self.config.rank_wait_ms || e.immediate);
+
+        // 2. Two or more units waiting: as soon as the oldest has waited rank_wait_ms, put them
+        //    all in one match (humans first, bots only fill the remaining seats).
+        if units >= 2 {
+            if any_ready {
                 let group = self.extract_atomic_batch(MAX_HUMANS_PER_MATCH);
                 if !group.is_empty() {
                     self.create_reservation(group, now_ms);
                 }
-                return;
             }
+            return;
         }
 
-        // 3. Lone human (or only 1 eligible below-Gold player): allowed to bot-fill after rank_wait_ms or immediate
-        if self.queue.len() == 1 {
-            let entry = &self.queue[0];
-            let waited = now_ms - entry.joined_at_ms >= self.config.rank_wait_ms || entry.immediate;
-            if waited && Self::solo_bot_fill_allowed(entry) {
-                let single = self.queue.remove(0);
-                self.create_reservation(vec![single], now_ms);
+        // 3. Exactly one unit (a solo player OR a single party): keep waiting for other humans for
+        //    the full rank_wait_ms, then bot-fill. (Previously a party of >= 2 counted as "2 humans
+        //    waiting" and was matched alone with bots after the wait, so two parties that queued a
+        //    few seconds apart never met.)
+        if units == 1 && any_ready && self.queue.iter().all(|e| Self::solo_bot_fill_allowed(e)) {
+            let group = self.extract_atomic_batch(MAX_HUMANS_PER_MATCH);
+            if !group.is_empty() {
+                self.create_reservation(group, now_ms);
             }
         }
+    }
+
+    /// Number of atomic matchmaking units in the queue (each party counts once).
+    fn queue_unit_count(&self) -> usize {
+        let mut parties: HashSet<u64> = HashSet::new();
+        let mut solos = 0usize;
+        for e in &self.queue {
+            match e.party_id {
+                Some(gid) => {
+                    parties.insert(gid);
+                }
+                None => solos += 1,
+            }
+        }
+        parties.len() + solos
     }
 
     fn create_reservation(&mut self, group: Vec<QueueEntry>, now_ms: i64) {
@@ -1109,6 +1181,8 @@ mod tests {
                 immediate: false,
                 auto_accept: false,
                 party_id: Some(900),
+                party_host_id: Some(7001),
+                party_name: Some("Đội Xếp Hạng · Host".into()),
             },
             QueueEntry {
                 account_id: 7002,
@@ -1119,6 +1193,8 @@ mod tests {
                 immediate: false,
                 auto_accept: false,
                 party_id: Some(900),
+                party_host_id: Some(7001),
+                party_name: Some("Đội Xếp Hạng · Host".into()),
             },
         ];
         mm.enqueue_party(members.clone(), 900, t0).unwrap();
@@ -1142,4 +1218,62 @@ mod tests {
         assert_eq!(res.camps.get(&7002), Some(&1));
         assert_eq!(res.camps.get(&7003), Some(&2));
     }
+
+    fn party(ids: &[u64], gid: u64, t: i64) -> Vec<QueueEntry> {
+        ids.iter()
+            .map(|&id| QueueEntry {
+                account_id: id,
+                name: format!("p{id}"),
+                avatar_id: 1,
+                rating: Some(1200),
+                joined_at_ms: t,
+                immediate: false,
+                auto_accept: false,
+                party_id: Some(gid),
+                party_host_id: Some(ids[0]),
+                party_name: Some(format!("Đội {gid}")),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn two_parties_queueing_apart_meet_and_lone_party_waits_a_full_minute() {
+        let mut mm = RankedMatchmaker::new(QueueConfig::default());
+        assert_eq!(mm.config.rank_wait_ms, 60_000);
+        let t0 = 1_000_000;
+        // Team A (3) queues; alone it must NOT be matched with bots before 60 s.
+        mm.enqueue_party(party(&[1, 2, 3], 501, t0), 501, t0).unwrap();
+        mm.sweep(t0 + 20_000);
+        assert!(mm.reservations.is_empty(), "lone party still waiting for humans");
+        // Team B (2) queues 20 s later (old code: A was already matched with bots at 15 s).
+        mm.enqueue_party(party(&[4, 5], 502, t0 + 20_000), 502, t0 + 20_000).unwrap();
+        mm.sweep(t0 + 59_000);
+        assert!(mm.reservations.is_empty(), "nobody has waited a minute yet");
+        mm.sweep(t0 + 60_000);
+        assert_eq!(mm.reservations.len(), 1, "A and B in ONE match");
+        let res = mm.reservations.values().next().unwrap();
+        let mut ids = res.account_ids.clone();
+        ids.sort();
+        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+        let camp_a = res.camps[&1];
+        assert!([2, 3].iter().all(|p| res.camps[p] == camp_a), "team A shares a camp");
+        assert!([4, 5].iter().all(|p| res.camps[p] != camp_a), "team B on the other camp");
+
+        // A lone party (no one else queues) is bot-filled after exactly one minute.
+        let mut mm = RankedMatchmaker::new(QueueConfig::default());
+        mm.enqueue_party(party(&[11, 12], 601, t0), 601, t0).unwrap();
+        mm.sweep(t0 + 59_999);
+        assert!(mm.reservations.is_empty());
+        mm.sweep(t0 + 60_000);
+        assert_eq!(mm.reservations.len(), 1);
+
+        // A solo player also waits the full minute.
+        let mut mm = RankedMatchmaker::new(QueueConfig::default());
+        mm.enqueue(21, "solo".into(), 1, Some(1000), t0, false, false).unwrap();
+        mm.sweep(t0 + 30_000);
+        assert!(mm.reservations.is_empty());
+        mm.sweep(t0 + 60_000);
+        assert_eq!(mm.reservations.len(), 1);
+    }
+
 }

@@ -37,12 +37,17 @@ const GUILD_SLOTS=[1,5,6,7,8];
 const MILITARY_ATTRS={1:'Công vật lý / năng lượng',3:'Xuyên giáp / năng lượng',6:'Giáp vật lý',7:'Giáp năng lượng',12:'HP',14:'Hồi chiêu đánh thường'};
 const currencyField=type=>['cash','golden','silver','honor','crystal','presentPoint'][Number(type)-1];
 const currencyName=type=>['Xu','Bạc','Phiếu quà','Huy chương','Pha lê','Điểm quà'][Number(type)-1]||'Tiền';
+export function guildTeamMemberLimit(level) {
+ const lv=Number(level||1);
+ return lv>=5?30:lv>=3?20:10;
+}
 export function guildMoveState(snapshot,memberUuid,originTeamId,{teamId=0,otherUuid='',stage='choose'}={}) {
  const a=snapshot?.account||{},member=Object.values(a.members||{}).flat().find(m=>m.charUuid===memberUuid),rights=guildPermissions(a,snapshot?.meta?.character?.charUuid,member);
+ const maxMembers=guildTeamMemberLimit(a.guild?.level);
  const teams=(a.teams||[]).filter(t=>t.teamId!==originTeamId).map(t=>({...t,memberCount:Array.isArray(a.members?.[t.teamId])?a.members[t.teamId].length:null,leaderName:Object.values(a.buddies||{}).find(b=>b.charUuid===t.leaderUuid)?.name??'—'}));
  const dest=teams.find(t=>t.teamId===teamId),members=(a.members?.[teamId]||[]).filter(m=>m.charUuid!==dest?.leaderUuid).map(m=>({...m,name:a.buddies?.[m.accountId]?.name??m.charUuid,level:a.buddies?.[m.accountId]?.level}));
- let error='';if(!a.guild||!member||member.teamId!==originTeamId)error='Thành viên hoặc đội gốc đã thay đổi.';else if(!rights.move)error='Không còn quyền chuyển thành viên này.';else if(!dest)error='Chọn đội đích hợp lệ.';else if(dest.memberCount===null)error='Chưa có danh sách thành viên đội đích.';else if((stage==='exchange'||otherUuid)&&!rights.officer)error='Chỉ chủ/phó Guild được đổi chỗ thành viên.';else if(stage==='exchange'&&!members.some(m=>m.charUuid===otherUuid))error='Chọn thành viên đổi chỗ hợp lệ.';else if(stage==='choose'&&dest.memberCount>=10&&!rights.officer)error='Đội đích đã đầy.';
- return {valid:!error,error,canExchange:rights.officer,teams,members};
+ let error='';if(!a.guild||!member||member.teamId!==originTeamId)error='Thành viên hoặc đội gốc đã thay đổi.';else if(!rights.move)error='Không còn quyền chuyển thành viên này.';else if(!dest)error='Chọn đội đích hợp lệ.';else if(dest.memberCount===null)error='Chưa có danh sách thành viên đội đích.';else if((stage==='exchange'||otherUuid)&&!rights.officer)error='Chỉ chủ/phó Guild được đổi chỗ thành viên.';else if(stage==='exchange'&&!members.some(m=>m.charUuid===otherUuid))error='Chọn thành viên đổi chỗ hợp lệ.';else if(stage==='choose'&&dest.memberCount>=maxMembers&&!rights.officer)error='Đội đích đã đầy.';
+ return {valid:!error,error,canExchange:rights.officer,maxMembers,teams,members};
 }
 export function guildCreationState(snapshot,catalog,names,team=false) {
   const account=snapshot?.account||{},char=snapshot?.meta?.character||{},card=catalog.guildItems?.['2600007'];
@@ -81,7 +86,9 @@ export function inventoryEntries(meta,containerType) {
 export function inventoryPage(meta,containerType,page=0,pageSize=45) {
   const rows=inventoryEntries(meta,containerType);
   const last=rows.reduce((max,row)=>Math.max(max,row.slotNo),-1);
-  const capacity=containerType===2?Math.max(45,45+Number(meta?.character?.groceryAdd||0),last+1):Math.max(45,last+1);
+  // Thêm 2 trang túi đồ cho VP (2) & Nguyên liệu (3): tối thiểu 3 trang = 135 ô
+  const minCap=[2,3].includes(containerType)?135:45;
+  const capacity=containerType===2?Math.max(minCap,45+Number(meta?.character?.groceryAdd||0),last+1):Math.max(minCap,last+1);
   const pages=Math.max(1,Math.ceil(capacity/pageSize));
   page=Math.max(0,Math.min(Number.isInteger(page)?page:0,pages-1));
   const bySlot=new Map(rows.map(row=>[row.slotNo,row]));
@@ -116,11 +123,13 @@ export class M8AccountUI {
     this.bag=2;this.page=0;this.shopType=initialShopTarget?.shopType||'normal:1';this.shopFocusItemId=Number(initialShopTarget?.focusItemId||0);this.shopHighlightItemId=this.shopFocusItemId;this.query='';this.selectedUuid=null;this.guildTab='overview';
     this.pending=false;this.message='';this.messageError=false;this.confirmation=null;this.disposed=false;
     this.findItemModal=null;this.hoverTipEl=null;
+    this.sellMode=false;this.sellPicked=new Map();this._sellModeBag=null;
     this.fields=this.initialProfileIdentity?{profileIdentity:this.initialProfileIdentity}:{};this.cache={};this.loading=new Set();this.epoch=0;
   }
   setSection(section) {
     if(!SECTIONS[section]||this.section===section)return;
     this.economyDialog?.dispose();
+    this.sellMode=false;this.sellPicked.clear();this._sellModeBag=null;
     this.section=section;this.onSection?.(section);this.page=0;this.query='';this.confirmation=null;this.message='';this.render();this.loadSection();
   }
   update(snapshot) {
@@ -139,18 +148,61 @@ export class M8AccountUI {
   }
   canMutate(){return !this.pending&&!this.snapshot?.economy?.pending&&!this.snapshot?.normalShop?.pending&&this.snapshot?.phase==='ready'&&['lobby','room'].includes(this.snapshot?.play?.phase);}
   saleSelection(){const page=inventoryPage(this.snapshot?.meta,this.bag,this.page).slots;return page.find(row=>row?.uuid===this.selectedUuid)||page.find(Boolean)||null;}
+  sellPickedItems(){
+    const all=inventoryEntries(this.snapshot?.meta,this.bag);
+    const byUuid=new Map(all.map(it=>[it.uuid,it]));
+    const out=[];
+    for(const uuid of [...this.sellPicked.keys()]){
+      const live=byUuid.get(uuid);
+      if(!live||economyProtection(live)){this.sellPicked.delete(uuid);continue;}
+      this.sellPicked.set(uuid,live);
+      out.push(live);
+    }
+    return out;
+  }
+  exitSellMode(){
+    this.sellMode=false;this.sellPicked.clear();this._sellModeBag=null;
+  }
   saleState(){
     if(this.snapshot?.economy?.pending)return {recover:true,enabled:!this.pending&&this.snapshot?.phase==='ready'&&['lobby','room'].includes(this.snapshot?.play?.phase),reason:'Kiểm tra biên nhận giao dịch trước; không gửi lại.'};
-    const item=this.saleSelection(),reason=![2,3].includes(this.bag)?'Chỉ bán Vật phẩm và Nguyên liệu.':!item?'Chọn vật phẩm cần bán.':economyProtection(item);
-    return {item,enabled:this.canMutate()&&!reason,reason:reason||'Bán vật phẩm đã chọn: 1 Xu vàng / đơn vị.'};
+    if(![2,3].includes(this.bag))return {item:null,enabled:false,reason:'Chỉ bán Vật phẩm và Nguyên liệu.'};
+    const sellable=inventoryEntries(this.snapshot?.meta,this.bag).filter(it=>!economyProtection(it));
+    if(!sellable.length)return {item:null,enabled:false,reason:'Không có vật phẩm nào có thể bán trong ngăn này.'};
+    const pickedCount=this.sellMode?this.sellPickedItems().length:0;
+    return {
+      item:sellable[0],
+      enabled:this.canMutate(),
+      sellMode:this.sellMode,
+      pickedCount,
+      reason:this.sellMode
+        ?(pickedCount>0?`Mở xác nhận bán ${pickedCount} vật phẩm đã chọn (100 Bạc / cái).`:'Bấm các vật phẩm trong túi để chọn bán nhiều cùng lúc.')
+        :'Bấm để bật chế độ chọn nhiều vật phẩm bán lấy Bạc (100 Bạc / cái).',
+    };
+  }
+  openSellDialog(items,recover=false){
+    if(this.disposed||this.economyDialog)return;
+    this.economyDialog=new M81332EconomyDialog({client:this.client,kind:'sell',container:this.bag,items:recover?[]:items,
+      name:item=>nativeText(this.itemDefinition(item).name||'Vật phẩm'),
+      onComplete:receipt=>{if(!this.disposed){this.exitSellMode();this.message=economyReceiptText(receipt);this.messageError=false;this.inventoryDetails=false;this.render();}},
+      onClose:()=>{this.economyDialog=null;}});
   }
   sellSelected(){
     if(this.disposed||this.economyDialog)return;
     const state=this.saleState();if(!state.enabled)return;
-    this.economyDialog=new M81332EconomyDialog({client:this.client,kind:'sell',container:this.bag,items:state.recover?[]:[state.item],
-      name:item=>nativeText(this.itemDefinition(item).name||'Vật phẩm'),
-      onComplete:receipt=>{if(!this.disposed){this.message=economyReceiptText(receipt);this.messageError=false;this.inventoryDetails=false;this.render();}},
-      onClose:()=>{this.economyDialog=null;}});
+    if(state.recover){this.openSellDialog([],true);return;}
+    if(!this.sellMode){
+      this.sellMode=true;this._sellModeBag=this.bag;this.sellPicked.clear();
+      this.inventoryDetails=false;this.findItemModal=null;
+      this.render();
+      return;
+    }
+    const picked=this.sellPickedItems();
+    if(picked.length>0){
+      this.openSellDialog(picked,false);
+    }else{
+      this.exitSellMode();
+      this.render();
+    }
   }
   ui(key){return this.assets?.get?.(key)||this.assets?.ui?.assets?.[key]||null;}
   image(asset,alt='',className=''){const value=typeof asset==='string'?this.ui(asset)||this.assets?.get?.(asset):asset;return this.assets?.menuArt?this.assets.menuArt(value,alt,className):assetImage(value,alt,className);}
@@ -282,6 +334,7 @@ export class M8AccountUI {
     if(this.confirmation){const background=nativePanel?.root||panel;background.inert=true;modal=this.renderConfirmation();shell.append(modal);}
     else if(this.findItemModal){const background=nativePanel?.root||panel;background.inert=true;modal=this.renderFindItemModal(this.findItemModal);shell.append(modal);}
     this.hideItemHoverTip();
+    for(const p of this.host.querySelectorAll('.m8-portrait'))p.dispose?.();
     this.host.replaceChildren(shell);body.scrollTop=scroll;modal?.restoreScroll?.();
     const masteryGrid=this.host.querySelector('.bb-tm-left-grid');if(masteryGrid)masteryGrid.scrollTop=masteryScroll;
     if(!this.confirmation&&previousConfirmation?.epoch===this.epoch&&previousConfirmation.returnFocus)this.host.querySelector(`[data-testid="${previousConfirmation.returnFocus}"]`)?.focus({preventScroll:true});
@@ -611,10 +664,12 @@ export class M8AccountUI {
     body.append(root);
   }
   renderInventory(body) {
+    if(this.sellMode&&(![2,3].includes(this.bag)||this._sellModeBag!==this.bag))this.exitSellMode();
     renderInventoryShell(this,body,BAG_TYPES);
     if([4,7].includes(this.bag))return renderCosmeticInventory(this,body,inventoryEntries(this.snapshot.meta,this.bag));
     if(this.bag==='achievements'||this.bag==='sprays')return this.renderProgressionTab(body,this.bag);
-    const layout=element('div',null,'m8-account-inventory'),left=element('div',null,'m8-account-bag-wrap');
+    const pickedList=this.sellMode?this.sellPickedItems():[];
+    const layout=element('div',null,'m8-account-inventory'+(this.sellMode?' is-sell-mode':'')),left=element('div',null,'m8-account-bag-wrap');
     const rows=inventoryEntries(this.snapshot.meta,this.bag),view=inventoryPage(this.snapshot.meta,this.bag,this.page);
     const pageCount=view.pages;this.page=view.page;
     const page=view.slots,selected=page.find(row=>row?.uuid===this.selectedUuid)||page.find(Boolean)||null;this.selectedUuid=selected?.uuid||null;
@@ -622,9 +677,22 @@ export class M8AccountUI {
     for(let i=0;i<45;i++){
       const slotNo=this.page*45+i;
       const item=page[i];
+      const isSellPicked=Boolean(this.sellMode&&item&&this.sellPicked.has(item.uuid));
       const button=this.button('',()=>{
         if(!item)return;
         this.hideItemHoverTip();
+        if(this.sellMode){
+          const prot=economyProtection(item);
+          if(prot){
+            this.message=`Không thể bán: ${prot}`;this.messageError=true;this.render();return;
+          }
+          if(this.sellPicked.has(item.uuid))this.sellPicked.delete(item.uuid);
+          else this.sellPicked.set(item.uuid,item);
+          this.selectedUuid=item.uuid;
+          this.inventoryDetails=false;this.findItemModal=null;
+          this.render();
+          return;
+        }
         this.selectedUuid=item.uuid;
         const isUsableBox=!!normalShopBox(this,item.templateId);
         const isRenameCard=this.bag===2&&item.templateId===2600002;
@@ -648,7 +716,7 @@ export class M8AccountUI {
           this.findItemModal=item;
         }
         this.render();
-      },{disabled:false,className:'m8-account-bag-slot'+(item?.uuid===selected?.uuid?' is-selected':'')+(!item?' is-empty':''),testId:item?`bag-item-${item.templateId}`:`bag-slot-${slotNo}`});
+      },{disabled:false,className:'m8-account-bag-slot'+(item?.uuid===selected?.uuid&&!this.sellMode?' is-selected':'')+(isSellPicked?' is-sell-picked':'')+(!item?' is-empty':''),testId:item?`bag-item-${item.templateId}`:`bag-slot-${slotNo}`});
       button.dataset.slotNo=String(slotNo);
       const background=this.ui('account.itemGrid');if(background)button.style.backgroundImage=`url("${background.url}")`;
       if(item){
@@ -685,8 +753,9 @@ export class M8AccountUI {
           }
         }
         button.append(element('span',numberText(item.count),'m8-account-stack'));
+        if(isSellPicked)button.append(element('span','✓','bb-sell-pick-check'));
         if(item.extFlag&32)button.append(element('span','✓','m8-account-equipped'));
-        if(this.canMutate()){
+        if(this.canMutate()&&!this.sellMode){
           button.draggable=true;
           button.addEventListener('dragstart',e=>{
             this.hideItemHoverTip();
@@ -701,6 +770,7 @@ export class M8AccountUI {
         }
         button.addEventListener('dblclick',e=>{
           e.preventDefault();e.stopPropagation();
+          if(this.sellMode)return;
           if(this._bagClickTimer){clearTimeout(this._bagClickTimer);this._bagClickTimer=null;}
           this.hideItemHoverTip();
           this.inventoryDetails=false;
@@ -724,6 +794,19 @@ export class M8AccountUI {
       });
       grid.append(button);
     }left.append(grid,this.nativePager('bag',pageCount,left));layout.append(left);
+    if(this.sellMode){
+      const bar=element('div',null,'bb-sell-mode-bar');
+      bar.dataset.testid='bag-sell-mode-bar';
+      const cnt=pickedList.length;
+      const totalQty=pickedList.reduce((s,it)=>s+Number(it.count||0),0);
+      const label=element('span',cnt>0?`Đã chọn ${cnt} ô (${numberText(totalQty)} cái)`:'Bấm vào các vật phẩm muốn bán…','bb-sell-mode-text');
+      const confirmBtn=this.button(cnt>0?`Bán (${cnt})`:'Bán',()=>{
+        if(cnt>0)this.openSellDialog(pickedList,false);
+      },{disabled:cnt===0,className:'bb-sell-bar-btn is-gold',testId:'bag-sell-confirm-multi'});
+      const cancelBtn=this.button('Hủy',()=>{this.exitSellMode();this.render();},{className:'bb-sell-bar-btn is-red',testId:'bag-sell-cancel-multi'});
+      bar.append(label,confirmBtn,cancelBtn);
+      body.append(bar);
+    }
     const detail=element('aside',null,'m8-account-detail fvn-bag-compact-detail');
     if(selected){const definition=this.itemDefinition(selected),cosmetic=this.cosmetic(selected.templateId);const title=nativeText(cosmetic?.name||definition.name||'Vật phẩm');
       const head=element('div',null,'fvn-bag-detail-head');
@@ -945,5 +1028,5 @@ export class M8AccountUI {
     const ask=createCommonAsk({assets:this.assets,message:[value.title,value.detail].filter(Boolean).join('\n'),...buttons,label:value.title,onCancel:cancel});
     const overlay=element('div',null,'m8-account-modal');overlay.append(ask.root);overlay.initialFocus=ask.initialFocus;return overlay;
   }
-  dispose(){if(this._bagClickTimer){clearTimeout(this._bagClickTimer);this._bagClickTimer=null;}this.economyDialog?.dispose();this.hoverTipEl?.remove();this.hoverTipEl=null;this.findItemModal=null;this.disposed=true;this.epoch++;this.confirmation=null;this.loading.clear();this.profileCompanionTooltip?.dispose();this.profileCompanionTooltip=null;this.host.replaceChildren();}
+  dispose(){if(this._bagClickTimer){clearTimeout(this._bagClickTimer);this._bagClickTimer=null;}this.economyDialog?.dispose();this.hoverTipEl?.remove();this.hoverTipEl=null;this.findItemModal=null;this.disposed=true;this.epoch++;this.confirmation=null;this.loading.clear();this.profileCompanionTooltip?.dispose();this.profileCompanionTooltip=null;for(const p of this.host.querySelectorAll('.m8-portrait'))p.dispose?.();this.host.replaceChildren();}
 }

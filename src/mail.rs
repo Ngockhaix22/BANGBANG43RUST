@@ -556,12 +556,42 @@ pub fn handle_mail_request(db: &DbStore, profile_id: u64, req: &serde_json::Valu
                                     )
                                     .unwrap_or(false);
                                 if !exists {
-                                    let uuid = format!("mail-tank-{}-{}", profile_id, tank_id);
-                                    let _ = tx.execute(
-                                        "INSERT INTO garage(profile_id, uuid, tank_id, level, strengthen_level, strengthen_count, exp, external_id, halo_id, skin_frame_type)
-                                         VALUES(?1, ?2, ?3, 1, 0, 0, 0, 0, 0, 0)",
-                                        params![profile_id as i64, uuid, tank_id],
-                                    );
+                                    // Same row shape as shop purchase / box opening: `garage` is
+                                    // (profile_id, ordinal, uuid, tank_id, data JSON). The old insert
+                                    // named non-existent columns and its error was discarded, so the
+                                    // mail was marked claimed while the tank never reached the garage.
+                                    let max_ord: i64 = tx
+                                        .query_row(
+                                            "SELECT COALESCE(MAX(ordinal), -1) FROM garage WHERE profile_id = ?1",
+                                            params![profile_id as i64],
+                                            |r| r.get(0),
+                                        )
+                                        .unwrap_or(-1);
+                                    let now_s = SystemTime::now()
+                                        .duration_since(UNIX_EPOCH)
+                                        .unwrap_or_default()
+                                        .as_secs();
+                                    let uuid = format!("mail-tank-{}-{}-{}", profile_id, tank_id, now_s);
+                                    let data = serde_json::json!({
+                                        "uuid": uuid,
+                                        "tank_id": tank_id,
+                                        "level": 1,
+                                        "exp": 0,
+                                        "ext_flag": 0,
+                                        "stth_level": 0,
+                                        "stth_count": 0,
+                                        "external_id": crate::tank_skins::tier_for_level(tank_id, 1),
+                                        "halo_id": 0,
+                                        "skin_frame_type": 0,
+                                        "cont_type": 0,
+                                        "own_time": now_s,
+                                    })
+                                    .to_string();
+                                    tx.execute(
+                                        "INSERT INTO garage(profile_id, ordinal, uuid, tank_id, data) VALUES(?1, ?2, ?3, ?4, ?5)",
+                                        params![profile_id as i64, max_ord + 1, uuid, tank_id, data],
+                                    )
+                                    .map_err(|e| format!("Không thể thêm tank vào gara: {}", e))?;
                                     any_tanks = true;
                                 }
                             }
@@ -851,4 +881,38 @@ mod tests {
 
         let _ = std::fs::remove_file(&tmp);
     }
+
+    #[test]
+    fn claiming_a_tank_mail_really_adds_the_tank_to_the_garage() {
+        let tmp = std::env::temp_dir().join(format!(
+            "bangbang_rust_mail_tank_{}.sqlite3",
+            sixcube::now_unix_ms()
+        ));
+        let db = DbStore::open(&tmp).expect("open db");
+        let sess = db.register("mail_tank_user", "secret123").expect("register");
+        let tank = 10000093i64; // Sasuke (ported)
+        assert!(crate::engine::kits::is_ported(tank));
+        assert!(!db.load_garage_tanks(sess.profile_id).unwrap().iter().any(|t| t.tank_id as i64 == tank));
+        let mid = send_mail(
+            &db,
+            sess.profile_id,
+            "mail_tank_user",
+            "Quà Tặng Từ Quản Trị Viên",
+            "Tank",
+            &[MailReward { kind: "tank".into(), id: serde_json::json!(tank), quantity: 1 }],
+        )
+        .expect("send mail");
+        let frames = handle_mail_request(
+            &db,
+            sess.profile_id,
+            &serde_json::json!({ "action": "claim", "request_id": "req1", "mail_id": mid }),
+        );
+        // S1150 garage refresh must be among the frames.
+        assert!(frames.iter().any(|f| u16::from_le_bytes([f[2], f[3]]) == sixcube::S_GARAGE));
+        let garage = db.load_garage_tanks(sess.profile_id).unwrap();
+        let row = garage.iter().find(|t| t.tank_id as i64 == tank).expect("tank in garage after claim");
+        assert_eq!(row.level, 1);
+        let _ = std::fs::remove_file(&tmp);
+    }
+
 }

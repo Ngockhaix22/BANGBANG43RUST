@@ -59,6 +59,18 @@ pub struct ChatMessage {
     pub target_name: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerAnnouncement {
+    pub id: u64,
+    pub text: String,
+    pub sender: String,
+    pub duration_sec: u64,
+    pub sound: bool,
+    pub created_ms: u64,
+    pub expires_ms: u64,
+}
+
 #[derive(Debug)]
 struct ChatInner {
     next_id: u64,
@@ -66,6 +78,8 @@ struct ChatInner {
     last_send_ms: HashMap<String, u64>,
     online: HashMap<String, (ChatIdentity, u64)>,
     announcement: String,
+    announcement_obj: Option<ServerAnnouncement>,
+    announcement_seq: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +103,8 @@ impl ChatStore {
                 last_send_ms: HashMap::new(),
                 online: HashMap::new(),
                 announcement: String::new(),
+                announcement_obj: None,
+                announcement_seq: 0,
             })),
         }
     }
@@ -265,40 +281,75 @@ impl ChatStore {
     }
 
     pub fn set_announcement(&self, text: &str) {
+        let _ = self.set_announcement_full(text, 15, true);
+    }
+
+    pub fn set_announcement_full(
+        &self,
+        text: &str,
+        duration_sec: u64,
+        sound: bool,
+    ) -> Option<ServerAnnouncement> {
         let mut st = self.inner.lock().expect("chat mutex poisoned");
         st.announcement = text.trim().to_string();
-        if !st.announcement.is_empty() {
-            let id = st.next_id;
-            st.next_id += 1;
-            let now = now_ms();
-            let msg = ChatMessage {
-                id,
-                ts: now,
-                created_ms: now,
-                channel: "system".to_string(),
-                from: "Hệ thống".to_string(),
-                sender_name: "Hệ thống".to_string(),
-                from_user: "system".to_string(),
-                sender_user: "system".to_string(),
-                from_profile_id: 0,
-                level: 0,
-                sender_level: 0,
-                sender_vip: 0,
-                avatar: 0,
-                guild_id: 0,
-                room_id: 0,
-                camp: 0,
-                text: st.announcement.clone(),
-                body: st.announcement.clone(),
-                target: None,
-                target_user: String::new(),
-                target_name: String::new(),
-            };
-            if st.messages.len() >= MAX_RING_MESSAGES {
-                st.messages.pop_front();
-            }
-            st.messages.push_back(msg);
+        st.announcement_seq = st.announcement_seq.wrapping_add(1);
+        if st.announcement.is_empty() {
+            st.announcement_obj = None;
+            return None;
         }
+        let id = st.next_id;
+        st.next_id += 1;
+        let now = now_ms();
+        let dur = duration_sec.clamp(3, 300);
+        let ann = ServerAnnouncement {
+            id: now.max(id),
+            text: st.announcement.clone(),
+            sender: "Admin".to_string(),
+            duration_sec: dur,
+            sound,
+            created_ms: now,
+            expires_ms: now.saturating_add(dur.saturating_mul(1000)),
+        };
+        st.announcement_obj = Some(ann.clone());
+        let msg = ChatMessage {
+            id,
+            ts: now,
+            created_ms: now,
+            channel: "system".to_string(),
+            from: "Hệ thống".to_string(),
+            sender_name: "Hệ thống".to_string(),
+            from_user: "system".to_string(),
+            sender_user: "system".to_string(),
+            from_profile_id: 0,
+            level: 0,
+            sender_level: 0,
+            sender_vip: 0,
+            avatar: 0,
+            guild_id: 0,
+            room_id: 0,
+            camp: 0,
+            text: st.announcement.clone(),
+            body: st.announcement.clone(),
+            target: None,
+            target_user: String::new(),
+            target_name: String::new(),
+        };
+        if st.messages.len() >= MAX_RING_MESSAGES {
+            st.messages.pop_front();
+        }
+        st.messages.push_back(msg);
+        Some(ann)
+    }
+
+    pub fn get_active_announcement(&self) -> (u64, Option<ServerAnnouncement>) {
+        let now = now_ms();
+        let st = self.inner.lock().expect("chat mutex poisoned");
+        let active = st
+            .announcement_obj
+            .as_ref()
+            .filter(|a| !a.text.is_empty() && now < a.expires_ms)
+            .cloned();
+        (st.announcement_seq, active)
     }
 
     pub fn get_announcement(&self) -> String {
@@ -438,5 +489,30 @@ mod tests {
         // Player in room 101 sees world + room + team
         let (same_room_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, 101);
         assert_eq!(same_room_msgs.len(), 3);
+    }
+
+    #[test]
+    fn server_announcement_lifecycle_tracks_seq_and_clear() {
+        let store = ChatStore::new();
+        let (seq0, ann0) = store.get_active_announcement();
+        assert_eq!(seq0, 0);
+        assert!(ann0.is_none());
+
+        let sent = store
+            .set_announcement_full("Bảo trì 5 phút nhé ae", 20, true)
+            .expect("active announcement");
+        assert_eq!(sent.text, "Bảo trì 5 phút nhé ae");
+        assert_eq!(sent.duration_sec, 20);
+        assert!(sent.sound);
+        assert!(sent.expires_ms > sent.created_ms);
+
+        let (seq1, ann1) = store.get_active_announcement();
+        assert_eq!(seq1, 1);
+        assert_eq!(ann1.unwrap().text, "Bảo trì 5 phút nhé ae");
+
+        assert!(store.set_announcement_full("", 0, false).is_none());
+        let (seq2, ann2) = store.get_active_announcement();
+        assert_eq!(seq2, 2);
+        assert!(ann2.is_none());
     }
 }

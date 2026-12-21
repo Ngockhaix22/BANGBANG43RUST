@@ -35,6 +35,7 @@ pub mod sixcube;
 pub mod surrender;
 pub mod tank_balance;
 pub mod tank_skills;
+pub mod tank_exchange;
 pub mod tank_skins;
 pub mod telemetry;
 pub mod vip;

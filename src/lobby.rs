@@ -46,11 +46,17 @@ fn bot_external_id_for(tank_id: u32, level: u8) -> u32 {
         }
         out
     });
-    table
+    let raw = table
         .get(&(tank_id, level))
         .or_else(|| table.get(&(tank_id, 1)))
         .copied()
-        .unwrap_or(0)
+        .unwrap_or(0);
+    let sanitized = crate::tank_skins::sanitize_external_id(tank_id as i64, raw);
+    if sanitized > 0 {
+        sanitized
+    } else {
+        crate::tank_skins::tier_for_level(tank_id as i64, level)
+    }
 }
 
 /// Abstract monotonic clock so lobby expiration can be tested deterministically without sleeping.
@@ -522,6 +528,59 @@ impl LobbyManager {
         Ok(room.summary())
     }
 
+    /// Replaces any Ranked bot tank that collides with `banned` or with a teammate's tank on the
+    /// same camp (human or earlier bot) so a Ranked team never starts with two identical tanks.
+    pub fn dedupe_ranked_bot_tanks(
+        &self,
+        room_id: u64,
+        banned: &std::collections::HashSet<u32>,
+        human_tanks_by_camp: &std::collections::HashMap<u8, std::collections::HashSet<u32>>,
+    ) {
+        let mut st = self.state.lock().expect("lobby mutex poisoned");
+        let Some(room) = st.rooms.get_mut(&room_id) else {
+            return;
+        };
+        let catalog = crate::fixtures::GameCatalog::shared();
+        let all_pool: Vec<u32> = catalog
+            .tanks
+            .keys()
+            .copied()
+            .filter(|&id| {
+                crate::engine::kits::is_ported(id as i64) && crate::engine::bot::has_bot_ai(id)
+            })
+            .collect();
+        let mut used_by_camp: std::collections::HashMap<u8, std::collections::HashSet<u32>> =
+            human_tanks_by_camp.clone();
+        let mut changed = false;
+        for bot in &mut room.bots {
+            let camp_used = used_by_camp.entry(bot.camp).or_default();
+            if !banned.contains(&bot.tank_id) && camp_used.insert(bot.tank_id) {
+                continue;
+            }
+            let replacement = all_pool
+                .iter()
+                .copied()
+                .find(|id| !banned.contains(id) && !camp_used.contains(id))
+                .or_else(|| all_pool.iter().copied().find(|id| !camp_used.contains(id)));
+            if let Some(new_tid) = replacement {
+                camp_used.insert(new_tid);
+                let seq = bot.bot_id % 100;
+                let tank_name = catalog
+                    .tanks
+                    .get(&new_tid)
+                    .map(|t| t.name.as_str())
+                    .unwrap_or("Bot");
+                bot.tank_id = new_tid;
+                bot.external_id = bot_external_id_for(new_tid, bot.tank_level);
+                bot.name = format!("Bot {} #{}", tank_name, seq);
+                changed = true;
+            }
+        }
+        if changed {
+            room.revision += 1;
+        }
+    }
+
     /// Removes an AI bot from the player's room (host only).
     pub fn remove_bot(
         &self,
@@ -641,6 +700,31 @@ impl LobbyManager {
         room.revision += 1;
         room.last_activity_ms = now;
         Ok(room.summary())
+    }
+
+    /// Transfers host ownership of `room_id` to `new_host_id` (if present in the room)
+    /// and optionally restores the room's display name.
+    pub fn set_room_host(
+        &self,
+        room_id: u64,
+        new_host_id: u64,
+        new_name: Option<String>,
+    ) -> Option<RoomSummary> {
+        let mut st = self.state.lock().expect("lobby mutex poisoned");
+        let now = self.clock.now_ms();
+        let room = st.rooms.get_mut(&room_id)?;
+        if !room.players.iter().any(|p| p.player_id == new_host_id) {
+            return None;
+        }
+        room.host_id = new_host_id;
+        if let Some(name) = new_name {
+            if !name.trim().is_empty() {
+                room.name = name;
+            }
+        }
+        room.revision += 1;
+        room.last_activity_ms = now;
+        Some(room.summary())
     }
 
     /// Marks the room as `InBattle` if the caller is the host and all players are ready.

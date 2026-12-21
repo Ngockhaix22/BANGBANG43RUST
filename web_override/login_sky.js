@@ -76,7 +76,7 @@
         e.preventDefault();
         showModal(
           'Hỗ trợ khôi phục tài khoản',
-          'Vui lòng liên hệ Admin trên Discord hoặc Zalo cộng đồng Bang Bang 43 để được đặt lại mật khẩu nhanh nhất.'
+          'Vui lòng liên hệ Admin trên Discord hoặc Fanpage cộng đồng Bang Bang 43 để được đặt lại mật khẩu nhanh nhất.'
         );
       };
       rememberRow.innerHTML = '';
@@ -120,8 +120,8 @@
         <a class="bb-sky-img-btn" href="${discordHref}" target="_blank" rel="noopener noreferrer" title="Tham gia Discord">
           <img src="/login_override/out/11_btn_discord.png" alt="Tham gia Discord">
         </a>
-        <a class="bb-sky-img-btn" href="https://zalo.me/g/29fiimlb9uz08a535xpm" target="_blank" rel="noopener noreferrer" data-testid="m8-social-zalo" title="Tham gia Zalo">
-          <img src="/login_override/out/16_btn_zalo.png" alt="Tham gia Zalo">
+        <a class="bb-sky-img-btn" href="https://www.facebook.com/profile.php?id=61597325213662" target="_blank" rel="noopener noreferrer" data-testid="m8-social-fanpage" title="Tham gia Fanpage">
+          <img src="/login_override/out/16_btn_fanpage.png?v=1" alt="Tham gia Fanpage">
         </a>
       `;
       canvas.appendChild(ctaRow);

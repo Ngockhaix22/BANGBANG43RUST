@@ -668,4 +668,26 @@ impl Kit for Pea {
         packets.push(self.cooldown(ar, id, slot, false));
         packets
     }
+
+    fn clear_hidden_traps(&self, ar: &mut Arena, id: u32, center: P, radius: f64, _now: i64) -> Packets {
+        let mut packets = Vec::new();
+        let keys: Vec<(u32, u32)> = st(ar, id)
+            .traps
+            .iter()
+            .filter(|(_, t)| t.end.is_some() && dist(center, t.pos) <= radius)
+            .map(|(&tok, t)| (tok, t.id))
+            .collect();
+        for (tok, obj_id) in keys {
+            stm(ar, id).traps.shift_remove(&tok);
+            ar.objects.shift_remove(&obj_id);
+            packets.push(
+                Scene {
+                    expired_bullets: vec![W::default().u32(obj_id).done()],
+                    ..Default::default()
+                }
+                .packet(),
+            );
+        }
+        packets
+    }
 }

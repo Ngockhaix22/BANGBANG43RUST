@@ -239,3 +239,8 @@ port. 39 tank đang mở: xem header `//! kit:` trong `src/engine/kits/`. Lỗi 
 `seek_repair` port đầy đủ (hộp sửa thật); bot diff map 4 bật map objects: **1923/1923 gói khớp suốt 60 s**, chỉ còn lệch
 ở gói vào-lại-trận (drop + flags sai vị trí). Harness thêm `BB_BOT_DEBUG` (dump não bot hai bên). Theo yêu cầu người
 dùng, Claude ngừng sửa code; toàn bộ L1–L9 giao Antigravity (`PARALLEL_PORT.md` bản 4).
+
+### Đợt 13 (20/12/2026) — Ping vọt ~500ms / PvP giật + lỗi Chọn Tank XH
+- **Ping:** bảng xếp hạng (`crankquery`/`ccharrankquery`) mỗi lần ~0,3s giữ khoá DB chung trên 2 worker tokio → mọi trận khựng. AG sửa: cache BXH 30s (SWR, kết nối SQLite chỉ đọc riêng), cache skin/visual theo trận trong `EngineFrames`, `spawn_blocking` cho API HTTP, bỏ poll `/crankstatus.php` trong trận; CL làm nhẹ `ranked_result.js`. Live sau deploy: dồn 24 request BXH → ping 72–75ms (max 102ms, trước 639ms). Ping nền ~69ms là mạng qua Cloudflare.
+- **Chọn Tank XH:** `launch_battle_for_room` dựng trận sau `take_prebattle` nên `build_room_context` bỏ qua tank vừa chọn → dùng `build_room_context_ex(force_picked=true)`. Đã kiểm tay + test `ranked_party_*`.
+- VPS: xoá drop-in `profile.conf`/`workers.conf` (biến Python thừa), sao lưu ở `/root/bangbang_dropin_backup_20261220_121724`.

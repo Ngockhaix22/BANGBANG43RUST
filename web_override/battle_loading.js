@@ -269,6 +269,7 @@
     hydrateRealAvatars(root);
   }
 
+  const controllers = new WeakMap();
   function enhanceLoadingRoot(root) {
     if (!root || root.dataset.bbLdMounted === '1') return;
     root.dataset.bbLdMounted = '1';
@@ -341,8 +342,8 @@
     const bgCore = fullBg.querySelector('.bb-ld-fullbg-core');
 
     function frame(nowMs) {
-      if (!root.isConnected) {
-        cancelAnimationFrame(rafId);
+      rafId = 0;
+      if (!root.isConnected || root.closest("[hidden]")) {
         return;
       }
       tick++;
@@ -381,16 +382,34 @@
     }
 
     enhanceCards(root);
-    rafId = requestAnimationFrame(frame);
+    controllers.set(root, () => {
+      if (!root.isConnected || root.closest('[hidden]')) {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (!rafId) rafId = requestAnimationFrame(frame);
+    });
   }
 
   function scan() {
     const el = document.querySelector('.m86-loading');
-    if (el) enhanceLoadingRoot(el);
+    if (!el) return;
+    enhanceLoadingRoot(el);
+    controllers.get(el)?.();
   }
 
-  const mo = new MutationObserver(scan);
-  mo.observe(document.documentElement, { childList: true, subtree: true });
+  // Ignore text updates and HUD mutations outside the loading screen.
+  const mo = new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        if (record.target.matches('.m86-loading, .m8-shell') || record.target.querySelector('.m86-loading')) return scan();
+      } else {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && (node.matches('.m86-loading') || node.querySelector('.m86-loading'))) return scan();
+        }
+      }
+    }
+  });
+  mo.observe(document.documentElement, {childList: true, subtree: true, attributeFilter: ['hidden']});
   if (document.readyState !== 'loading') scan();
   else document.addEventListener('DOMContentLoaded', scan);
 })();
