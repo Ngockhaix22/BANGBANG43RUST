@@ -1,3 +1,4 @@
+import {TRIEUVAN_SSS,trieuVanAssets,trieuVanFxAssets} from './trieuvan/skin.js';
 import {KURAMA,atlas as foxAtlas,skillAtlas as foxSkills,spaceAtlas as foxSpace,skillEAtlas as foxSkillE} from './kurama/skin.js';
 import {DEKU,dekuBattleAssets} from './deku/skin.js';
 import {SASUKE_SSS,sasukeBattleAssets} from './sasuke/skin.js';
@@ -323,6 +324,8 @@ export class M6Assets extends BattleAssets {
         const quanVu=catalog.appearances?.[395];
         if(quanVu)catalog.appearances[DEKU]={...quanVu,externalId:DEKU};
         const sasuke=catalog.appearances?.[752]||catalog.appearances?.[751];
+        const trieuVan=catalog.appearances?.[505] || catalog.appearances?.[503];
+        if(trieuVan)catalog.appearances[TRIEUVAN_SSS]={...trieuVan,externalId:TRIEUVAN_SSS};
         if(sasuke)catalog.appearances[SASUKE_SSS]={...sasuke,externalId:SASUKE_SSS};
         Object.defineProperty(catalog, 'm6Hydrated', {value: true});
         if (generation === this.catalogGeneration) {
@@ -619,6 +622,12 @@ export class M6Assets extends BattleAssets {
     }
     if(scene.characters.some(c=>Number(c.externalId)===DEKU)){
       for(const asset of dekuBattleAssets){
+        this.pinnedUrls.add(asset.url);
+        coreTasks.push(()=>this.loadImage(asset).catch(()=>null));
+      }
+    }
+    if(scene.characters.some(c=>Number(c.externalId)===TRIEUVAN_SSS)){
+      for(const asset of [...trieuVanAssets,...trieuVanFxAssets]){
         this.pinnedUrls.add(asset.url);
         coreTasks.push(()=>this.loadImage(asset).catch(()=>null));
       }

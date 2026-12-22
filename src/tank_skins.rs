@@ -26,6 +26,8 @@ pub const DEKU_SKIN_ITEM_ID: u64 = 3005616;
 pub const DEKU_TANK_ID: i64 = 10000056;
 /// Custom SSS skin: Sasuke · Chidori Sharingan (10 SSS tickets). [sasuke-skin-patch]
 pub const SASUKE_SSS_ITEM_ID: u64 = 3009316;
+pub const TRIEUVAN_SSS_ITEM_ID: u64 = 3006716;
+const TRIEUVAN_TANK_ID: i64 = 10000067;
 const SASUKE_TANK_ID: i64 = 10000093;
 
 /// Custom skins have no ItemTemplate row; each one fits a single tank.
@@ -34,6 +36,7 @@ fn custom_skin_tank(item: i64) -> Option<i64> {
         KURAMA_SKIN_ITEM_ID => Some(KURAMA_TANK_ID),
         DEKU_SKIN_ITEM_ID => Some(DEKU_TANK_ID),
         SASUKE_SSS_ITEM_ID => Some(SASUKE_TANK_ID),
+        TRIEUVAN_SSS_ITEM_ID => Some(TRIEUVAN_TANK_ID),
         _ => None,
     }
 }
@@ -77,7 +80,9 @@ pub fn exchange_skin_with_ticket(
     }
     db.with_conn(|conn| {
         let (n_type, quality, tank_id, ext_id, skin_name): (i64, i64, i64, i64, String) =
-            if skin_item_id == SASUKE_SSS_ITEM_ID {
+            if skin_item_id == TRIEUVAN_SSS_ITEM_ID {
+                (29, 5, TRIEUVAN_TANK_ID, TRIEUVAN_SSS_ITEM_ID as i64, "Siêu phẩm Triệu Vân".to_string())
+            } else if skin_item_id == SASUKE_SSS_ITEM_ID {
                 (29, 5, SASUKE_TANK_ID, SASUKE_SSS_ITEM_ID as i64, "Chidori Sharingan".to_string())
             } else if skin_item_id == DEKU_SKIN_ITEM_ID {
                 (29, 5, DEKU_TANK_ID, DEKU_SKIN_ITEM_ID as i64, "Deku Full Cowl".to_string())

@@ -1,3 +1,4 @@
+import {TRIEUVAN_SSS,trieuVanPortrait} from './trieuvan/skin.js';
 import {KURAMA,foxMenuPortrait} from './kurama/skin.js';
 import {DEKU,dekuPortrait} from './deku/skin.js';
 import {SASUKE_SSS,sasukePortrait} from './sasuke/skin.js';
@@ -307,7 +308,7 @@ export class M8UIAssets {
         content.append(surface.layer);host.dataset.haloLayer='behind-body';
       }
     }
-    let portrait=Number(externalId)===KURAMA?foxMenuPortrait(size,animate):Number(externalId)===DEKU?dekuPortrait(size,animate):Number(externalId)===SASUKE_SSS?sasukePortrait(size,animate):this.hud?.portraits?.[String(externalId)];
+    let portrait=Number(externalId)===TRIEUVAN_SSS?trieuVanPortrait(size,animate):Number(externalId)===KURAMA?foxMenuPortrait(size,animate):Number(externalId)===DEKU?dekuPortrait(size,animate):Number(externalId)===SASUKE_SSS?sasukePortrait(size,animate):this.hud?.portraits?.[String(externalId)];
     if(!portrait&&tank?.tankId){
       const tid=String(tank.tankId);
       const levels=this.garage?.levels||{};

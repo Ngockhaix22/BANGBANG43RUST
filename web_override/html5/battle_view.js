@@ -1,7 +1,9 @@
+import {TRIEUVAN_SSS,drawTrieuVan} from './trieuvan/skin.js';
 import {SELECT, canCastOnSelf} from './m6_control_contract.js';
 import {KURAMA,foxBody,foxCannon,foxEvents,foxEffects,foxBullet,foxVortex,foxPruneEffects} from './kurama/skin.js';
 import {DEKU,drawDeku,drawDekuShadow,dekuBullet,addDekuHit,drawDekuHits,isDekuBuff,drawDekuBuff,addDekuSkillFx,drawDekuSkillFx} from './deku/skin.js';
 import {SASUKE_SSS,drawSasuke,drawSasukeShadow,drawSasukeArcs,sasukeBullet,addSasukeHit,drawSasukeHits,sasukeFxResource} from './sasuke/skin.js';
+import {skinFxResource} from './skin_fx.js';
 import {SpriteSurface, rendererPreference, saveRendererPreference, isLowGraphicsQuality, graphicsOptions, setDynamicLowFx} from './sprite_surface.js';
 import {createBattleGeometry} from './battle_geometry.js';
 import {BattleInput} from './battle_input.js';
@@ -1182,7 +1184,7 @@ export class BattleView {
             {kind: 'speedTrail', objectId: actor.objectId, lifeEpoch: actor.lifeEpoch,
               nativeReceivedAt: speedTrail.createdAt, generation: speedTrail.generation});
         };
-        let dekuReady=false, sasukeReady=false;
+        let dekuReady=false, sasukeReady=false, trieuVanReady=false;
         filtered('body', drawAlpha => {
           if (speedTrail?.layer === 'under-body') drawTrail(drawAlpha);
           if(Number(external)===KURAMA){
@@ -1193,6 +1195,14 @@ export class BattleView {
             drawDekuShadow(this,position,facing,foxTime,drawAlpha);
             bodyDraw=drawDeku(this,position,facing,foxTime,drawAlpha,false);
             if(bodyDraw){dekuReady=true;if(speedTrail?.layer!=='under-body')drawTrail(drawAlpha);return;}
+          }
+          if(Number(external)===TRIEUVAN_SSS){
+            bodyDraw=drawTrieuVan(this,position,facing,foxTime,drawAlpha);
+            if(bodyDraw){
+              trieuVanReady=true;
+              if(speedTrail?.layer!=='under-body')drawTrail(drawAlpha);
+              return;
+            }
           }
           if(Number(external)===SASUKE_SSS){
             drawSasukeShadow(this,position,facing,foxTime,drawAlpha);
@@ -1219,6 +1229,10 @@ export class BattleView {
           }
           if(dekuReady){
             cannonDraw=drawDeku(this,position,cannon,foxTime,drawAlpha,true);
+            return;
+          }
+          if(trieuVanReady){
+            cannonDraw=drawTrieuVan(this,position,facing,foxTime,drawAlpha,cannon);
             return;
           }
           if(sasukeReady){
@@ -1375,7 +1389,7 @@ export class BattleView {
       if (Number(row?.nEffectType) === 61) continue; // SceneBuffModel owns separate links by instance.
       const isBottom = staticNpc ? Number(row?.iBuffLayer) !== 0 : [1, 2].includes(Number(row?.iBuffLayer));
       if (!row?.resources?.szBuffSwf || isBottom !== bottom) continue;
-      const buffRes = sasukeFxResource(row.resources.szBuffSwf, bCaster?.externalId ?? actor.externalId);
+      const buffRes = skinFxResource(row.resources.szBuffSwf, bCaster?.externalId ?? actor.externalId);
       const sequence = resourceSequence(this.store, buffRes);
       if (!sequence) continue;
       const key = `${actor.objectId}:${actor.lifeEpoch}:${buff.templateId}`;
@@ -1474,7 +1488,7 @@ export class BattleView {
         retireProjectile(state, bullet.bulletId);
         continue;
       }
-      const bulletRes = sasukeFxResource(exhibit.resources?.szBulletImage, bullet.casterExternalId ?? state.actors[String(bullet.objectId)]?.externalId);
+      const bulletRes = skinFxResource(exhibit.resources?.szBulletImage, bullet.casterExternalId ?? state.actors[String(bullet.objectId)]?.externalId);
       const sequence = resourceSequence(this.store, bulletRes, {kind: 'bullet', exhibit});
       const destination = projectileDestination(bullet, this.prepared.catalog.skills[String(bullet.templateId)], this.geometry);
       const position = visualProjectilePosition(bullet, now, destination);

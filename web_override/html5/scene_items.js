@@ -1,6 +1,7 @@
 import {visualPosition} from './combat_state.js';
 import {worldBossDirectSceneVisual} from './m81330_assets.js';
 import {sasukeFxResource} from './sasuke/skin.js';
+import {skinFxResource} from './skin_fx.js';
 
 // BattleObjectTool.getObjectType and TankActions.add_object: top six bits are
 // the native object kind. A table/template ID alone is not an object kind.
@@ -109,8 +110,8 @@ export class SceneItemRenderer {
       if (!entry || entry.lifeEpoch !== object.lifeEpoch) {
         const coverField = sceneItemCoverField(object, selfCamp);
         const ownerExt = object.ownerExternalIdAtSnapshot ?? state.actors[String(object.ownerId)]?.externalId;
-        const coverRes = sasukeFxResource(template.resources?.[coverField], ownerExt);
-        const iconRes = sasukeFxResource(template.resources?.szFileName, ownerExt);
+        const coverRes = skinFxResource(template.resources?.[coverField], ownerExt);
+        const iconRes = skinFxResource(template.resources?.szFileName, ownerExt);
         entry = {objectId: object.objectId, templateId: object.templateId, lifeEpoch: object.lifeEpoch,
           coverField, coverLogical: template.resources?.[coverField]?.logical || null,
           rotation: sceneItemRotation(template, object, state, now),

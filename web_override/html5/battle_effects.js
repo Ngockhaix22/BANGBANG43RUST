@@ -11,6 +11,7 @@ import {isLowGraphicsQuality, graphicsOptions} from './sprite_surface.js';
 import {shouldShowHpFloat} from './m7_robo_floats.js';
 import {isDekuBasic, isDekuCaster, isDekuRingFx, isDekuSlashFx, isDekuClawFx, isDekuSpaceFx} from './deku/skin.js';
 import {isSasukeBasic, isSasukeCaster, sasukeFxResource} from './sasuke/skin.js';
+import {skinFxResource} from './skin_fx.js';
 
 const QUIET_HIT_POSTS = new Set([5001, 5002, 5003, 5005]);
 // Full asset record (from m81314_assets_catalog.json): the battle catalog does not list this
@@ -352,20 +353,20 @@ export class BattleEffects {
           if (!hideZoroFx) {
             const skillCaster = state.actors?.[String(packet.casterId)] || state.objects?.[String(packet.casterId)];
             const dekuCast = isDekuCaster(skillCaster);
-            const sasukeExt = isSasukeCaster(skillCaster) ? skillCaster.externalId : 0;
+            const sasukeExt = skillCaster?.externalId ?? 0; // any skin with recoloured FX (Sasuke, Triệu Vân)
             if (dekuCast && isDekuRingFx(exhibit)) {
               this.onDekuSkillFx?.('ring', event.casterPosition, packet.casterId, now);
             } else if (dekuCast && isDekuSlashFx(exhibit)) {
               this.onDekuSkillFx?.('slash', event.casterPosition, packet.casterId, now);
             } else {
-              this.add(sasukeFxResource(exhibit.resources?.szFireEffectSwf, sasukeExt), event.casterPosition, now, options);
+              this.add(skinFxResource(exhibit.resources?.szFireEffectSwf, sasukeExt), event.casterPosition, now, options);
             }
             if (dekuCast && isDekuSpaceFx(exhibit)) {
               this.onDekuSkillFx?.('space', event.endPosition, packet.casterId, now);
             } else if (dekuCast && isDekuClawFx(exhibit)) {
               this.onDekuSkillFx?.('claw', event.endPosition, packet.casterId, now);
             } else {
-              this.add(sasukeFxResource(exhibit.resources?.szExplodeFileName, sasukeExt), event.endPosition, now, {
+              this.add(skinFxResource(exhibit.resources?.szExplodeFileName, sasukeExt), event.endPosition, now, {
                 ...options, kind: 'explode', exhibit, loop: false, layer: 'above-actors',
                 // Preserve EffectLayer's existing startX/startX expression for
                 // rotating skill-destination movies; Quan Vu's flag is false.
@@ -445,7 +446,7 @@ export class BattleEffects {
           continue;
         }
         if (exhibit) {
-          this.add(sasukeFxResource(exhibit.resources?.szExplodeFileName, blowCaster?.externalId ?? bullet.casterExternalId), position, now, {kind: 'explode', exhibit,
+          this.add(skinFxResource(exhibit.resources?.szExplodeFileName, blowCaster?.externalId ?? bullet.casterExternalId), position, now, {kind: 'explode', exhibit,
             rotation: exhibitLifecycle(exhibit).rotateBlow
               ? angle(bullet.startX, bullet.startY, destination.x, destination.y) : 0});
           this.onSound(exhibit.resources?.szExplodeSound, position,
@@ -460,7 +461,7 @@ export class BattleEffects {
         // EffectLayer listens to ITEM_REMOVE, never ITEM_OVERTIME. It plays
         // one movie at ObjInfo coordinates, without cover rotation/centering.
         if (event.reason === 'removed' && template?.resources?.szRemoveSwf) this.add(
-          sasukeFxResource(template.resources.szRemoveSwf, object?.ownerExternalIdAtSnapshot ?? state.actors?.[String(object?.ownerId)]?.externalId),
+          skinFxResource(template.resources.szRemoveSwf, object?.ownerExternalIdAtSnapshot ?? state.actors?.[String(object?.ownerId)]?.externalId),
           event.position, now, {kind: 'scene-item-remove', targetId: event.objectId,
             layer: 'above-actors', loop: false});
         if (event.reason === 'removed') this.sceneItemSound(event, object, state, 'szRemoveMp3', 'scene-item-remove');

@@ -1,3 +1,4 @@
+import {TRIEUVAN_SSS,trieuVanPortrait,trieuVanIcon} from './trieuvan/skin.js';
 import {KURAMA,foxPortrait,foxIcon} from './kurama/skin.js';
 import {DEKU,dekuPortrait,dekuIcon} from './deku/skin.js';
 import {SASUKE_SSS,sasukePortrait,sasukeIcon} from './sasuke/skin.js';
@@ -67,7 +68,7 @@ export function roboPortrait(catalog, hudCatalog, actor, character = null) {
   const nativeExternal = explicit || (finite(level)
     ? Number(catalog?.tanks?.[String(actor?.tankId ?? character?.tankId)]?.baseExternalByLevel?.[String(level)]) : 0);
   const externalId=m81338VisualExternal({tankId:actor?.tankId??character?.tankId,tankLevel:level},nativeExternal);
-  const source = externalId===KURAMA ? foxPortrait : externalId===DEKU ? dekuPortrait() : externalId===SASUKE_SSS ? sasukePortrait() : hudCatalog?.portraits?.[String(externalId)] || hudCatalog?.portraits_by_external?.[String(externalId)];
+  const source = Number(externalId)===TRIEUVAN_SSS ? trieuVanPortrait() : externalId===KURAMA ? foxPortrait : externalId===DEKU ? dekuPortrait() : externalId===SASUKE_SSS ? sasukePortrait() : hudCatalog?.portraits?.[String(externalId)] || hudCatalog?.portraits_by_external?.[String(externalId)];
   if (!source) return null;
   const asset = source.asset?.url ? source.asset : roboHudAsset(hudCatalog, source.logical);
   return {...source, externalId, asset, bitmapOffset: source.bitmapOffset
@@ -273,7 +274,7 @@ export function roboHudSkills(state, catalog, hudCatalog, now, castAvailability 
       mpCost: icon.mpCost ?? template?.iMpCost,
     } : null;
     return {key:keyLabel,passive:key==='P',remapped,keycap:remapped&&NATIVE_KEYCAPS[bound]?.pixelVerified?NATIVE_KEYCAPS[bound]:null, slot, x: [150, 211, 272, 333][index], skill, template,
-      icon: foxIcon(self.externalId,skill?.skillId) || dekuIcon(self.externalId,skill?.skillId) || sasukeIcon(self.externalId,skill?.skillId) || (path ? roboHudAsset(hudCatalog, path) : null), availability,
+      icon: foxIcon(self.externalId,skill?.skillId) || dekuIcon(self.externalId,skill?.skillId) || sasukeIcon(self.externalId,skill?.skillId) || trieuVanIcon(self.externalId,skill?.skillId) || (path ? roboHudAsset(hudCatalog, path) : null), availability,
       locked: !skill && key !== 'P', cooldownText: availability.cooldownIgnored && availability.ready
         ? '' : nativeCooldownText(skill?.remainingMs),
       tooltip: customText || catalog?.modePresentation?.skillText?.[String(skill?.skillId)] ||

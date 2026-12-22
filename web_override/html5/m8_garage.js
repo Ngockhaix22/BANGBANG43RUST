@@ -1,3 +1,4 @@
+import {TRIEUVAN_SSS,trieuVanName,trieuVanIcon} from './trieuvan/skin.js';
 import {KURAMA,foxName,foxIcon} from './kurama/skin.js';
 import {DEKU,dekuName,dekuIcon} from './deku/skin.js';
 import {SASUKE_SSS,sasukeName,sasukeIcon} from './sasuke/skin.js';
@@ -29,7 +30,7 @@ export function garageSkillDisplay(catalog,tank) {
   const ids=catalog.tanks?.[tank.tankId]?.skills||{},overrides=catalog.skinAttributes?.[tank.externalId]?.skills||{};
   return [ids.nSkill4?'nSkill4':'nSkill3','nSkill1','nSkill2'].map(key=>{
     const base=catalog.skills?.[`${ids[key]}:1`],visual=catalog.skills?.[`${overrides[key]}:1`]||base;
-    return base?{...base,foxIcon:foxIcon(tank.externalId,ids[key])||dekuIcon(tank.externalId,ids[key])||sasukeIcon(tank.externalId,ids[key]),name:visual?.name||base.name,icon:visual?.icon||base.icon}:null;
+    return base?{...base,foxIcon:foxIcon(tank.externalId,ids[key])||dekuIcon(tank.externalId,ids[key])||sasukeIcon(tank.externalId,ids[key])||trieuVanIcon(tank.externalId,ids[key]),name:visual?.name||base.name,icon:visual?.icon||base.icon}:null;
   });
 }
 
@@ -144,6 +145,7 @@ export function tankProgression(catalog, tank, meta) {
 }
 
 const CUSTOM_SKINS = [
+  { tankId: 10000067, id: TRIEUVAN_SSS, name: trieuVanName },
   { tankId: 10000044, id: KURAMA, name: foxName },
   { tankId: 10000056, id: DEKU, name: dekuName },
   { tankId: 10000093, id: SASUKE_SSS, name: sasukeName },

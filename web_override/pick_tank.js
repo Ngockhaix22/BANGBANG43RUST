@@ -152,6 +152,9 @@
         } else if(t.id===10000056&&assets?.garage&&Number(tank.externalId)===3005616){
           const skills=[assets.get(assets.garage.skills['331101:1']?.icon)?.url,'/html5/deku/icon_e.webp?v=1','/html5/deku/icon_space.webp?v=1','/html5/deku/icon_r.webp?v=1'];
           t={...t,skills:skills.filter(Boolean),img:assets.get(assets.garage.tanks[t.id]?.microIcon)?.url||t.img};
+        } else if(t.id===10000067&&assets?.garage&&Number(tank.externalId)===3006716){
+          const skills=['01','02','03','04'].map(n=>'/html5/trieuvan/icon/skill_zhaoyun'+n+'.jpg?v=1');
+          t={...t,skills,img:assets.get(assets.garage.tanks[t.id]?.microIcon)?.url||t.img};
         } else if(t.id===10000093&&assets?.garage&&Number(tank.externalId)===3009316){
           const skills=['/html5/sasuke/icon/buff_zuozhu03.jpg?v=1','/html5/sasuke/icon/skill_zuozhu01.jpg?v=1','/html5/sasuke/icon/skill_zuozhu04.jpg?v=1','/html5/sasuke/icon/skill_zuozhu02.jpg?v=1'];
           t={...t,skills:skills.filter(Boolean),img:assets.get(assets.garage.tanks[t.id]?.microIcon)?.url||t.img};
