@@ -563,7 +563,7 @@ fn skin_effects_translate_for_every_fighter_and_owned_npc() {
     let mut skinned = info(103, 10000001, true);
     skinned.tank_ext = 777;
     ar.spawn_actor(3, skinned, 1, (s1.0 + 100.0, s1.1));
-    let mut npc = info(0, 0, false);
+    let mut npc = info(0, 10000001, false);
     npc.extra.insert("npc_template".into(), serde_json::json!(5555));
     npc.extra.insert("owner".into(), serde_json::json!(3));
     ar.spawn_actor(9, npc, 1, (s1.0 + 120.0, s1.1));
@@ -611,4 +611,59 @@ fn stars_war_turret_body_hitbox() {
     assert!(ar.actor_contact(centre.0, centre.1, tid, 0, 0, radius).is_some());
     // Far outside the body still misses.
     assert!(ar.actor_contact((cx - 200.0, cy + 60.0), (cx + 200.0, cy + 60.0), tid, 0, 0, radius).is_none());
+}
+
+#[test]
+fn mermaid_space_applies_knockup_buff_340302() {
+    let Some(mut ar) = arena_19() else { return };
+    let origin = (1000.0, 1000.0);
+    let enemy_pos = (1220.0, 1000.0);
+    ar.spawn_actor(1, info(101, 10000065, true), 1, origin);
+    ar.spawn_actor(2, info(102, 10000001, false), 2, enemy_pos);
+    let _ = ar.a(1).kit.cast(&mut ar, 1, 2, origin, enemy_pos, 0, 1000);
+    let mut now = 1000;
+    let mut knocked = false;
+    while now <= 2500 {
+        let _ = ar.tick(now);
+        if ar.has_buff(2, 340302, now) {
+            knocked = true;
+            assert!(ar.blocked(2, "move", now));
+            assert!(ar.blocked(2, "attack", now));
+            break;
+        }
+        now += 20;
+    }
+    assert!(knocked, "Mermaid Space (340301) must apply knockup buff 340302");
+}
+
+#[test]
+fn quanvu_e_dash_pierces_npcs_and_stops_on_enemy_tank() {
+    let Some(mut ar) = arena_19() else { return };
+    let origin = (1000.0, 1000.0);
+    let npc_pos = (1160.0, 1000.0);
+    let tank_pos = (1340.0, 1000.0);
+    let dest = (1460.0, 1000.0);
+    ar.spawn_actor(1, info(101, 10000056, true), 1, origin);
+    let mut npc = info(0, 10000001, false);
+    npc.extra.insert("npc_template".into(), serde_json::json!(5555));
+    ar.spawn_actor(10, npc, 2, npc_pos);
+    ar.spawn_actor(2, info(102, 10000001, false), 2, tank_pos);
+    let npc_hp_before = ar.a(10).hp;
+    let tank_hp_before = ar.a(2).hp;
+
+    let _ = ar.a(1).kit.cast(&mut ar, 1, 1, origin, dest, 0, 1000);
+    let mut now = 1000;
+    while now <= 1700 {
+        let _ = ar.tick(now);
+        now += 20;
+    }
+    assert!(ar.a(10).hp < npc_hp_before, "QuanVu E1 must damage NPC while piercing");
+    assert!(ar.a(2).hp < tank_hp_before, "QuanVu E1 must pierce past NPC and hit enemy tank behind it");
+    let final_x = ar.a(1).position_at(1700).0;
+    assert!(
+        final_x > npc_pos.0 + 60.0 && final_x <= tank_pos.0 + 40.0,
+        "QuanVu E1 must pass through NPC (x={}) and stop on enemy tank (x={}), got x={final_x}",
+        npc_pos.0,
+        tank_pos.0
+    );
 }

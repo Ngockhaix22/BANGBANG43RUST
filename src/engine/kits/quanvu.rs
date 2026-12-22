@@ -1,9 +1,9 @@
 //! Port of `server/quanvu_actions.py`.
 //! kit: 10000056 QuanVu
 
-use super::super::arena::{Actor, Arena, Dmg, Kind};
+use super::super::arena::{Actor, Arena, Dmg, Flight, Kind};
 use super::super::data::{buff, table_row, Row, RowExt};
-use super::super::geometry::{dist, point_at, pyround, P, TANK_CONTACT_RADIUS};
+use super::super::geometry::{dist, point_at, pyround, rp, P, TANK_CONTACT_RADIUS};
 use super::super::num::{dl, ds, Dec};
 use super::super::protocol::{move_event, props, stop_move, Packet, Packets, Scene};
 use super::{skill_row, Kit};
@@ -136,6 +136,79 @@ impl Kit for QuanVu {
     fn on_death(&self, ar: &mut Arena, id: u32) {
         stm(ar, id).e_second_until = 0;
         ar.am(id).dash_id += 1;
+    }
+
+    fn flight(&self, ar: &mut Arena, id: u32, mut f: Flight, now: i64) -> Option<Packets> {
+        if f.kind != "dash" {
+            return None;
+        }
+        if f.id != ar.a(id).dash_id || !ar.a(id).alive() {
+            return Some(vec![]);
+        }
+        let (previous, finish) = (f.previous, f.finish);
+        let start = ar.a(id).position_at(previous);
+        let end = ar.a(id).position_at(now);
+        let camp = ar.a(id).camp;
+        let mut contacts: Vec<(f64, u32)> = Vec::new();
+        for t in ar.ids() {
+            let ta = ar.a(t);
+            if !ta.alive() || ta.camp == camp || f.hits.contains(&(t, ta.generation)) {
+                continue;
+            }
+            if let Some(h) = ar.actor_contact(start, end, t, previous, now, TANK_CONTACT_RADIUS) {
+                if !ar.is_untargetable(t) {
+                    contacts.push((h, t));
+                }
+            }
+        }
+        contacts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let mut packets = Vec::new();
+        let mut hit_tank = false;
+        for (hit, tid) in contacts {
+            if !ar.a(tid).alive() {
+                continue;
+            }
+            let gen = ar.a(tid).generation;
+            f.hits.insert((tid, gen));
+            let is_npc = ar.a(tid).info.npc();
+            let (dmg_pkts, _) = ar.damage(
+                id,
+                f.raw,
+                now,
+                Dmg {
+                    target: Some(tid),
+                    school: f.school,
+                    basic: f.basic,
+                    attacker_ap: f.attacker_ap,
+                    source_generation: Some(f.source_generation),
+                    ..Default::default()
+                },
+            );
+            if !is_npc {
+                let pos = rp(point_at(start, end, hit));
+                let mut first = self.on_dash_hit(ar, id, pos, tid, now);
+                first.extend(dmg_pkts);
+                packets.extend(first);
+                hit_tank = true;
+                break;
+            }
+            // Pierce through NPCs: deal damage + root without stopping QuanVu's dash.
+            let pos = rp(point_at(start, end, hit));
+            let tp = ar.a(tid).position_at(now);
+            packets.push(Scene { skills: vec![ar.skill_ev(id, 331203, pos, tp, tid, 0)], ..Default::default() }.packet());
+            if ar.a(tid).alive() {
+                packets.extend(ar.b(id, 331204, now, Some(tid)));
+            }
+            packets.extend(dmg_pkts);
+        }
+        let stopped = hit_tank
+            || now >= finish
+            || ar.a(id).motion.map_or(true, |m| now >= m.3);
+        if !stopped {
+            f.previous = now;
+            ar.q(id, (now + 20).min(finish), Kind::Flight(Box::new(f)));
+        }
+        Some(packets)
     }
 
     fn on_dash_hit(&self, ar: &mut Arena, id: u32, pos: P, target: u32, now: i64) -> Packets {
