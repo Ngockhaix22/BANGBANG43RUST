@@ -47,7 +47,7 @@ for r in roots:
     for dp, dns, fns in os.walk(rp):
         dns[:] = [d for d in dns if d not in ("downloads", "out", "__pycache__")]
         for fn in fns:
-            if fn.endswith(".bak"):
+            if fn.endswith((".bak", ".generated.json", ".generated.json.gz", "m81314_mobile.rev.json")):
                 continue
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, base).replace("\\", "/")
@@ -88,7 +88,7 @@ for r in roots:
     for dp, dns, fns in os.walk(rp):
         dns[:] = [d for d in dns if d not in ("downloads", "out", "__pycache__")]
         for fn in fns:
-            if fn.endswith(".bak"):
+            if fn.endswith((".bak", ".generated.json", ".generated.json.gz", "m81314_mobile.rev.json")):
                 continue
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, base).replace("\\", "/")
@@ -108,17 +108,12 @@ PY
 eval "$DIFF_INFO"
 echo "[deploy] changed_files=$UPLOAD_COUNT rust_changed=$RUST_CHANGED force_build=$FORCE_BUILD"
 
-# 3. Upload ONLY changed files (no untouched mtimes dirtied!)
-if [ "$UPLOAD_COUNT" -gt 0 ]; then
-  echo "[deploy] uploading $UPLOAD_COUNT changed file(s)..."
-  tar -czf - -T "$CHANGED_LIST_FILE" | ssh -o BatchMode=yes "$VPS_HOST" \
-    "tar -xzmf - -C '$VPS_DIR' && chown -R bb43srv:bb43srv '$VPS_DIR/src' '$VPS_DIR/web_override' '$VPS_DIR/Cargo.toml' '$VPS_DIR/Cargo.lock' '$VPS_DIR/build.rs'"
-  echo "[deploy] upload done"
-fi
-
-# 3b. Ensure nginx proxies all web_override HTML5 JS/Kurama assets & halo JSON catalogs on BOTH / and /html5/
-ssh -o BatchMode=yes "$VPS_HOST" "python3 -" <<'PY'
-import pathlib, re, subprocess
+# 3a. Runs BEFORE the upload: once a new override is on disk the index hands out its ?v=ov-<hash>
+# URL at once, and Cloudflare would cache the stock file under that URL for 30 days.
+# Ensure nginx proxies all web_override HTML5 JS/Kurama assets & halo JSON catalogs on BOTH / and /html5/
+LOCAL_OV=$(cd "$MAIN/web_override/html5" && ls *.js | sed 's/\.js$//' | tr '\n' ' ')
+ssh -o BatchMode=yes "$VPS_HOST" "python3 - $LOCAL_OV" <<'PY'
+import pathlib, re, subprocess, sys
 
 cfg_path = pathlib.Path('/etc/nginx/sites-available/bangbang')
 if cfg_path.is_file():
@@ -134,6 +129,7 @@ if cfg_path.is_file():
     ov_dir = pathlib.Path('/home/bb43srv/bangbang_rust/web_override/html5')
     if ov_dir.is_dir():
         base_names |= {f.stem for f in ov_dir.glob('*.js') if re.fullmatch(r'[A-Za-z0-9_]+', f.stem)}
+    base_names |= {n for n in sys.argv[1:] if re.fullmatch(r'[A-Za-z0-9_]+', n)}
     js_alt = '|'.join(sorted(base_names))
     skin_dirs = {'kurama', 'deku', 'sasuke', 'trieuvan'}
     if ov_dir.is_dir():
@@ -164,6 +160,33 @@ if cfg_path.is_file():
     else:
         print('[deploy] WARN: nginx override location block not matched; please inspect /etc/nginx/sites-available/bangbang')
 PY
+
+# 3b. Phone-only PvE catalog: generated from the VPS's OWN stock catalog (its sha256 is pinned by
+# the other catalogs and differs from the local one), so it is never uploaded.
+# Skipped when it already matches. Phones fall back to the full catalog when it is absent.
+scp -q -o BatchMode=yes "$MAIN/tools/build_mobile_catalog.py" "$VPS_HOST:/tmp/bb_build_mobile_catalog.py"
+ssh -o BatchMode=yes "$VPS_HOST" "bash -s" <<'REMOTE'
+set -euo pipefail
+W=/home/bb43srv/bangbang/www/html5
+OUT="$W/m81314_mobile.generated.json"
+SHA=$(sha256sum "$W/m81314_assets_catalog.json" | cut -d' ' -f1)
+if [ -f "$OUT" ] && [ -f "$OUT.gz" ] && grep -qs "$SHA" "$W/m81314_mobile.rev.json"; then
+  echo "[deploy] mobile catalog already up to date"
+else
+  rm -f "$W/m81314_mobile.rev.json"
+  nice -n 10 python3 -I /tmp/bb_build_mobile_catalog.py "$W" "$W"
+  chown bb43srv:bb43srv "$OUT" "$OUT.gz" "$W/m81314_mobile.rev.json"
+fi
+rm -f /tmp/bb_build_mobile_catalog.py
+REMOTE
+
+# 3c. Upload ONLY changed files (no untouched mtimes dirtied!)
+if [ "$UPLOAD_COUNT" -gt 0 ]; then
+  echo "[deploy] uploading $UPLOAD_COUNT changed file(s)..."
+  tar -czf - -T "$CHANGED_LIST_FILE" | ssh -o BatchMode=yes "$VPS_HOST" \
+    "tar -xzmf - -C '$VPS_DIR' && chown -R bb43srv:bb43srv '$VPS_DIR/src' '$VPS_DIR/web_override' '$VPS_DIR/Cargo.toml' '$VPS_DIR/Cargo.lock' '$VPS_DIR/build.rs'"
+  echo "[deploy] upload done"
+fi
 
 # 4. Build & restart ONLY when Rust/Cargo changed (or --force-build)
 if [ "$RUST_CHANGED" = "1" ] || [ "$FORCE_BUILD" = "1" ]; then

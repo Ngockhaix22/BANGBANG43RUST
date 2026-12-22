@@ -19,6 +19,12 @@
   };
   const qsMobile = new URLSearchParams(location.search).get('mobile');
   let mobileEnabled = qsMobile === '1' ? true : qsMobile === '0' ? false : isTouchDevice();
+  // Điện thoại: tắt hẳn nhạc cho nhẹ máy. File này (defer) chạy trước fvn_music_player.js nên
+  // trình phát YouTube không khởi tạo; cờ thứ hai giữ nhạc nền sảnh im. Âm thanh hiệu ứng vẫn còn.
+  if (mobileEnabled) {
+    window.__bbYoutubeMusicInit = true;
+    window.__fvnYoutubeMusicActive = true;
+  }
 
   // ── Mobile Preferences: Anti-Zoom, Fullscreen, Low-Graphics & Scale ──
   const LS_BATTLE_SCALE = 'bb_mob_battle_scale_v1';
@@ -771,9 +777,9 @@
       const item = document.createElement('div');
       item.className = `bb-hud-ed-item${def.shape === 'box' ? ' is-box' : def.shape === 'arc' ? ' is-arc' : ''}`;
       if (def.key === 'joy') {
-        item.innerHTML = `<img src="${U}joy_base.png" alt=""><img src="${U}joy_knob.png" style="position:absolute;width:44%;height:44%;" alt=""><span class="bb-hud-ed-tag">Joystick</span>`;
+        item.innerHTML = `<img src="${U}joy_base.webp?v=1" alt=""><img src="${U}joy_knob.webp?v=1" style="position:absolute;width:44%;height:44%;" alt=""><span class="bb-hud-ed-tag">Joystick</span>`;
       } else if (def.key === 'fire') {
-        item.innerHTML = `<img src="/login_override/mobile_hud/ui/btn_attack.png" alt=""><span class="bb-hud-ed-tag">Bắn</span>`;
+        item.innerHTML = `<img src="/login_override/mobile_hud/ui/btn_attack.webp?v=1" alt=""><span class="bb-hud-ed-tag">Bắn</span>`;
       } else if (def.key === 'npcfire') {
         item.innerHTML = `<div class="bb-hud-ed-skill" style="background:radial-gradient(circle,#523015,#130b04);border:2px solid #f59e0b;color:#fde68a;font-size:11px;">NPC</div><span class="bb-hud-ed-tag">Bắn NPC/Trụ</span>`;
       } else if (def.short) {
@@ -790,9 +796,9 @@
       } else if (def.key === 'cancel') {
         item.innerHTML = `<div class="bb-hud-ed-skill" style="background:radial-gradient(circle,#7c1d2c,#2b0d14);border:2px solid #ff7684;font-size:18px;">✕</div><span class="bb-hud-ed-tag">Hủy chiêu</span>`;
       } else if (def.key === 'hp') {
-        item.innerHTML = `<img src="${U}hp_bar.png" alt=""><span class="bb-hud-ed-tag">Thanh HP</span>`;
+        item.innerHTML = `<img src="${U}hp_bar.webp?v=1" alt=""><span class="bb-hud-ed-tag">Thanh HP</span>`;
       } else if (def.key === 'chat') {
-        item.innerHTML = `<img src="${U}btn_chat.png" alt=""><span class="bb-hud-ed-tag">Chat</span>`;
+        item.innerHTML = `<img src="${U}btn_chat.webp?v=1" alt=""><span class="bb-hud-ed-tag">Chat</span>`;
       }
 
       let dragPtr = null, startX = 0, startY = 0, origDx = 0, origDy = 0;
@@ -1893,20 +1899,20 @@
 
       <div class="bb-mob-joy-zone" data-joy-zone></div>
       <div class="bb-mob-joy" data-joy>
-        <img class="bb-mob-joy-base" src="${U}joy_base.png" alt="">
-        <img class="bb-mob-joy-knob" src="${U}joy_knob.png" alt="">
+        <img class="bb-mob-joy-base" src="${U}joy_base.webp?v=1" alt="">
+        <img class="bb-mob-joy-knob" src="${U}joy_knob.webp?v=1" alt="">
       </div>
 
       <div class="bb-mob-bl">
         <button type="button" class="bb-mob-chat" title="Chat trận">
-          <img src="${U}btn_chat.png" alt="Chat">
+          <img src="${U}btn_chat.webp?v=1" alt="Chat">
         </button>
         <img class="bb-mob-logo" src="/login_override/out/hero_logo_bb43.png" alt="Bang Bang 43">
       </div>
 
       <div class="bb-mob-bc">
         <div class="bb-mob-hp">
-          <img src="${U}hp_bar.png" alt="">
+          <img src="${U}hp_bar.webp?v=1" alt="">
           <div class="bb-mob-hp-text">-- / --</div>
         </div>
       </div>
@@ -1922,7 +1928,7 @@
           <span class="bb-mob-npc-fire-tag">NPC</span>
         </button>
         <button type="button" class="bb-mob-fire" title="Bắn thường (Chạm tự ngắm / Kéo để chỉnh hướng)">
-          <img src="/login_override/mobile_hud/ui/btn_attack.png" alt="Bắn">
+          <img src="/login_override/mobile_hud/ui/btn_attack.webp?v=1" alt="Bắn">
         </button>
       </div>
     `;

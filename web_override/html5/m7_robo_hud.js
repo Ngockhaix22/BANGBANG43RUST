@@ -377,6 +377,11 @@ export class RoboHud {
     this.system = this.make('div', 'm7-system');
     this.systemBg = this.image('m7-system-bg', this.system);
     this.ping = this.make('span', 'm7-ping', this.system);
+    // Hai dòng nhỏ trong ô ping: độ trễ ở trên, FPS vẽ thật ở dưới.
+    this.ping.style.cssText = 'top:3px;height:12px;font-size:11px;line-height:12px';
+    this.fps = this.make('span', 'm7-ping m7-fps', this.system);
+    this.fps.style.cssText = 'top:15px;height:12px;font-size:11px;line-height:12px';
+    this.fpsFrames = 0; this.fpsSince = null; this.fpsLast = null;
     this.exit = this.button('m7-exit', 'Rời trận', this.system, () => this.onExit?.());
     this.exitImage = this.image('', this.exit);
     this.surrenderBtn = this.button('m7-surrender-btn', 'Bỏ phiếu đầu hàng', this.system, () => this.onSurrenderStart?.());
@@ -727,7 +732,24 @@ export class RoboHud {
     });
     if (!target.loop && samples.every(sample => !sample)) this.animationTargets.delete(target);
   }
+  /** Số khung hình trận thực sự vẽ mỗi giây, làm mới 2 lần/giây. */
+  countFps(now) {
+    // Ẩn tab hoặc tạm dừng vẽ: đếm lại thay vì hiện số thấp giả.
+    if (this.fpsLast == null || now - this.fpsLast > 1000 || now < this.fpsLast) {
+      this.fpsFrames = 0; this.fpsSince = this.fpsLast = now; return;
+    }
+    this.fpsLast = now; this.fpsFrames += 1;
+    const elapsed = now - this.fpsSince;
+    if (elapsed < 500) return;
+    const fps = Math.round(this.fpsFrames * 1000 / elapsed);
+    this.fpsFrames = 0; this.fpsSince = now;
+    text(this.fps, `${fps} FPS`);
+    const color = fps >= 50 ? '' : fps >= 30 ? '#ffd23c' : '#ff5a48';
+    if (this.fpsColor !== color) { this.fpsColor = color; this.fps.style.color = color; }
+  }
+
   animate(now) {
+    this.countFps(now);
     if (this.root.hidden) return;
     this.animateAnnouncement(now);
     const self = this.last?.state?.actors?.[String(this.last.state.selfObjectId)];
