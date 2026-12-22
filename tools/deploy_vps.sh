@@ -135,7 +135,11 @@ if cfg_path.is_file():
     if ov_dir.is_dir():
         base_names |= {f.stem for f in ov_dir.glob('*.js') if re.fullmatch(r'[A-Za-z0-9_]+', f.stem)}
     js_alt = '|'.join(sorted(base_names))
-    new_block = '''    location ~ ^/(?:html5/)?(?:kurama/.+|(?:''' + js_alt + ''')\\.js|m81332_economy\\.css|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {
+    skin_dirs = {'kurama', 'deku', 'sasuke', 'trieuvan'}
+    if ov_dir.is_dir():
+        skin_dirs |= {d.name for d in ov_dir.iterdir() if d.is_dir() and re.fullmatch(r'[A-Za-z0-9_]+', d.name) and d.name != 'assets_fvn'}
+    skin_alt = '|'.join(sorted(skin_dirs))
+    new_block = '''    location ~ ^/(?:html5/)?(?:(?:''' + skin_alt + ''')/.+|(?:''' + js_alt + ''')\\.js|m81332_economy\\.css|(?:m812_halo_catalog|m83_presentation_catalog|m83_battle_halo_catalog)\\.json)$ {
         proxy_pass http://127.0.0.1:18083;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
