@@ -271,15 +271,18 @@ export class BattleView {
     window.addEventListener('keydown', event => {
       if (event.key === 'Escape' && this.roboActive) $('robo-settings').hidden = true;
     });
-    const unlockRoboSound = () => {
-      if (this.roboActive && this.roboSoundWanted && this.input.active && !this.audio.enabled) {
-        this.audio.setEnabled(true).catch(error => this.message(error.message));
-      }
+    // Bật tiếng ngay khi vào trận; nếu trình duyệt còn chặn thì bật ở lần chạm/bấm phím đầu
+    // tiên ở BẤT KỲ đâu. Trước đây chỉ canvas và phím di chuyển mới bật được, nên cần điều khiển
+    // và nút bắn trên điện thoại (nằm đè lên canvas) không bao giờ mở tiếng. resume() có thể treo
+    // chờ thao tác nên phải xét cả trạng thái context, không chỉ cờ enabled.
+    this.unlockRoboSound = event => {
+      if (!this.roboActive || !this.roboSoundWanted || event?.target?.closest?.('#robo-sound,#battle-sound')) return;
+      if (this.audio.enabled && this.audio.context?.state === 'running') return;
+      this.audio.setEnabled(true).catch(() => {});
     };
-    this.canvas.addEventListener('pointerdown', unlockRoboSound);
-    window.addEventListener('keydown', event => {
-      if (/^(Key[WASDER]|Space|Arrow(Up|Down|Left|Right))$/.test(event.code)) unlockRoboSound();
-    });
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
+      window.addEventListener(type, this.unlockRoboSound, {capture: true, passive: true});
+    }
     for (const node of document.querySelectorAll('[data-skill-slot]')) {
       node.onclick = () => this.input.castFromButton(Number(node.dataset.skillSlot));
       let pointerInside=false;
@@ -437,6 +440,7 @@ export class BattleView {
   setRoboActive(active) {
     if (active === this.roboActive) return;
     this.roboActive = active;
+    if (active && globalThis.navigator?.userActivation?.hasBeenActive !== false) this.unlockRoboSound();
     $('battle-panel').classList.toggle('robo-native', active);
     document.body.classList.toggle('m7-robo-active', active);
     $('robo-hud-host').hidden = !active; $('robo-settings').hidden = true;
