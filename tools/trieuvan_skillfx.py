@@ -30,8 +30,15 @@ for js in sorted((PACK / 'fx').glob('*.json')):
     out = DIR / 'fx' / (js.stem + '.webp')
     Image.open(src).convert('RGBA').save(out, 'WEBP', quality=QUALITY, alpha_quality=90, method=6)
     a = d['asset']
-    d['asset'] = {**a, 'url': f'/html5/trieuvan/fx/{out.name}?v={VER}', 'sha256': sha(out), 'bytes': out.stat().st_size,
-                  'category': 'derived-swf-atlas'}
+    new = {**a, 'url': f'/html5/trieuvan/fx/{out.name}?v={VER}', 'sha256': sha(out), 'bytes': out.stat().st_size,
+           'category': 'derived-swf-atlas'}
+
+    def swap(o):  # the atlas is also referenced from assets[], layers and frames: replace every copy
+        if isinstance(o, list): return [swap(x) for x in o]
+        if isinstance(o, dict): return dict(new) if o.get('url') == a['url'] else {k: swap(v) for k, v in o.items()}
+        return o
+    d = swap(d)
+    assert f'/html5/trieuvan/fx/{js.stem}.png' not in json.dumps(d), js.stem
     d['provenance'] = {**d.get('provenance', {}), 'variant': 3006716}
     variants[Path(d['sourceLogical']).name] = d
     total += out.stat().st_size
