@@ -33,11 +33,17 @@ for js in sorted((PACK / 'fx').glob('*.json')):
     new = {**a, 'url': f'/html5/trieuvan/fx/{out.name}?v={VER}', 'sha256': sha(out), 'bytes': out.stat().st_size,
            'category': 'derived-swf-atlas'}
 
-    def swap(o):  # the atlas is also referenced from assets[], layers and frames: replace every copy
+    def swap(o):  # the atlas URL is repeated in assets[] and in every frame: retarget each copy
         if isinstance(o, list): return [swap(x) for x in o]
-        if isinstance(o, dict): return dict(new) if o.get('url') == a['url'] else {k: swap(v) for k, v in o.items()}
-        return o
+        if not isinstance(o, dict): return o
+        r = {k: swap(v) for k, v in o.items()}
+        if o.get('url') == a['url']:  # keep all other keys: frames also hold sx/sy/w/h/offsets
+            r.update({k: new[k] for k in ('url', 'sha256', 'bytes') if k in o})
+        return r
+    geometry = lambda fr: [{k: v for k, v in f.items() if k not in ('url', 'asset')} for f in fr]
+    before = geometry(d['frames'])
     d = swap(d)
+    assert geometry(d['frames']) == before and all('w' in f for f in before), js.stem
     assert f'/html5/trieuvan/fx/{js.stem}.png' not in json.dumps(d), js.stem
     d['provenance'] = {**d.get('provenance', {}), 'variant': 3006716}
     variants[Path(d['sourceLogical']).name] = d
