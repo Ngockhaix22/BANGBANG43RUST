@@ -81,8 +81,66 @@ export function battleActorEntities(catalog, state) {
 
 /** Renderer and HUD. All health, deaths, targets and outcomes come from packets. */
 export class BattleView {
+  openSurface(canvas, forceCanvas) {
+    const surface = new SpriteSurface(canvas, {forceCanvas, onContextLost: () => {
+      if (!this.input) return;
+      this.resumeInput ||= this.input.active; this.input.releaseAll(); this.message('Đang khôi phục hình ảnh…');
+    }});
+    const texture = surface.texture;   // remember the last frame that drew each texture (trimTextures)
+    surface.texture = (image, options) => {
+      const value = texture.call(surface, image, options);
+      if (value) value.bbFrame = this.store.frameIndex;
+      return value;
+    };
+    return surface;
+  }
+
+  /** Phones reclaim the GPU when memory runs out and often never hand the context back, which
+   * left a grey battle for good. Draw on a fresh canvas under the old one instead: the old node
+   * keeps every input listener. The third loss within a minute falls back to Canvas2D. */
+  rebuildSurface(now = performance.now()) {
+    const old = this.surface, dead = old.canvas;
+    this.rebuilds = (this.rebuilds || []).filter(at => now - at < 60_000); this.rebuilds.push(now);
+    dead.addEventListener('webglcontextrestored', event => {
+      event.stopImmediatePropagation(); try { old.gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
+    }, true);
+    old.textures.clear(); old.textureBytes = 0;
+    if (dead === this.canvas) this.canvas.style.opacity = '0'; else dead.remove();
+    const fresh = document.createElement('canvas'); fresh.setAttribute('aria-hidden', 'true');
+    fresh.dataset.battleSurface = String(this.rebuilds.length);
+    Object.assign(fresh.style, {position: 'absolute', inset: '0', display: 'block', pointerEvents: 'none'});
+    this.canvas.before(fresh);
+    this.surface = this.openSurface(fresh, this.rebuilds.length > 2 || rendererPreference() === 'canvas');
+    this.surfaceRebuilds = (this.surfaceRebuilds || 0) + 1; this.surfaceLostAt = null;
+    if (this.store.mobileScene) { this.store.shrinkAfterLoss?.(); setDynamicLowFx(true); }
+    if (this.context.isContextLost?.()) {
+      const overlay = this.overlay.cloneNode(false); this.overlay.replaceWith(overlay);
+      this.overlay = overlay; this.context = overlay.getContext('2d');
+    }
+    this.resize();
+    $('battle-loading').hidden = true;
+  }
+
+  /** The picture is back: hand the controls back too, unless the player had let go of them. */
+  resumeAfterLoss() {
+    if (this.resumeInput) { this.input.activate(); this.message(''); }
+    this.resumeInput = false;
+  }
+
+  /** Effect pages reach 64 MB each and stayed on the GPU for the whole match. The decoded image
+   * is kept, so a page that comes back is only uploaded again. */
+  trimTextures() {
+    const surface = this.surface, frame = this.store.frameIndex;
+    if (!surface.gl || surface.textureBytes < (this.store.iosMobile ? 48 : 72) * 1024 * 1024) return;
+    const keep = new Set([...this.store.projectileUrls].map(url => this.store.images.get(url)));
+    for (const [image, texture] of [...surface.textures]) {
+      if (frame - texture.bbFrame > 240 && !keep.has(image)) surface.releaseTexture(image);
+    }
+  }
+
   async prepareSceneGraphics(prepared,scene,progress){
     if(!prepared?.supported)return prepared;
+    if(this.surface.lost)this.rebuildSurface();
     const generation=this.client.generation,sceneGeneration=this.store.sceneGeneration;
     const current=()=>generation===this.client.generation&&scene===this.client.state.play.scene
       &&sceneGeneration===this.store.sceneGeneration;
@@ -100,11 +158,7 @@ export class BattleView {
     this.client = client; this.store = store; this.run = run;
     this.canvas = $('battle-canvas'); this.overlay = $('battle-overlay');
     this.context = this.overlay.getContext('2d');
-    this.surface = new SpriteSurface(this.canvas, {forceCanvas: rendererPreference() === 'canvas', onContextLost: event => {
-      this.input.releaseAll(); this.message(event?.reason === 'webgl-restoration-failed'
-        ? 'Chưa khôi phục được hình ảnh. Chọn Cài đặt → Đồ họa → Tương thích để kết nối lại.'
-        : 'Bề mặt hiển thị đang khôi phục; hãy bấm vào bản đồ sau khi tải lại.');
-    }});
+    this.surface = this.openSurface(this.canvas, rendererPreference() === 'canvas');
     this.canvas = this.surface.canvas;
     this.camera = {x: 0, y: 0, zoom: 1}; this.geometry = null; this.prepared = null;
     this.roboActive = false; this.roboCamera = new RoboCamera(); this.roboWorld = new RoboWorld(this);
@@ -437,8 +491,8 @@ export class BattleView {
         this.overlay.height = 1;
       }
       if (this.canvas) {
-        this.canvas.width = 1;
-        this.canvas.height = 1;
+        this.canvas.width = this.surface.canvas.width = 1;
+        this.canvas.height = this.surface.canvas.height = 1;
       }
       this.width = 0;
       this.height = 0;
@@ -472,6 +526,8 @@ export class BattleView {
       ? Math.min(customDpr, isIosDom ? 1.15 : isMobileDom ? 1.5 : 2)
       : ((isLowGraphicsQuality() || graphicsOptions().lowDpr) ? 1 : Math.min(devicePixelRatio || 1, maxDpr));
     this.surface.resize(this.width, this.height, ratio);
+    if (this.surface.canvas !== this.canvas) Object.assign(this.surface.canvas.style,
+      {width: this.canvas.offsetWidth + 'px', height: this.canvas.offsetHeight + 'px'});
     const pixelWidth = Math.round(this.width * ratio), pixelHeight = Math.round(this.height * ratio);
     if (this.overlay.width !== pixelWidth) this.overlay.width = pixelWidth;
     if (this.overlay.height !== pixelHeight) this.overlay.height = pixelHeight;
@@ -527,8 +583,11 @@ export class BattleView {
     if (this.surface.lost) {
       this.input.releaseAll('graphics');this.lastFrameAt=null;
       $('battle-loading').hidden=false;$('battle-loading').textContent='Đang khôi phục hình ảnh…';
-      return;
-    }
+      this.surfaceLostAt ??= now;
+      if (now - this.surfaceLostAt < 900) return;
+      this.rebuildSurface(now); this.resumeAfterLoss();
+    } else if (this.surfaceLostAt != null) { this.surfaceLostAt = null; $('battle-loading').hidden = true; this.resumeAfterLoss(); }
+    if (this.store.mobileScene && now - (this.trimmedAt || 0) > 2000) { this.trimmedAt = now; this.trimTextures(); }
     if (this.combatSeen !== state) {
       this.recovery.clear();
       this.combatSeen = state; this.foxBursts=[]; this.effects.reset(); this.sceneItems.reset(); this.battleEmotes?.reset();

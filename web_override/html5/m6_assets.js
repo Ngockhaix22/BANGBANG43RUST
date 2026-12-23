@@ -463,7 +463,7 @@ export class M6Assets extends BattleAssets {
         if (this.pinnedUrls.has(url)) pinnedBytes += meta.decodedBytes || 0;
       }
       // Always keep rolling LRU headroom for NPCs, bullets, and skill effects above pinned map/roster.
-      const headroom = (this.iosMobile ? 96 : 128) * 1024 * 1024;
+      const headroom = Math.max(48, (this.iosMobile ? 96 : 128) * (this.lossHeadroom || 1)) * 1024 * 1024;
       budget = Math.max(budget, pinnedBytes + headroom);
     }
     if (this.decodedBytes + this.reservedDecodedBytes + bytes <= budget) return true;
@@ -484,6 +484,15 @@ export class M6Assets extends BattleAssets {
     if (free < need) return false;
     for (let i = 0; i < count; i++) this.evictImage(candidates[i][0]);
     return this.decodedBytes + this.reservedDecodedBytes + bytes <= budget;
+  }
+
+  /** The phone just took the GPU back: drop idle effect pages and stay below that peak. */
+  shrinkAfterLoss() {
+    this.maxDecodedBytes = Math.max(112 * 1024 * 1024, Math.round(this.maxDecodedBytes * .7));
+    this.lossHeadroom = (this.lossHeadroom || 1) * .6;
+    for (const [url, meta] of [...this.imageMeta]) {
+      if (!this.pinnedUrls.has(url) && meta.lastFrame < this.frameIndex - 120) this.evictImage(url);
+    }
   }
 
   beginFrame() { this.frameIndex += 1; }
