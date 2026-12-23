@@ -1056,13 +1056,11 @@ pub fn perform(ar: &mut Arena, id: u32, slot: u8, dest: P, target: u32, now: i64
         let ctx = ar.new_id(2) as u64;
         ar.damage_context = Some((id, ctx));
         ar.current_slot = Some(4);
-        let stealth = ar.a(id).buff_versions.get(&510501).copied();
+        let stealth = super::guild_combat::stealth_version(ar, id);
         let mut packets = super::guild_combat::cast(ar, id, dest, target, now);
         if !packets.is_empty() {
             ar.am(id).pk_safe_until = 0;
-            if stealth.is_some() && ar.a(id).buff_versions.get(&510501).copied() == stealth {
-                packets.extend(super::guild_combat::break_stealth(ar, id, now));
-            }
+            packets.extend(super::guild_combat::reveal_after_cast(ar, id, stealth, now));
             for buff in [358902i64, 30105] {
                 if ar.has_buff(id, buff, now) {
                     packets.extend(ar.remove_buff(id, buff, now, false));
@@ -1089,9 +1087,11 @@ pub fn perform(ar: &mut Arena, id: u32, slot: u8, dest: P, target: u32, now: i64
     ar.current_slot = Some(slot);
     let k = ar.a(id).kit;
     let start = ar.a(id).position_at(now);
+    let stealth = super::guild_combat::stealth_version(ar, id);
     let mut packets = k.cast(ar, id, slot, start, dest, target, now);
     if !packets.is_empty() {
         ar.am(id).pk_safe_until = 0;
+        packets.extend(super::guild_combat::reveal_after_cast(ar, id, stealth, now));
         if ar.has_buff(id, 358902, now) {
             packets.extend(ar.remove_buff(id, 358902, now, false));
         }

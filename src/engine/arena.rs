@@ -3879,7 +3879,11 @@ impl Arena {
         {
             let ctx = self.new_id(2) as u64;
             self.damage_context = Some((id, ctx));
+            let stealth = super::guild_combat::stealth_version(self, id);
             let cast_pkts = super::modes::world_boss::cast_energy(self, id, (x, y), now);
+            if !cast_pkts.is_empty() {
+                packets.extend(super::guild_combat::reveal_after_cast(self, id, stealth, now));
+            }
             self.damage_context = None;
             packets.extend(cast_pkts);
             return packets;
@@ -3897,9 +3901,11 @@ impl Arena {
             let ctx = self.new_id(2) as u64;
             self.damage_context = Some((id, ctx));
             self.current_slot = Some(slot);
+            let stealth = super::guild_combat::stealth_version(self, id);
             let cast = k.cast(self, id, slot, start, (x, y), target, now);
             if !cast.is_empty() {
                 self.am(id).pk_safe_until = 0;
+                packets.extend(super::guild_combat::reveal_after_cast(self, id, stealth, now));
                 if self.has_buff(id, 358902, now) {
                     packets.extend(self.remove_buff(id, 358902, now, false));
                 }

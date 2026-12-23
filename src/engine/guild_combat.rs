@@ -185,6 +185,20 @@ pub fn break_stealth(ar: &mut Arena, id: u32, now: i64) -> Packets {
     out
 }
 
+/// Version of the Guild stealth before a cast, for `reveal_after_cast`.
+pub fn stealth_version(ar: &Arena, id: u32) -> Option<i64> {
+    ar.a(id).buff_versions.get(&510501).copied()
+}
+
+/// Shooting or casting reveals a tank under Guild stealth; a stealth that this very cast
+/// started (`before` differs) stays.
+pub fn reveal_after_cast(ar: &mut Arena, id: u32, before: Option<i64>, now: i64) -> Packets {
+    if before.is_some() && ar.has_buff(id, 510501, now) && stealth_version(ar, id) == before {
+        return break_stealth(ar, id, now);
+    }
+    vec![]
+}
+
 /// `guild_combat.extra_shots(actor, flight, now)`:
 /// - `510401` (Tán Xạ / group 1900): fires 2 extra spread bullets at -15° and +15°.
 /// - `510301` (Liên Xạ / group 1800): queues 2 extra burst bullets at +100ms and +200ms.
@@ -609,6 +623,69 @@ mod tests {
             guild_ready_at(&ar, 1) > 5000,
             "Guild skill cast must arm cooldown"
         );
+    }
+
+    #[test]
+    fn guild_stealth_breaks_when_the_tank_attacks() {
+        use crate::engine::arena::{Arena, Info};
+        use crate::engine::data::init_for_tests;
+        use crate::engine::geometry::BattleMap;
+        if !init_for_tests() {
+            return;
+        }
+        let src =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/bangbang_test.sqlite3");
+        let conn =
+            rusqlite::Connection::open_with_flags(&src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .expect("open test db");
+        let shot = |slot: u8, to: P| {
+            let mut v = 102u32.to_le_bytes().to_vec();
+            v.extend(0u32.to_le_bytes());
+            v.push(slot);
+            v.extend((to.0 as i16).to_le_bytes());
+            v.extend((to.1 as i16).to_le_bytes());
+            v
+        };
+        for (slot, by_bot) in [(0u8, false), (1, false), (2, false), (10, false), (0, true)] {
+            let map = BattleMap::load(&conn, 4).expect("load map 4");
+            let spawn = map.spawn(1, 0, false);
+            let mut ar = Arena::new(102, map, 7);
+            let info = Info {
+                acct_id: 1003,
+                name: "TangHinh".into(),
+                tank_id: 10000001,
+                tank_level: 5,
+                human: !by_bot,
+                in_room: true,
+                spawn_index: 0,
+                guild: json!({ "1": { "group": 2900, "level": 1, "skill": 510501 } }),
+                ..Default::default()
+            };
+            ar.spawn_actor(1, info, 1, spawn);
+            ar.start_pk(1000, false);
+            let dest = (spawn.0 + 200.0, spawn.1);
+            if by_bot {
+                // A bare test bot has no Guild loadout to cast from.
+                let _ = ar.b(1, 510501, 5000, None);
+                let _ = ar.b(1, 510510, 5000, None);
+            } else {
+                let _ = ar.handle(1, 503, &shot(4, spawn), 5000);
+            }
+            assert!(ar.has_buff(1, 510501, 5000), "slot {slot} bot {by_bot}: stealth must start");
+            assert!(ar.has_buff(1, 510501, 5600), "no attack: still hidden");
+            let out = if by_bot {
+                crate::engine::bot::perform(&mut ar, 1, slot, dest, 0, 5600)
+            } else {
+                ar.handle(1, 503, &shot(slot, dest), 5600)
+            };
+            if out.is_empty() {
+                assert!(ar.has_buff(1, 510501, 5600), "slot {slot} did nothing, stay hidden");
+                assert_ne!(slot, 0, "the basic attack must fire");
+                continue;
+            }
+            assert!(!ar.has_buff(1, 510501, 5600), "slot {slot} bot {by_bot} must reveal");
+            assert!(!ar.has_buff(1, 510510, 5600));
+        }
     }
 
     #[test]
