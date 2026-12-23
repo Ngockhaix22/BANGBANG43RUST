@@ -69,6 +69,9 @@
     return MAP_BG_BY_KEY.map50;
   }
 
+  /** Also used by the Ranked draft screen (m81401_rank_draft.js). */
+  window.bbMapBackground = resolveMapBg;
+
   function cleanMapName(raw) {
     const s = String(raw || '').trim();
     if (!s) return 'Thảo Nguyên';
@@ -177,6 +180,13 @@
     av.innerHTML = `<img src="${url}" alt="" onerror="this.onerror=null;this.src='/login_override/ready_accept/avatar_ready_01.png'">`;
   }
 
+  /** m81402_loading_info.js gets the avatars together with the pings. */
+  window.bbSetLoadingAvatar = (accountId, url) => {
+    if (!url || avatarCache.get(accountId) === url) return;
+    avatarCache.set(accountId, url);
+    applyAvatarImg(document.querySelector(`.m86-loading-player[data-account-id="${accountId}"] .bb-ld-avatar`), url);
+  };
+
   function hydrateRealAvatars(root) {
     const missing = [];
     const cards = root.querySelectorAll('.m86-loading-player');
@@ -204,7 +214,7 @@
       .then((data) => {
         const map = (data && data.avatars) || {};
         for (const id of uniq) {
-          avatarCache.set(id, map[String(id)] || chibiFallbackFor(id, 0));
+          if (map[String(id)]) avatarCache.set(id, map[String(id)]);
         }
         cards.forEach((card, idx) => {
           const idNum = Number(card.dataset.accountId || card.dataset.profileId || 0);
@@ -213,9 +223,7 @@
           }
         });
       })
-      .catch(() => {
-        for (const id of uniq) avatarCache.set(id, chibiFallbackFor(id, 0));
-      })
+      .catch(() => {})   // asked again on the next pass
       .finally(() => {
         avatarFetchPending = false;
       });
@@ -262,7 +270,7 @@
         const av = document.createElement('div');
         av.className = 'bb-ld-avatar';
         const rawId = Number(card.dataset.accountId || card.dataset.profileId || 0);
-        applyAvatarImg(av, chibiFallbackFor(rawId, slot));
+        applyAvatarImg(av, avatarCache.get(rawId) || chibiFallbackFor(rawId, slot));
         card.appendChild(av);
       }
     });

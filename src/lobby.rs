@@ -14,7 +14,7 @@ pub fn prewarm_bot_external_ids() {
 
 /// Resolves the authoritative HTML5 battle `external_id` for AI bots from `m6_asset_catalog.json`
 /// (`tanks[tank_id].botExternalByLevel[level]`) so tanks like Natsu (`10000090` -> `723`) never render invisibly.
-fn bot_external_id_for(tank_id: u32, level: u8) -> u32 {
+pub(crate) fn bot_external_id_for(tank_id: u32, level: u8) -> u32 {
     static MAP: OnceLock<HashMap<(u32, u8), u32>> = OnceLock::new();
     let table = MAP.get_or_init(|| {
         let mut out = HashMap::new();
@@ -528,6 +528,21 @@ impl LobbyManager {
         Ok(room.summary())
     }
 
+    /// Gives a bot the tank it locked in the Ranked draft; returns the look it will use.
+    pub fn set_bot_tank(&self, room_id: u64, bot_id: u64, tank_id: u32) -> Option<u32> {
+        let mut st = self.state.lock().expect("lobby mutex poisoned");
+        let room = st.rooms.get_mut(&room_id)?;
+        let bot = room.bots.iter_mut().find(|b| b.bot_id == bot_id)?;
+        let catalog = crate::fixtures::GameCatalog::shared();
+        let name = catalog.tanks.get(&tank_id).map_or("Bot", |t| t.name.as_str());
+        bot.name = format!("Bot {} #{}", name, bot_id % 100);
+        bot.tank_id = tank_id;
+        bot.external_id = bot_external_id_for(tank_id, bot.tank_level);
+        let external = bot.external_id;
+        room.revision += 1;
+        Some(external)
+    }
+
     /// Replaces any Ranked bot tank that collides with `banned` or with a teammate's tank on the
     /// same camp (human or earlier bot) so a Ranked team never starts with two identical tanks.
     pub fn dedupe_ranked_bot_tanks(
@@ -866,6 +881,16 @@ impl LobbyManager {
     pub fn room_of_player(&self, player_id: u64) -> Option<u64> {
         let st = self.state.lock().expect("lobby mutex poisoned");
         st.player_to_room.get(&player_id).copied()
+    }
+
+    /// The player's room and camp, `(0, 0)` when they are in no room.
+    pub fn seat_of_player(&self, player_id: u64) -> (u64, u8) {
+        let st = self.state.lock().expect("lobby mutex poisoned");
+        let Some(room) = st.player_to_room.get(&player_id).and_then(|id| st.rooms.get(id)) else {
+            return (0, 0);
+        };
+        let camp = room.players.iter().find(|p| p.player_id == player_id).map_or(0, |p| p.camp);
+        (room.room_id, camp)
     }
 
     pub fn list_rooms(&self) -> Vec<RoomSummary> {

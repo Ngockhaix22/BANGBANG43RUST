@@ -97,6 +97,11 @@ impl Transformer {
 }
 
 impl Kit for Transformer {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.r_next_charge]
+    }
+
     fn bot_has_channel_or_ready(&self, ar: &Arena, id: u32) -> bool {
         st(ar, id).ready.is_some()
     }

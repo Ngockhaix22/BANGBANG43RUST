@@ -69,8 +69,13 @@ export class M8BattleAssets extends M7Assets {
   }
 }
 
+let menuAssets=null;
+/** Halos and portraits of the menus, for the battle HUD; null until the menus are loaded. */
+export const menuPresentation=()=>menuAssets?.presentation||null;
+
 export class M8UIAssets {
   constructor(){
+    menuAssets=this;
     this.animations=new Set();this.raf=0;this.resources=new Map();this.preloadedImages=new Map();this.enabled=true;this.menuAnimations=new M82MenuAnimations();
     this.onPortraitMotion=()=>{
       if(document.hidden||this.menuAnimations.motion?.matches){
@@ -240,6 +245,7 @@ export class M8UIAssets {
   }
   menuArt(logical,alt='',className='',options={}) {
     const asset=typeof logical==='string'?this.get(logical):logical;
+    const level=/\/level_effect([1-6])\.swf$/.exec(asset?.logical||'')?.[1];if(level)return this.levelEffect(asset,+level,alt,className);
     options={nativePriority:asset?.logical==='zh_CN/gui_summer/controls/main/360/plat.swf'?80:0,...options};
     if(!asset?.renderOffset)return this.menuAnimations.image(asset,alt,className,options);
     // Flash loads movie contents without clipping to the SWF header rectangle.
@@ -251,6 +257,16 @@ export class M8UIAssets {
       width:`${asset.renderWidth}px`,height:`${asset.renderHeight}px`,maxWidth:'none',maxHeight:'none'});
     host.append(movie);host.dataset.nativeMovieViewport=asset.renderOffset.join(',');
     host.dispose=()=>this.menuAnimations.release(movie);return host;
+  }
+  /** Level badge effects are animated WebP (tools/level_fx): lists show many, and a Flash player each is far
+   * too slow. Effects 1-3 blend with the badge below them, as the original movies ask for. */
+  levelEffect(asset,level,alt,className) {
+    const host=element('span',null,className),[left,top]=asset.renderOffset;
+    Object.assign(host.style,{position:'relative',display:'inline-block',width:`${asset.width}px`,height:`${asset.height}px`,pointerEvents:'none'});
+    if(level<4)host.style.mixBlendMode='overlay';
+    const image=assetImage(this.menuAnimations.enabled?{url:`/html5/level_fx/level_fx_${level}.webp?v=1`}:{url:asset.stillUrl},alt);
+    Object.assign(image.style,{position:'absolute',left:`${left}px`,top:`${top}px`,width:`${asset.renderWidth}px`,height:`${asset.renderHeight}px`,maxWidth:'none',maxHeight:'none'});
+    host.append(image);return host;
   }
   selectionHeadForTank(tank,{animate=true,className=''}={}) {
     const externalId=this.tankExternal(tank),row=this.hud?.portraits?.[String(externalId)]?.presentationOnlyLevelLook

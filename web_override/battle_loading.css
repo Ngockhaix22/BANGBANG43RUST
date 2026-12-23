@@ -260,11 +260,11 @@
 }
 
 /* 5 Vertical Slot Positions */
-.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="0"] { top: 108px !important; }
-.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="1"] { top: 180px !important; }
-.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="2"] { top: 252px !important; }
-.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="3"] { top: 324px !important; }
-.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="4"] { top: 396px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="0"] { top: 78px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="1"] { top: 164px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="2"] { top: 250px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="3"] { top: 336px !important; }
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player[data-bb-slot="4"] { top: 422px !important; }
 
 /* Real Tank Portrait — keep native 160x160 coordinate space so ALL tank skins render unclipped,
  * and scale cleanly via CSS transform! */
@@ -606,4 +606,60 @@
   height: 32px !important;
   opacity: 0.92 !important;
   z-index: 30 !important;
+}
+
+/* ── Rank frames (m81402_loading_info.js): the rails of the 3:1 picture lie on the card's edge ── */
+.m86-loading.bb-ld-enhanced:not(.m86-loading-pve) .m86-loading-player.has-rank {
+  border-color: transparent !important;
+  border-radius: 9px !important;
+  background-origin: border-box !important;
+  box-shadow: 0 5px 14px rgba(8, 35, 88, 0.5) !important;
+}
+.bb-ld-rank,
+.bb-ld-rank-art {
+  position: absolute;
+  width: 266px;
+  height: 91px;
+  pointer-events: none;
+}
+.bb-ld-rank {
+  left: -13.5px;
+  top: -16px;
+  z-index: 3;
+  --glow: 255, 214, 150;
+}
+.bb-ld-rank-art {
+  inset: 0;
+  overflow: hidden;
+  background: var(--frame) center / 100% 100% no-repeat;
+  -webkit-mask: var(--frame) center / 100% 100% no-repeat;
+  mask: var(--frame) center / 100% 100% no-repeat;
+}
+.bb-ld-rank[data-rank="2"] { --glow: 226, 236, 255; }
+.bb-ld-rank[data-rank="3"] { --glow: 255, 226, 92; }
+.bb-ld-rank[data-rank="4"] { --glow: 96, 255, 178; }
+.bb-ld-rank[data-rank="5"] { --glow: 92, 190, 255; }
+.bb-ld-rank[data-rank="6"] { --glow: 255, 120, 246; }
+/* Two lights half a lap apart. Only `transform` moves, so the busy main thread cannot make them
+ * stutter: a wide halo over the frame, and a white core that the mask keeps on the metal. */
+.bb-ld-rank i {
+  position: absolute;
+  left: -30px;
+  top: -30px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--glow), 0.75) 0%, rgba(var(--glow), 0.28) 38%, rgba(var(--glow), 0) 70%);
+  animation: bbRankLap 4.4s linear infinite var(--lap, 0s);
+}
+.bb-ld-rank-art i {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.6) 26%, rgba(var(--glow), 0.45) 52%, rgba(var(--glow), 0) 72%);
+}
+.bb-ld-rank i.is-b { animation-delay: calc(var(--lap, 0s) - 2.2s); }
+/* Corners of the rails; the times follow the side lengths (244 : 60), so the speed is even. */
+@keyframes bbRankLap {
+  0%, 100% { transform: translate(11px, 14px); }
+  40.1% { transform: translate(255px, 14px); }
+  50% { transform: translate(255px, 74px); }
+  90.1% { transform: translate(11px, 74px); }
 }

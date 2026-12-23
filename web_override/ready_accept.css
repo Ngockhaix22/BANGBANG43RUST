@@ -372,3 +372,14 @@
     height: 68px !important;
   }
 }
+
+/* Opponents: no avatar until the loading screen */
+.m813-accept-shade.bb-ready-v2 .m813-accept-team.is-enemy .m813-acc-av-box {
+  background: radial-gradient(circle at 50% 38%, #7a3aa8 0%, #3b1a6e 100%) !important;
+}
+.m813-accept-shade.bb-ready-v2 .m813-accept-team.is-enemy .m813-acc-av { display: none !important; }
+.m813-accept-shade.bb-ready-v2 .bb-ready-secret {
+  color: #ffffff;
+  font: 900 40px/1 Tahoma, Arial, sans-serif;
+  text-shadow: 0 2px 0 #1d0b3d, 0 0 14px #d59bff;
+}

@@ -150,10 +150,11 @@ const CUSTOM_SKINS = [
   { tankId: 10000056, id: DEKU, name: dekuName },
   { tankId: 10000093, id: SASUKE_SSS, name: sasukeName },
 ];
-const isCustomSkin = ext => CUSTOM_SKINS.some(s => s.id === Number(ext));
+export const isCustomSkin = ext => CUSTOM_SKINS.some(s => s.id === Number(ext));
 const rankedSkin=row=>row.itemId||isCustomSkin(row.externalId);
 
-function skinGalleryWithCustom(catalog, meta, tank, presentation, serverSeconds) {
+/** Every skin of a tank, including the ones made for this server (Garage and ranked draft). */
+export function skinGalleryWithCustom(catalog, meta, tank, presentation, serverSeconds) {
   const rows = nativeSkinGallery(catalog, meta, tank, presentation, serverSeconds);
   for (const spec of CUSTOM_SKINS) {
     if (Number(tank?.tankId) === spec.tankId && !rows.some((r) => Number(r.externalId) === spec.id)) {

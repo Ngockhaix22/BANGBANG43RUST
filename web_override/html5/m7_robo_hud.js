@@ -5,11 +5,14 @@ import {SASUKE_SSS,sasukePortrait,sasukeIcon} from './sasuke/skin.js';
 import {NATIVE_KEYCAPS} from './m81_native_keycaps.js';
 import {cooldownView} from './combat_state.js';
 import {selfKdaView} from './team_hud_state.js';
+import {buffIcon, buffIconHidden} from './m81407_buff_icons.js';
 import {nativeHonorLayout, nativeHonorPhase, roboKillBannerPresentation} from './m71_kill_banner.js';
 import {bindNativeSkillTooltip} from './m85_tank_ui.js';
 import {modeScoreView} from './m810_objectives.js';
 import {isDeathMap,deathBannerView} from './m811_death.js';
 import {m81338VisualExternal} from './m81338_level_looks.js';
+import {nativeTankHalo} from './m83_tank_presentation.js';
+import {graphicsOptions, isLowGraphicsQuality} from './sprite_surface.js';
 
 // Layout and resource joins: evidence/hud_audit/hud_layout_contract.json.
 // This module only presents accepted native state. It has no network handle.
@@ -91,6 +94,7 @@ export function roboHudRows(state, catalog, hudCatalog, now) {
       name: nativeName(actor, character), self: actor.objectId === self.objectId, ally,
       hp: actor.hp, maxHp: actor.maxHp, dead: !!actor.dead || actor.hp <= 0,
       portrait: roboPortrait(catalog, hudCatalog, actor, character),
+      tankLevel: actor.tankLevel ?? character?.tankLevel ?? 1,
       skinFrameType: actor.skinFrameType ?? character?.skinFrameType ?? 0,
       vipLevel: character?.vipLevel ?? character?.player?.vipLevel ?? 0,
       space: ally ? cooldownView(state, actor.objectId, SLOT.Space, now) : null};
@@ -126,7 +130,7 @@ export function roboHudBuffs(self, catalog, localizedText = {}) {
     return raw && typeof localizedText[raw] === 'string' ? localizedText[raw] : raw;
   };
   return ordered.map(buff => ({buff, template: catalog?.buffs?.[String(buff.templateId)]}))
-    .filter(row => row.template?.hudVisible).slice(0, 8).map(row => {
+    .filter(row => row.template?.hudVisible && !buffIconHidden(row.buff.templateId)).slice(0, 8).map(row => {
       const name = localize(row.template.szBuffName), description = localize(row.template.szBuffDesc);
       const stackVisible = !!row.template.hudStackCountVisible;
       return {...row, name, description, title: [name, description].filter(Boolean).join('\n'),
@@ -448,9 +452,24 @@ export class RoboHud {
     this.surrenderKey = null;
     this.surrenderState = null;
     this.chatForm = this.make('form', 'm7-chat-input'); this.chatForm.hidden = true;
-    this.chatChannel = this.make('span', 'm7-chat-channel', this.chatForm); text(this.chatChannel, 'Đội');
+    this.chatAll = false;
+    // One button, as Tab does: own team <-> both teams.
+    this.chatChannel = this.button('m7-chat-channel', 'Đổi kênh chat', this.chatForm, () => this.setChatChannel(!this.chatAll));
+    this.chatChannel.type = 'button';
+    this.chatHint = () => (this.chatAll ? 'Nhắn cho cả 2 đội…' : 'Nhắn cho đội mình…')
+      + (this.document.documentElement.classList.contains('bb-is-mobile') ? '' : ' (Tab để đổi kênh)');
+    this.setChatChannel = (all, focus = true) => {
+      this.chatAll = all;
+      this.chatForm.classList.toggle('is-all', all);
+      text(this.chatChannel, all ? 'Tất cả' : 'Đội');
+      setAttr(this.chatChannel, 'aria-label', all ? 'Đang chat với cả 2 đội, bấm để chat đội mình' : 'Đang chat với đội mình, bấm để chat cả 2 đội');
+      this.chatChannel.title = all ? 'Cả 2 đội đều thấy' : 'Chỉ đội mình thấy';
+      this.chatInput.placeholder = this.chatHint();
+      if (focus) this.chatInput.focus();
+    };
     this.chatInput = this.make('input', '', this.chatForm); this.chatInput.type = 'text';
     this.chatInput.dataset.testid = 'm7-battle-chat-input';
+    this.setChatChannel(false, false);
     this.chatInput.setAttribute('aria-label', 'Tin nhắn trong trận');
     const ARENA_QUICK_PHRASES = [
       'Tấn công thôi anh em! ⚔️',
@@ -467,7 +486,7 @@ export class RoboHud {
     text(qHead, '⚡ Chat nhanh');
     for (const phrase of ARENA_QUICK_PHRASES) {
       const qb = this.button('m7-quick-pop-item', phrase, this.quickPop, () => {
-        if (this.onChat && this.last?.connected) this.onChat({text: phrase, channel: 64});
+        if (this.onChat && this.last?.connected) this.onChat({text: phrase, channel: 64, everyone: this.chatAll});
         this.closeChatInput();
       });
       qb.type = 'button';
@@ -479,7 +498,6 @@ export class RoboHud {
     this.quickBtn.type = 'button';
     this.quickBtn.dataset.testid = 'm7-quick-chat-btn';
     this.quickBtn.title = 'Câu chat nhanh';
-    text(this.quickBtn, '⚡');
     this.chatSend = this.button('', 'Gửi tin', this.chatForm); this.chatSend.type = 'submit'; text(this.chatSend, 'Gửi');
     this.closeChatInput = () => {
       this.chatInput.value = '';
@@ -497,7 +515,7 @@ export class RoboHud {
       this.chatInput.disabled = !this.onChat || !this.last?.connected;
       this.chatSend.disabled = this.chatInput.disabled;
       this.quickBtn.disabled = this.chatInput.disabled;
-      this.chatInput.placeholder = this.onChat ? 'Nhập tin nhắn… (Enter để gửi / đóng)' : 'Chat trong trận chưa được kết nối';
+      this.chatInput.placeholder = this.onChat ? this.chatHint() : 'Chat trong trận chưa được kết nối';
       if (!this.chatInput.disabled) {
         const focusNow = () => { if (!this.chatForm.hidden && !this.chatInput.disabled) this.chatInput.focus(); };
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusNow);
@@ -508,11 +526,12 @@ export class RoboHud {
       event.preventDefault(); event.stopPropagation();
       if (performance.now() - (this._chatOpenedAt || 0) < 120) return;
       const content = this.chatInput.value.trim();
-      if (content && this.onChat && this.last?.connected) this.onChat({text: content, channel: 64});
+      if (content && this.onChat && this.last?.connected) this.onChat({text: content, channel: 64, everyone: this.chatAll});
       this.closeChatInput();
     });
     this.listen(this.chatInput, 'keydown', event => {
       event.stopPropagation();
+      if (event.key === 'Tab') { event.preventDefault(); if (!event.repeat) this.setChatChannel(!this.chatAll); return; }
       if (event.key === 'Escape') {
         event.preventDefault();
         this.closeChatInput();
@@ -522,7 +541,7 @@ export class RoboHud {
         event.preventDefault();
         if (performance.now() - (this._chatOpenedAt || 0) < 120) return;
         const content = this.chatInput.value.trim();
-        if (content && this.onChat && this.last?.connected) this.onChat({text: content, channel: 64});
+        if (content && this.onChat && this.last?.connected) this.onChat({text: content, channel: 64, everyone: this.chatAll});
         this.closeChatInput();
       }
     });
@@ -674,6 +693,21 @@ export class RoboHud {
       node.image.style.top = `${portrait.bitmapOffset[1]}px`;
     }
   }
+  /** The tank's halo behind and in front of its portrait, as in the Garage. `still` (phones, low graphics) shows one frame. */
+  paintHalo(node, halo, still) {
+    if (node.halo === halo && node.haloStill === still) return;
+    node.halo = halo; node.haloStill = still;
+    for (const [part, first] of [['bottom', true], ['surface', false]]) {
+      if (!node.halos[part]) {
+        const view = this.make('div', 'm7-avatar-content m7-halo', node.avatar.node);
+        if (first) node.avatar.node.insertBefore(view, node.avatar.view);
+        node.halos[part] = {node: node.avatar.node, view, layers: []};
+      }
+      const target = node.halos[part];
+      const sequence = halo?.[part];
+      this.setAnimation(target, sequence && still ? {...sequence, frames: sequence.frames.slice(0, 1)} : sequence || null, halo?.[`${part}Anchor`]);
+    }
+  }
   setAnimation(target, sequence, offset = [0, 0], loop = true, restart = false) {
     if (!sequence) {
       this.animationTargets.delete(target); target.sequence = null;
@@ -818,7 +852,7 @@ export class RoboHud {
     const cd = this.make('span', 'm7-roster-cd', button);
     const bubble = this.make('div', 'm7-roster-bubble', button);
     setProp(bubble, 'hidden', true);
-    return {button, bg, avatar, skin, name, hp, fill, cdBg, cdReady, cd, bubble};
+    return {button, bg, avatar, halo: null, halos: {}, skin, name, hp, fill, cdBg, cdReady, cd, bubble};
   }
   resize(width, height) {
     if (width > 0 && height > 0) { this.width = width; this.height = height;
@@ -826,7 +860,7 @@ export class RoboHud {
   }
   update(options) {
     const {state, catalog, hudCatalog, now, connected = true, spectator = {},
-      remainingSeconds = null, targetScore = null, pingMs = null, killFeed = [], chatMessages = [], chatBubbles = null} = options;
+      remainingSeconds = null, targetScore = null, pingMs = null, killFeed = [], chatMessages = [], chatBubbles = null, halos = null, haloByAccount = null} = options;
     const self = state?.actors?.[String(state.selfObjectId)];
     if (!self || !hudCatalog?.maps?.[String(state.mapId)]) { this.clearSkillHover(); setProp(this.root, 'hidden', true); return; }
     if(!connected||self.dead||self.removed||self.hp<=0||state.result)this.clearSkillHover();
@@ -886,6 +920,8 @@ export class RoboHud {
     setProp(this.soundButton, 'disabled', !this.onSound); setProp(this.fullscreenButton, 'disabled', !this.onFullscreen);
     if (typeof options.soundEnabled === 'boolean') text(this.soundButton, options.soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh');
     this.rosterRows = roboHudRows(state, catalog, hudCatalog, now);
+    const low = isLowGraphicsQuality(), still = low || this.document.documentElement.classList.contains('bb-is-mobile');
+    const ringed = !!halos && (low || graphicsOptions().halos);
     const wanted = new Set(this.rosterRows.map(row => row.accountId));
     for (const [key, node] of this.rows) if (!wanted.has(key)) { this.releaseNode(node.button); this.rows.delete(key); }
     for (const row of this.rosterRows) {
@@ -903,6 +939,8 @@ export class RoboHud {
       setAttr(node.button, 'title', copy?.copy && !row.self
         ? `${row.name} · ${copy.ready ? 'Sao chép E: dùng phím E khi trỏ avatar; nếu tắt dùng nhanh, chọn E rồi bấm avatar.' : copy.message || 'Chưa thể sao chép.'}` : row.name);
       this.bindImage(node.bg, 'tankStateBg'); this.paintPortrait(node.avatar, row.portrait);
+      this.paintHalo(node, ringed && node.avatar.node.hidden === false
+        ? nativeTankHalo(halos, {level: row.tankLevel, haloId: haloByAccount?.[row.accountId]?.haloId}) : null, still);
       const frame = hudCatalog.skinFrames?.[String(row.skinFrameType)];
       this.bindImage(node.skin, row.skinFrameType ? frame?.logical || frame?.url && frame : null);
       text(node.name, row.name); node.name.classList.toggle('m7-vip-name', row.vipLevel > 0);
@@ -1135,7 +1173,7 @@ export class RoboHud {
       setAttr(view.node, 'data-instance-id', String(row.buff.instanceId));
       setAttr(view.node, 'data-template-id', String(row.buff.templateId));
       setAttr(view.node, 'data-buff-active', 'true');
-      this.bindImage(view.icon, row.template.resources?.szBuffIcon, false);
+      this.bindImage(view.icon, buffIcon(row.buff.templateId, row.template.resources?.szBuffIcon), false);
       view.node.removeAttribute('title'); setAttr(view.node, 'aria-label', row.title);
       text(view.tipName, row.name || `Buff ${row.buff.templateId}`);
       text(view.tipDescription, row.description || '');
@@ -1280,12 +1318,14 @@ export class RoboHud {
     text(this.spectate, (isDeathMap(state.mapId)?'Chờ vòng tiếp theo':'')+
       (spectator.mode === 'spectating' && followed ? `${isDeathMap(state.mapId)?' · ':''}Đang theo dõi ${followed.name || ''}` : ''));
   }
+  get chatOpen() { return !this.chatForm.hidden; }
   updateChat(messages) {
     const key = JSON.stringify(messages.slice(-4)); if (key === this.chatKey) return;
     this.chatKey = key; this.chatLog.replaceChildren();
     for (const message of messages.slice(-4)) {
       const row = this.make('div', '', this.chatLog);
-      text(row, typeof message === 'string' ? message : `${message.name ? `${message.name}: ` : ''}${message.text || ''}`);
+      row.className = message.everyone ? 'is-all' : 'is-team';
+      text(row, typeof message === 'string' ? message : `[${message.everyone ? 'Tất cả' : 'Đội'}] ${message.name ? `${message.name}: ` : ''}${message.text || ''}`);
     }
   }
   clear() {
@@ -1322,7 +1362,7 @@ export class RoboHud {
         buffs: this.buffSource.buffs.map(buff => ({...buff}))} : null,
       buffs: (this.buffNodes || []).map(({row, elapsed, maskVisible, drawnAt, drawnBuff}) => ({
         instanceId: row.buff.instanceId, templateId: row.buff.templateId,
-        icon: row.template.resources?.szBuffIcon?.url ?? null,
+        icon: buffIcon(row.buff.templateId, row.template.resources?.szBuffIcon).url,
         name: row.name, description: row.description, title: row.title,
         stackCount: drawnBuff?.stackCount, stackText: row.stackText, stackVisible: row.stackVisible,
         elapsedFraction: elapsed, maskVisible, hideExistTime: !!row.template.hudHideExistTime,

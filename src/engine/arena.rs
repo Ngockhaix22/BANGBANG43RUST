@@ -449,6 +449,16 @@ pub struct Arena {
     /// have a 24×24 template box — only the barrel — while the sprite is 120×120. When set,
     /// bullets hit a 72×72 body box instead. Movement collision is unchanged.
     pub wide_turret_hitbox: bool,
+    /// Live-only Triệu Vân rules (off for Python diffs): basic shots always heal a flat 25% of
+    /// damage (stacks only raise E / R), and a Space that pulls someone blinks him to its centre.
+    pub zhaoyun_live_rules: bool,
+    /// Live-only siege order on the base maps (off for Python diffs, where only the base is
+    /// locked): the big tower takes no damage while a small tower of its camp stands. Set it
+    /// before `start_pk`; the lock itself lives in `MapObjectState::unlocked_by`.
+    pub small_towers_guard_big: bool,
+    /// Live-only (off for Python diffs): a hero coming back to life keeps only 20% of what was
+    /// left of each skill cooldown, recharge timer and Guild skill, see `cut_cooldowns`.
+    pub respawn_cuts_cooldowns: bool,
     /// Hook for the bot brain (`bot_ai.tick`), set by the owner of the arena.
     pub bot_tick: Option<fn(&mut Arena, i64) -> Packets>,
     /// Hook for map scripts (`map_objects.tick` and friends).
@@ -498,6 +508,9 @@ impl Arena {
             tank_test: false,
             multiplayer: true,
             wide_turret_hitbox: false,
+            zhaoyun_live_rules: false,
+            small_towers_guard_big: false,
+            respawn_cuts_cooldowns: false,
             bot_tick: None,
             map_tick: None,
         }
@@ -3328,7 +3341,9 @@ impl Arena {
                 Some(fr) => self.a(tid).max_hp * fr,
                 None => f.raw,
             };
-            let lifesteal = if f.source_generation == self.a(src).generation {
+            let lifesteal = if f.source_generation == self.a(src).generation
+                && (!self.a(tid).info.npc() || self.a(src).kit.lifesteal_on_npc())
+            {
                 f.lifesteal
             } else {
                 Dec::ZERO
@@ -3489,6 +3504,28 @@ impl Arena {
         }
     }
 
+    /// Takes 80% off everything `id` still waits for: skill slots, the next charge of multi-charge
+    /// skills and the Guild skill. Must run before the respawn snapshot, which carries the ends.
+    fn cut_cooldowns(&mut self, id: u32, now: i64) {
+        // An end beyond this is a "locked until something happens" mark, not a cooldown.
+        const LOCK: i64 = 3_600_000;
+        let cut = |end: &mut i64| {
+            let left = end.saturating_sub(now);
+            if left > 0 && left < LOCK {
+                *end = now + (left + 4) / 5;
+            }
+        };
+        let k = self.a(id).kit;
+        let a = self.am(id);
+        a.cooldowns.values_mut().for_each(cut);
+        k.charge_timers(a).into_iter().for_each(cut);
+        let mut guild = super::guild_combat::guild_ready_at(self, id);
+        if guild > now {
+            cut(&mut guild);
+            super::guild_combat::set_guild_ready_at(self, id, guild);
+        }
+    }
+
     pub fn respawn(&mut self, id: u32, now: i64, generation: u32) -> Packets {
         let a = self.a(id);
         if generation != a.generation || a.alive() || !a.info.in_room {
@@ -3514,6 +3551,9 @@ impl Arena {
             a.motion = None;
             a.forced_until = 0;
             a.last_speed = a.stat_i("iSpeed");
+        }
+        if self.respawn_cuts_cooldowns && !self.a(id).info.npc() {
+            self.cut_cooldowns(id, now);
         }
         let k = self.a(id).kit;
         let map_bonuses = if [1, 4, 12, 14, 17, 21, 30, 40, 34, 35, 36, 50, 70, 169, 170]

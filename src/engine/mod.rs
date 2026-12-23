@@ -1,6 +1,7 @@
 //! Port of the original Python battle engine (`battle_runtime.py` and friends).
 //! Production Sixcube matches run through `service`; tank behavior is implemented by `kits`.
 
+pub mod afk;
 pub mod arena;
 pub mod bot;
 pub mod data;

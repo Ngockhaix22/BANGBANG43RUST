@@ -213,6 +213,11 @@ impl Simayi {
 }
 
 impl Kit for Simayi {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.e_next_charge, &mut s.r_next_charge]
+    }
+
     fn name(&self) -> &'static str { "SimayiActions" }
     fn new_state(&self, _: &Actor) -> Box<dyn Any + Send> { Box::new(State::default()) }
     fn bot_e_next_charge(&self, ar: &Arena, id: u32) -> Option<i64> { Some(st(ar, id).e_next_charge) }

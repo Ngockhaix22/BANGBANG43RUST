@@ -94,6 +94,11 @@ impl Joker {
 }
 
 impl Kit for Joker {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.e_next_charge]
+    }
+
     fn bot_e_next_charge(&self, ar: &Arena, id: u32) -> Option<i64> {
         Some(st(ar, id).e_next_charge)
     }

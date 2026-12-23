@@ -1,5 +1,5 @@
-//! Real Ranked Matchmaking Queue, Ready-Check Acceptance, 2-Decline/60s -> 5-Minute Penalty,
-//! Gold (>=1300) Bot-Fill Policy, and Ban/Pick + Timeout Tank Resolution.
+//! Real Ranked Matchmaking Queue, Ready-Check Acceptance, 2-Decline/5min -> 5-Minute Penalty,
+//! Gold (>=1300) Bot-Fill Policy, and Timeout Tank Resolution (the draft itself: `rank_draft`).
 //!
 //! 1:1 port of the ranked matchmaking & ban-pick rules in `multiplayer_rooms.py` and `multiplayer_gate.py`,
 //! verified against `test_rank_accept_penalty.py`, `test_rank_bot_fill_policy.py`, and `test_banpick_timeout.py`.
@@ -11,7 +11,14 @@ use std::sync::{Mutex, OnceLock};
 /// Shared process-wide ranked matchmaker for WebSocket gateway sessions.
 pub fn global() -> &'static Mutex<RankedMatchmaker> {
     static CELL: OnceLock<Mutex<RankedMatchmaker>> = OnceLock::new();
-    CELL.get_or_init(|| Mutex::new(RankedMatchmaker::default()))
+    CELL.get_or_init(|| {
+        let mut mm = RankedMatchmaker::default();
+        // Local testing only: BANGBANG_RANK_WAIT_MS=1000 bot-fills after one second.
+        if let Some(ms) = std::env::var("BANGBANG_RANK_WAIT_MS").ok().and_then(|v| v.parse().ok()) {
+            mm.config.rank_wait_ms = ms;
+        }
+        Mutex::new(mm)
+    })
 }
 
 pub const GOLD_RATING_THRESHOLD: i32 = 1300;
@@ -40,7 +47,8 @@ impl Default for QueueConfig {
             rank_wait_ms: 60_000,
             rank_accept_wait_ms: 15_000,
             rank_requeue_cooldown_ms: 3_000,
-            rank_decline_window_ms: 60_000,
+            // The original counts two refusals within 60 s; the owner asked for 5 minutes.
+            rank_decline_window_ms: 300_000,
             rank_decline_limit: 2,
             rank_decline_ban_ms: 300_000,
         }
@@ -77,185 +85,6 @@ pub struct Reservation {
     pub created_at_ms: i64,
     pub accept_deadline_ms: Option<i64>,
     pub all_accepted: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct BanPickState {
-    pub room_id: u64,
-    pub phase: String, // "ban" | "pick" | "done"
-    pub bans_camp1: Vec<i64>,
-    pub bans_camp2: Vec<i64>,
-    pub human_banned: HashSet<u64>,
-    pub human_camps: HashMap<u64, u8>,
-    pub picks: HashMap<u64, i64>,
-    pub locked: HashMap<u64, i64>,
-    pub ban_deadline_ms: i64,
-    pub pick_deadline_ms: i64,
-}
-
-impl BanPickState {
-    pub fn new(
-        room_id: u64,
-        human_camps: HashMap<u64, u8>,
-        now_ms: i64,
-        ban_ms: i64,
-        pick_ms: i64,
-    ) -> Self {
-        Self {
-            room_id,
-            phase: "ban".into(),
-            bans_camp1: Vec::new(),
-            bans_camp2: Vec::new(),
-            human_banned: HashSet::new(),
-            human_camps,
-            picks: HashMap::new(),
-            locked: HashMap::new(),
-            ban_deadline_ms: now_ms + ban_ms,
-            pick_deadline_ms: now_ms + ban_ms + pick_ms,
-        }
-    }
-
-    pub fn banned_set(&self) -> HashSet<i64> {
-        self.bans_camp1
-            .iter()
-            .chain(self.bans_camp2.iter())
-            .copied()
-            .filter(|&t| t > 0)
-            .collect()
-    }
-
-    pub fn submit_ban(
-        &mut self,
-        account_id: u64,
-        tank_id: i64,
-        now_ms: i64,
-        pick_ms: i64,
-    ) -> Result<(), QueueError> {
-        if self.phase != "ban" {
-            return Ok(());
-        }
-        let camp = *self.human_camps.get(&account_id).unwrap_or(&1);
-        if self.human_banned.contains(&account_id) {
-            return Ok(());
-        }
-        self.human_banned.insert(account_id);
-        if tank_id > 0 {
-            let list = if camp == 1 {
-                &mut self.bans_camp1
-            } else {
-                &mut self.bans_camp2
-            };
-            if !list.contains(&tank_id) && list.len() < 2 {
-                list.push(tank_id);
-            }
-        }
-        // Check if all humans submitted their ban -> bots fill remaining ban slots & open pick phase
-        if self.human_banned.len() >= self.human_camps.len() {
-            self.finish_ban_phase(now_ms, pick_ms);
-        }
-        Ok(())
-    }
-
-    pub fn finish_ban_phase(&mut self, now_ms: i64, pick_ms: i64) {
-        if self.phase != "ban" {
-            return;
-        }
-        let existing = self.banned_set();
-        let mut cursor = (self.room_id as usize) % RANK_BOT_BAN_POOL.len();
-        for list in [&mut self.bans_camp1, &mut self.bans_camp2] {
-            while list.len() < 2 {
-                let mut picked = None;
-                for _ in 0..RANK_BOT_BAN_POOL.len() {
-                    let cand = RANK_BOT_BAN_POOL[cursor % RANK_BOT_BAN_POOL.len()];
-                    cursor += 1;
-                    if !existing.contains(&cand) && !list.contains(&cand) {
-                        picked = Some(cand);
-                        break;
-                    }
-                }
-                if let Some(t) = picked {
-                    list.push(t);
-                } else {
-                    break;
-                }
-            }
-        }
-        self.phase = "pick".into();
-        self.pick_deadline_ms = now_ms + pick_ms;
-    }
-
-    pub fn team_locked_tanks(&self, camp: u8, exclude_pid: Option<u64>) -> Vec<i64> {
-        let mut out = Vec::new();
-        for (&pid, &tid) in &self.locked {
-            if Some(pid) == exclude_pid || tid <= 0 {
-                continue;
-            }
-            if self.human_camps.get(&pid).copied() == Some(camp) && !out.contains(&tid) {
-                out.push(tid);
-            }
-        }
-        out
-    }
-
-    pub fn submit_pick(&mut self, account_id: u64, tank_id: i64) -> Result<(), QueueError> {
-        if self.banned_set().contains(&tank_id) {
-            return Err(QueueError {
-                code: "tank_banned",
-                message: "Tank này đã bị cấm trong trận xếp hạng.".into(),
-            });
-        }
-        if let Some(&camp) = self.human_camps.get(&account_id) {
-            if self
-                .team_locked_tanks(camp, Some(account_id))
-                .contains(&tank_id)
-            {
-                return Err(QueueError {
-                    code: "tank_taken_by_teammate",
-                    message: "Đồng đội đã chọn tank này trong trận Xếp Hạng.".into(),
-                });
-            }
-        }
-        self.picks.insert(account_id, tank_id);
-        Ok(())
-    }
-
-    pub fn lock_pick(
-        &mut self,
-        account_id: u64,
-        camp: u8,
-        tank_id: i64,
-    ) -> Result<(), QueueError> {
-        self.human_camps.entry(account_id).or_insert(camp);
-        self.submit_pick(account_id, tank_id)?;
-        self.locked.insert(account_id, tank_id);
-        Ok(())
-    }
-
-    pub fn to_json(&self, now_ms: i64) -> Value {
-        let rem = if self.phase == "ban" {
-            (self.ban_deadline_ms - now_ms).max(0)
-        } else if self.phase == "pick" {
-            (self.pick_deadline_ms - now_ms).max(0)
-        } else {
-            0
-        };
-        let locked_1 = self.team_locked_tanks(1, None);
-        let locked_2 = self.team_locked_tanks(2, None);
-        json!({
-            "phase": self.phase,
-            "remaining_ms": rem,
-            "bans": {
-                "1": self.bans_camp1,
-                "2": self.bans_camp2,
-            },
-            "banned_ids": self.banned_set().into_iter().collect::<Vec<_>>(),
-            "picks": self.picks,
-            "team_locked_tanks": {
-                "1": locked_1,
-                "2": locked_2,
-            },
-        })
-    }
 }
 
 /// Owned tank summary for timeout conflict resolution (`test_banpick_timeout.py::choose_timeout_tank`).
@@ -329,7 +158,8 @@ pub struct RankedMatchmaker {
     pub reserved_by_account: HashMap<u64, String>,
     pub decline_timestamps: HashMap<u64, Vec<i64>>,
     pub ban_until_ms: HashMap<u64, i64>,
-    pub ban_picks: HashMap<u64, BanPickState>,
+    /// Players to tell about their refusal (when it happened); taken by their own connection.
+    notices: HashMap<u64, i64>,
     next_res_seq: u64,
 }
 
@@ -348,7 +178,7 @@ impl RankedMatchmaker {
             reserved_by_account: HashMap::new(),
             decline_timestamps: HashMap::new(),
             ban_until_ms: HashMap::new(),
-            ban_picks: HashMap::new(),
+            notices: HashMap::new(),
             next_res_seq: 1,
         }
     }
@@ -383,6 +213,34 @@ impl RankedMatchmaker {
                 .insert(account_id, now_ms + self.config.rank_decline_ban_ms);
             stamps.clear();
         }
+        self.notices.retain(|_, at| now_ms - *at < 10_000);
+        self.notices.insert(account_id, now_ms);
+    }
+
+    /// The warning (first refusal) or ban (second one) this player has not seen yet.
+    pub fn take_decline_notice(&mut self, account_id: u64, now_ms: i64) -> Option<crate::conduct::Notice> {
+        self.notices.remove(&account_id)?;
+        let window = Self::format_vn_duration(self.config.rank_decline_window_ms);
+        let ban = Self::format_vn_duration(self.config.rank_decline_ban_ms);
+        Some(self.decline_ban_notice(account_id, now_ms).unwrap_or_else(|| crate::conduct::Notice {
+            kind: "notice",
+            title: "BẠN ĐÃ BỎ LỠ TRẬN ĐẤU".into(),
+            message: format!("Từ chối hoặc bỏ lỡ thêm 1 lần nữa trong {window}, bạn sẽ bị cấm tìm trận {ban}."),
+            remaining_ms: 0,
+        }))
+    }
+
+    pub fn decline_ban_notice(&self, account_id: u64, now_ms: i64) -> Option<crate::conduct::Notice> {
+        let remaining_ms = self.ban_remaining_ms(account_id, now_ms);
+        (remaining_ms > 0).then(|| crate::conduct::Notice {
+            kind: "ban",
+            title: "BẠN BỊ CẤM TÌM TRẬN".into(),
+            message: format!(
+                "Bạn đã từ chối hoặc bỏ lỡ {} trận liên tiếp. Hết thời gian chờ, bạn tìm trận lại được ngay.",
+                self.config.rank_decline_limit
+            ),
+            remaining_ms,
+        })
     }
 
     /// Enqueue a human player into the ranked queue.
@@ -584,6 +442,7 @@ impl RankedMatchmaker {
                     if res.accepted_ids.contains(&pid) {
                         // Accepted players go back to the front of the queue without penalty,
                         // unless a member of their own party timed out (keeps party together).
+                        self.decline_timestamps.remove(&pid);
                         if let Some(entry) = res.players.get(&pid) {
                             let party_failed = entry
                                 .party_id
@@ -896,6 +755,9 @@ impl RankedMatchmaker {
                 if pid == account_id {
                     self.record_decline_penalty(pid, now_ms);
                 } else if let Some(entry) = res.players.get(&pid) {
+                    if res.accepted_ids.contains(&pid) {
+                        self.decline_timestamps.remove(&pid);
+                    }
                     let same_party = decliner_party.is_some() && entry.party_id == decliner_party;
                     if !same_party && !self.queue.iter().any(|e| e.account_id == pid) {
                         self.queue.insert(0, entry.clone());
@@ -917,16 +779,19 @@ impl RankedMatchmaker {
                     .accept_deadline_ms
                     .map(|dl| (dl - now_ms).max(0))
                     .unwrap_or(0);
+                let camp_of = |pid: &u64| res.camps.get(pid).copied().unwrap_or(1);
                 let players: Vec<Value> = res
                     .account_ids
                     .iter()
                     .filter_map(|pid| {
                         let p = res.players.get(pid)?;
+                        // Opponents stay anonymous until the loading screen.
+                        let ally = camp_of(pid) == camp_of(&account_id);
                         Some(json!({
                             "account_id": pid,
-                            "name": p.name,
-                            "avatar_id": p.avatar_id,
-                            "camp": res.camps.get(pid).copied().unwrap_or(1),
+                            "name": if ally { p.name.as_str() } else { "" },
+                            "avatar_id": if ally { p.avatar_id } else { 0 },
+                            "camp": camp_of(pid),
                             "accepted": res.accepted_ids.contains(pid),
                         }))
                     })
@@ -968,15 +833,10 @@ impl RankedMatchmaker {
         })
     }
 
-    /// Lightweight presence check for online player bars.
-    pub fn presence_status(&self, account_id: u64) -> Option<&'static str> {
-        if self.reserved_by_account.contains_key(&account_id) {
-            Some("rank_reserved")
-        } else if self.queue.iter().any(|e| e.account_id == account_id) {
-            Some("rank_queue")
-        } else {
-            None
-        }
+    /// Searching or in the ready check. Never shown to others: it would tell who the opponents are.
+    pub fn is_busy(&self, account_id: u64) -> bool {
+        self.reserved_by_account.contains_key(&account_id)
+            || self.queue.iter().any(|e| e.account_id == account_id)
     }
 }
 
@@ -993,6 +853,24 @@ mod tests {
             rank_decline_limit: 2,
             rank_decline_ban_ms: 300_000,
         })
+    }
+
+    #[test]
+    fn the_ready_check_hides_who_the_opponents_are() {
+        let (mut mm, now) = (test_mm(), 1_000_000);
+        for id in 7001..=7010u64 {
+            mm.enqueue(id, format!("Real{id}"), 77, Some(1500), now, false, false).unwrap();
+        }
+        assert!(mm.is_busy(7001) && !mm.is_busy(7999));
+        let snap = mm.queue_snapshot_json(7001, now);
+        let players = snap["accept"]["players"].as_array().unwrap();
+        let mine = players.iter().find(|p| p["account_id"] == 7001).unwrap()["camp"].clone();
+        for p in players {
+            let ally = p["camp"] == mine;
+            assert_eq!(p["name"] != "", ally);
+            assert_eq!(p["avatar_id"], if ally { 77 } else { 0 });
+        }
+        assert_eq!(players.iter().filter(|p| p["camp"] != mine).count(), 5);
     }
 
     #[test]
@@ -1069,6 +947,44 @@ mod tests {
         assert!(mm
             .enqueue(4001, "P1".into(), 1, Some(1100), now, false, false)
             .is_ok());
+    }
+
+    #[test]
+    fn refusals_within_5_minutes_warn_then_ban_and_accepting_breaks_the_streak() {
+        let mut mm = RankedMatchmaker::default();
+        let mut now = 1_000_000;
+        let meet = |mm: &mut RankedMatchmaker, now: &mut i64| -> String {
+            // Whoever is back in the queue starts afresh, so the two always meet each other.
+            mm.cancel(6001);
+            mm.cancel(6002);
+            for (id, name) in [(6001, "A"), (6002, "B")] {
+                mm.enqueue(id, name.into(), 1, Some(1100), *now, false, false).unwrap();
+            }
+            *now += 61_000;
+            mm.sweep(*now);
+            mm.reserved_by_account[&6001].clone()
+        };
+        let first = meet(&mut mm, &mut now);
+        assert!(mm.decline(6001, Some(&first), now));
+        assert_eq!(mm.take_decline_notice(6001, now).unwrap().kind, "notice");
+        assert!(mm.take_decline_notice(6001, now).is_none(), "told once");
+        assert!(mm.take_decline_notice(6002, now).is_none(), "the other player did nothing wrong");
+
+        // 6001 accepts the next one (6002 refuses it), so the refusals are not in a row.
+        let second = meet(&mut mm, &mut now);
+        mm.accept(6001, Some(&second), now);
+        assert!(mm.decline(6002, Some(&second), now));
+        let third = meet(&mut mm, &mut now);
+        assert!(mm.decline(6001, Some(&third), now));
+        assert_eq!(mm.ban_remaining_ms(6001, now), 0);
+
+        // Second one in a row, four minutes later: banned for five minutes.
+        now += 180_000;
+        let fourth = meet(&mut mm, &mut now);
+        assert!(mm.decline(6001, Some(&fourth), now));
+        assert_eq!(mm.ban_remaining_ms(6001, now), 300_000);
+        let notice = mm.take_decline_notice(6001, now).unwrap();
+        assert_eq!((notice.kind, notice.remaining_ms), ("ban", 300_000));
     }
 
     #[test]

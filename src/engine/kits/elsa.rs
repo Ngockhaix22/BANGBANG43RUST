@@ -106,6 +106,11 @@ impl Elsa {
 }
 
 impl Kit for Elsa {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.r_next_charge]
+    }
+
     fn bot_is_channel(&self, ar: &Arena, id: u32) -> bool {
         st(ar, id).channel.is_some()
     }

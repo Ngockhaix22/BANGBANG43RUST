@@ -10,6 +10,7 @@
 //! original builds it at `_start` and then `_rebase_clock`s every deadline to real time;
 //! since nothing ticks while loading, both give the same arena.
 
+use super::afk::{AfkEvent, AfkWatch, Tank};
 use super::arena::{Arena, Info};
 use super::geometry::BattleMap;
 use super::protocol::{for_viewer, removed, stop_move, Packet};
@@ -97,6 +98,10 @@ struct Match {
     db: Option<crate::db::DbStore>,
     last_checkpoint: Instant,
     wb_last_sync: Instant,
+    ranked: bool,
+    /// Only matches between people: Ranked, or at least two humans outside PvE / World Boss.
+    afk: Option<AfkWatch>,
+    afk_last: Instant,
     out: broadcast::Sender<ServerMessage>,
 }
 
@@ -120,6 +125,22 @@ fn room_clock_offsets() -> &'static std::sync::Mutex<std::collections::HashMap<u
 pub fn engine_now_ms(room_id: u64) -> Option<i64> {
     let off = *room_clock_offsets().lock().ok()?.get(&room_id)?;
     Some(unix_ms() - off)
+}
+
+type GuildCommands = std::collections::HashMap<u32, u32>;
+
+/// Active guild skill (`group << 4 | level`) of everybody in a running match, by account id.
+/// Only the loading screen reads it; the S1705 packet stays as the original sends it.
+fn room_guild_commands() -> &'static std::sync::Mutex<std::collections::HashMap<u64, GuildCommands>> {
+    static CELL: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u64, GuildCommands>>,
+    > = std::sync::OnceLock::new();
+    CELL.get_or_init(Default::default)
+}
+
+pub fn guild_commands_of_room(room_id: u64) -> GuildCommands {
+    let rooms = room_guild_commands().lock();
+    rooms.ok().and_then(|m| m.get(&room_id).cloned()).unwrap_or_default()
 }
 
 fn publish_room_clock(room_id: u64, offset: Option<i64>) {
@@ -166,6 +187,72 @@ impl Match {
             "members": players,
         })
         .to_string()
+    }
+
+    fn tick_afk(&mut self) {
+        let now = Instant::now();
+        let elapsed = now.saturating_duration_since(self.afk_last);
+        if elapsed < Duration::from_millis(500) {
+            return;
+        }
+        self.afk_last = now;
+        // With nobody in the battle its clock stands still, so nobody lets anyone down either.
+        if self.phase != Phase::Battle || !self.active() {
+            return;
+        }
+        let (Some(watch), Some(ar)) = (self.afk.as_mut(), self.arena.as_ref()) else {
+            return;
+        };
+        let (humans, entered) = (&self.humans, &self.entered);
+        let events = watch.tick(elapsed.as_millis().min(2_000) as i64, |p| {
+            if !entered.contains(&p) {
+                return Tank::Alive;
+            }
+            humans.get(&p).map_or(Tank::Out, |&id| Tank::of(ar.a(id)))
+        });
+        for (profile, event) in events {
+            push_afk_event(profile, event);
+        }
+    }
+
+    /// Hand the outcome of this match to `conduct`, once per player.
+    fn report_conduct(&mut self, results: Vec<(u64, crate::conduct::Outcome)>) {
+        let Some(db) = self.db.clone().filter(|_| !results.is_empty()) else {
+            return;
+        };
+        let now = unix_ms();
+        tokio::task::spawn_blocking(move || crate::conduct::report(&db, &results, now));
+    }
+
+    /// `finished`: the battle was decided, so everyone still playing has a clean match.
+    fn close_conduct(&mut self, finished: bool) {
+        use crate::conduct::Outcome;
+        let Some(watch) = self.afk.as_mut() else {
+            return;
+        };
+        let mut results = Vec::new();
+        for &profile in self.humans.keys() {
+            match watch.close(profile) {
+                Some(true) => results.push((profile, Outcome::Afk)),
+                Some(false) if finished && self.entered.contains(&profile) => {
+                    results.push((profile, Outcome::Clean))
+                }
+                _ => {}
+            }
+        }
+        self.report_conduct(results);
+    }
+
+    /// The player pressed "leave" (a lost connection only counts as standing still).
+    fn quit_conduct(&mut self, profile: u64) {
+        use crate::conduct::Outcome;
+        let running = self.phase != Phase::Finished && !self.left.contains(&profile);
+        let afk = self.afk.as_mut().and_then(|w| w.close(profile));
+        if running && afk == Some(true) {
+            self.report_conduct(vec![(profile, Outcome::Afk)]);
+        } else if running && self.ranked && self.humans.contains_key(&profile) {
+            self.report_conduct(vec![(profile, Outcome::Left)]);
+        }
     }
 
     fn maybe_checkpoint(&mut self, force: bool) {
@@ -237,6 +324,9 @@ impl Match {
         let mut ar = Arena::new(self.scene_id, geometry, rand::random::<u32>() as u64);
         ar.multiplayer = true;
         ar.wide_turret_hitbox = true;
+        ar.zhaoyun_live_rules = true;
+        ar.respawn_cuts_cooldowns = true;
+        ar.small_towers_guard_big = true;
         ar.clock_ms = self.clock_ms;
         for m in &self.members {
             if !m.human {
@@ -441,7 +531,17 @@ impl Match {
         self.remainder = 0.0;
         self.build_arena();
         self.phase = Phase::Battle;
+        if self.ranked {
+            let begin = self.arena.as_ref().and_then(|ar| ar.pk.as_ref()).map_or(0, |pk| pk.begin);
+            crate::surrender::ranked_battle_begins(self.room_id, begin - self.clock_ms);
+        }
         self.last_real = Instant::now();
+        self.afk_last = self.last_real;
+        if let Some(watch) = self.afk.as_mut() {
+            for profile in self.humans.keys().filter(|p| !self.left.contains(*p)) {
+                watch.watch(*profile);
+            }
+        }
         let mut direct_frames = Vec::new();
         let mut ids: Vec<u64> = self
             .connected
@@ -506,6 +606,10 @@ impl Match {
             }
             self.fanout(&[Packet::new(1709, rates(profile as u32, 15, 100))], true);
             return vec![];
+        }
+        // After a server restart the clock starts when the player is back.
+        if let Some(watch) = self.afk.as_mut() {
+            watch.watch(profile);
         }
         let object = self.humans[&profile];
         let packets = self.snapshot_packets(profile);
@@ -627,6 +731,7 @@ impl Match {
                 result: res,
             });
             self.fanout(&[settle], false);
+            self.close_conduct(true);
         }
     }
 
@@ -656,6 +761,9 @@ impl Match {
             if (target != 0 && !ar.has(target)) || ![0, 1, 2, 4, 10].contains(&slot) {
                 return;
             }
+        }
+        if let Some(event) = self.afk.as_mut().and_then(|w| w.input(profile, mid, &payload)) {
+            push_afk_event(profile, event);
         }
         if self.inputs.len() >= 256 {
             return;
@@ -706,6 +814,7 @@ impl Match {
             }
         }
         self.advance_clock(Instant::now());
+        self.tick_afk();
         let mut pending = Vec::new();
         if self.phase == Phase::Battle && self.active() {
             let ar = self.arena.as_mut().unwrap();
@@ -780,6 +889,7 @@ impl Match {
                 room_id: self.room_id,
                 result: battle_result(ar, self.map_id),
             });
+            self.close_conduct(true);
         }
         if !pending.is_empty() {
             self.fanout(&pending, false);
@@ -792,6 +902,33 @@ impl Match {
         }
         true
     }
+}
+
+fn push_afk_event(profile: u64, event: AfkEvent) {
+    let (kind, title, message, remaining_ms) = match event {
+        AfkEvent::Warn { remaining_ms } => (
+            "warn",
+            "BẠN ĐANG TREO MÁY!",
+            "Di chuyển hoặc bắn ngay, nếu không trận này bị tính là treo máy.",
+            remaining_ms,
+        ),
+        AfkEvent::Marked => (
+            "marked",
+            "TRẬN NÀY ĐÃ BỊ TÍNH LÀ TREO MÁY",
+            "Treo máy 2 trận liên tiếp sẽ bị cấm chơi.",
+            0,
+        ),
+        AfkEvent::Back => ("clear", "", "", 0),
+    };
+    crate::conduct::push(
+        profile,
+        &crate::conduct::Notice {
+            kind,
+            title: title.into(),
+            message: message.into(),
+            remaining_ms,
+        },
+    );
 }
 
 fn rates(acct: u32, kind: u32, pct: u32) -> Vec<u8> {
@@ -833,6 +970,12 @@ pub fn battle_result(ar: &Arena, map_id: i64) -> BattleResult {
     }
 }
 
+fn afk_watch(ranked: bool, humans: usize, map_id: i64) -> Option<AfkWatch> {
+    let versus = map_id != super::modes::world_boss::MAP
+        && crate::pve::resolve_pve_map(map_id as u32).is_err();
+    (versus && (ranked || humans >= 2)).then(AfkWatch::default)
+}
+
 /// `_start(room_id, config, human_states, bots)`: spawn the room task.
 pub fn spawn_match(
     room_id: u64,
@@ -842,7 +985,7 @@ pub fn spawn_match(
     out: broadcast::Sender<ServerMessage>,
     on_finish: Option<std::sync::Arc<dyn Fn(u64) + Send + Sync>>,
 ) -> mpsc::Sender<EngineCmd> {
-    spawn_match_with_db(room_id, map_id, geometry, members, None, out, on_finish)
+    spawn_match_with_db(room_id, map_id, geometry, members, None, false, out, on_finish)
 }
 
 /// Spawn a room task with optional SQLite `multiplayer_matches` 8-second checkpointing (L8).
@@ -852,6 +995,7 @@ pub fn spawn_match_with_db(
     geometry: BattleMap,
     members: Vec<Member>,
     db: Option<crate::db::DbStore>,
+    ranked: bool,
     out: broadcast::Sender<ServerMessage>,
     on_finish: Option<std::sync::Arc<dyn Fn(u64) + Send + Sync>>,
 ) -> mpsc::Sender<EngineCmd> {
@@ -861,7 +1005,15 @@ pub fn spawn_match_with_db(
         .filter(|m| m.human)
         .map(|m| (m.profile, m.object_id))
         .collect();
+    if let Ok(mut rooms) = room_guild_commands().lock() {
+        let commands = members
+            .iter()
+            .map(|m| (m.info.acct_id, super::guild_combat::command(&m.info.guild)))
+            .collect();
+        rooms.insert(room_id, commands);
+    }
     let loaded = humans.keys().map(|p| (*p, 0)).collect();
+    let afk = afk_watch(ranked, humans.len(), map_id);
     let m = Match {
         room_id,
         scene_id: room_id as u32,
@@ -888,6 +1040,9 @@ pub fn spawn_match_with_db(
         db,
         last_checkpoint: Instant::now(),
         wb_last_sync: Instant::now(),
+        ranked,
+        afk,
+        afk_last: Instant::now(),
         out,
     };
     spawn_match_loop(m, rx, on_finish);
@@ -909,6 +1064,8 @@ pub fn spawn_recovered_match(
     let now_ms = unix_ms();
     let mut ar = super::persistence::restore_arena(arena_json, geometry, now_ms)?;
     ar.wide_turret_hitbox = true;
+    ar.zhaoyun_live_rules = true;
+    ar.respawn_cuts_cooldowns = true;
     let map_id = ar.geometry.id;
     let scene_id = ar.scene_id;
     let mut members = Vec::new();
@@ -936,6 +1093,7 @@ pub fn spawn_recovered_match(
             disconnected_at.insert(profile, now_inst);
         }
     }
+    let afk = afk_watch(false, humans.len(), map_id);
     let (tx, rx) = mpsc::channel::<EngineCmd>(1024);
     let m = Match {
         room_id: persisted.room_id,
@@ -963,6 +1121,9 @@ pub fn spawn_recovered_match(
         db,
         last_checkpoint: now_inst,
         wb_last_sync: now_inst,
+        ranked: false,
+        afk,
+        afk_last: now_inst,
         out,
     };
     spawn_match_loop(m, rx, on_finish);
@@ -1011,7 +1172,10 @@ fn spawn_match_loop(
                             m.disconnect_cmd(profile);
                             m.maybe_checkpoint(true);
                         }
-                        Some(EngineCmd::Leave { profile }) => m.leave_cmd(profile),
+                        Some(EngineCmd::Leave { profile }) => {
+                            m.quit_conduct(profile);
+                            m.leave_cmd(profile);
+                        }
                         Some(EngineCmd::Surrender { winner_camp }) => m.surrender_cmd(winner_camp),
                         Some(EngineCmd::Stop) | None => break,
                     }
@@ -1034,7 +1198,11 @@ fn spawn_match_loop(
                 }
             }
         }
+        m.close_conduct(false);
         publish_room_clock(room_id, None);
+        if let Ok(mut rooms) = room_guild_commands().lock() {
+            rooms.remove(&room_id);
+        }
         m.retire_checkpoint(if m.settled { "finished" } else { "abandoned" });
         let _ = m.out.send(ServerMessage::BattleEnded {
             room_id,

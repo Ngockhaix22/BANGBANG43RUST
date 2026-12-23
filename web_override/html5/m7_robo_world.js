@@ -4,8 +4,13 @@ import {createRoboFloat, sampleRoboFloat, shouldShowHpFloat} from './m7_robo_flo
 import {resourceSequence} from './battle_effects.js';
 import {vietnameseNpcName} from './m81331_locale.js';
 import {isLowGraphicsQuality} from './sprite_surface.js';
+import {paintLevelBadge} from './m81405_level_badge.js';
 
 const UI = 'zh_CN/gui_summer/controls/gameplay/';
+/** Maps with battle levels, and the big towers that guard their bases (server: map_objects.rs). */
+const BASE_MAPS = new Set([12, 14, 50, 169]), BIG_TOWERS = new Set([406, 407, 1118, 1119, 1124, 1125]);
+/** EXP to leave each battle level (BattleExpTemplate nMode 1); level 20 is the last. */
+const BATTLE_EXP = [0, 100, 115, 155, 215, 295, 385, 395, 425, 450, 475, 500, 520, 560, 570, 590, 625, 640, 655, 670];
 const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
 
 /** Original Robo presentation drawn at its native world coordinates.
@@ -129,6 +134,48 @@ export class RoboWorld {
     return this.textures.get(key);
   }
 
+  onBaseMap() { return BASE_MAPS.has(Number(this.view.prepared?.map?.mapId)); }
+
+  /** Battle level left of the life bar. Only the server sends EXP, and only the player's own. */
+  drawBattleLevel(actor, tone, position) {
+    const level = clamp(Math.trunc(Number(actor.battleLevel)) || 1, 1, 20), need = BATTLE_EXP[level] || 0, self = tone === 'self';
+    const part = !self ? 0 : need ? clamp(Math.floor((Number(actor.battleExp) || 0) * 24 / need), 0, 24) : 24;
+    const key = `battle-level:${level}:${tone}:${part}`;
+    if (!this.textures.has(key)) {
+      const image = document.createElement('canvas'); image.width = image.height = 84;   // 3x, sharp when zoomed
+      paintLevelBadge(image.getContext('2d'), 84, {level, tone, exp: self ? part / 24 : null});
+      this.textures.set(key, image);
+      if (self) {   // one picture per EXP step: keep only the current one
+        this.view.surface.releaseTexture(this.textures.get(this.selfLevelKey)); this.textures.delete(this.selfLevelKey);
+        this.selfLevelKey = key;
+      }
+    }
+    const image = this.textures.get(key), pos = this.view.screenPoint(position.x - 37, position.y + 61), size = 28 * this.view.camera.zoom;
+    this.view.surface.draw(image, {sw: image.width, sh: image.height, x: pos.x, y: pos.y, width: size, height: size});
+  }
+
+  /** Same order as the server: small towers, then the big tower, then the base. */
+  structureLocked(object, template) {
+    const camp = object.camp, base = Number(template?.iType) === 3;
+    if (!this.onBaseMap() || (!base && !BIG_TOWERS.has(Number(object.templateId)))) return false;
+    return Object.values(this.view.client.combat.objects).some(other => other !== object && other.camp === camp
+      && !other.dead && !other.removed && (other.objectId >>> 26) === 3
+      && Number(this.view.mapNpcTemplate(other)?.raw?.iType) === 4
+      && BIG_TOWERS.has(Number(other.templateId)) === base);
+  }
+
+  lockTexture() {
+    if (!this.textures.has('structure-lock')) {
+      const image = document.createElement('canvas'), c = image.getContext('2d'); image.width = 18; image.height = 20;
+      c.lineWidth = 5; c.strokeStyle = '#06101e'; c.beginPath(); c.arc(9, 8, 4, Math.PI, 0); c.stroke();
+      c.fillStyle = '#06101e'; c.fillRect(2, 7, 14, 12);
+      c.lineWidth = 2; c.strokeStyle = '#ffd34d'; c.beginPath(); c.arc(9, 8, 4, Math.PI, 0); c.stroke();
+      c.fillStyle = '#ffd34d'; c.fillRect(3.5, 8.5, 11, 9); c.fillStyle = '#5a3a00'; c.fillRect(8, 11, 2, 4);
+      this.textures.set('structure-lock', image);
+    }
+    return this.textures.get('structure-lock');
+  }
+
   drawActor(actor, state, now) {
     if (actor.dead || actor.removed) return;
     const view = this.view, ai = aiNpcTemplate(view.prepared.catalog, actor);
@@ -161,6 +208,11 @@ export class RoboWorld {
         if (width) view.drawFrame(progress, {sx: 0, sy: 0, w: width, h: progress.height,
           offsetX: 0, offsetY: 0}, position.x - 20, position.y + 78);
       }
+    }
+    if (!isNpc && this.onBaseMap()) {
+      // A decoy shows the level of its owner, or it would give itself away.
+      const owner = shadow ? state.actors[String(actor.ownerId)] || actor : actor;
+      this.drawBattleLevel(owner, self ? 'self' : actor.camp === ownCamp ? 'ally' : 'enemy', position);
     }
     if (!ai || Number(ai.isShowName) === 1) {
       const name = this.nameTexture(actor, state, ai);
@@ -198,6 +250,7 @@ export class RoboWorld {
     const x = object.x - 36, y = object.y + Math.trunc(Number(template.iImgHeight) / 2) - (cannon ? 30 : 16);
     view.drawSequence(sequence, clamp(Math.trunc(object.hp * 70 / object.maxHp) - 1, 0, sequence.frames.length - 1), x, y);
     this.drawCanvas(this.grid(object.maxHp), x, y);
+    if (this.structureLocked(object, template)) this.drawCanvas(this.lockTexture(), x - 20, y - 4);
   }
 
   consume(events) {

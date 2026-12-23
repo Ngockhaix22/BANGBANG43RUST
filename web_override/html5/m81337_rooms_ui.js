@@ -32,7 +32,7 @@ export function roomPerson(state,seat){
   };
 }
 const onlineLabel=status=>({lobby:'Ở sảnh',waiting:'Trong phòng',room:'Trong phòng',selecting:'Chọn tank',battle:'Đang đấu',
-  rank_queue:'Đang ghép trận',rank_reserved:'Đang ghép trận'}[status]||'Đang bận');
+  rank_queue:'Ở sảnh',rank_reserved:'Ở sảnh'}[status]||'Đang bận');
 const uiBusy=ui=>ui.state?.phase!=='ready'||!!ui.state?.play.busy;
 export function roomAction(ui,roomId,operation){
   const generation=ui.client.generation,accountId=ui.state.accountId;
@@ -47,6 +47,10 @@ const at=(node,x,y,w,h)=>{
   if(w!=null)node.style.width=`${w}px`;if(h!=null)node.style.height=`${h}px`;return node;
 };
 
+/** Animated menu art can start one Flash player per picture. In a list that means creating and destroying
+ * players while scrolling (190 fps drops to 9), so ornaments use the still picture; level effects are WebP. */
+const STILL=Object.freeze({animate:false});
+
 /** Presence has no cosmetic IDs. Retain accepted native cosmetics for this
  * account, never borrow the signed-in character's decoration for a peer. */
 export function onlinePlayerPresentation(state,person){
@@ -60,7 +64,7 @@ function onlineOrnament(ui,character){
   const decoration=ui.assets.accountPresentation?.decorations?.[String(character.decorateId)];
   const asset=decoration?.hallKey&&ui.assets.get(decoration.hallKey);
   const box=asset&&roomOrnamentRect(asset,'hall');if(!box)return null;
-  const art=at(ui.assets.menuArt(asset,'','m84-flow-ornament',{nativePriority:20}),box.x,box.y,box.width,box.height);
+  const art=at(ui.assets.menuArt(asset,'','m84-flow-ornament',STILL),box.x,box.y,box.width,box.height);
   art.dataset.fit=box.fit;
   const clip=at(element('div',null,'m81330-room-ornament-clip'),0,0,box.clipWidth,box.clipHeight);
   clip.append(art);return clip;
@@ -72,37 +76,83 @@ function onlineLevelBadge(ui,level){
   const badge=ui.assets.get(`chrome.charLevel${Number(level)||0}`);
   if(badge)holder.append(at(assetImage(badge,''),0,0,badge.width,badge.height));
   const effect=level>=11&&ui.assets.get(`chrome.charLevelEffect${Math.min(6,Math.floor((level-11)/5)+1)}`);
-  if(effect)holder.append(at(ui.assets.menuArt(effect,'','',{nativePriority:0}),0,0,80,40));
+  if(effect)holder.append(at(ui.assets.menuArt(effect),0,0,80,40));
   return holder;
+}
+
+const ROW_PITCH=SIDEBAR.height-1,names=new Intl.Collator('vi');
+/** Keeps only the rows in view (plus two on each side) in the DOM: a full server has 100 of them, each
+ * with animated art. `items`: [{id, key, build}]; a row is rebuilt only when its own key changes. */
+export function createRowWindow(list,onPaint=()=>{}){
+  const live=new Map(),spacer=element('div');spacer.style.cssText='width:1px;pointer-events:none';
+  let items=[],active=false;
+  const paint=()=>{
+    if(!active)return;
+    const height=list.clientHeight||464,start=Math.max(0,Math.floor(list.scrollTop/ROW_PITCH)-2),end=Math.min(items.length,Math.ceil((list.scrollTop+height)/ROW_PITCH)+2);
+    const wanted=new Set();for(let i=start;i<end;i++)wanted.add(items[i].id);
+    for(const [id,row] of live)if(!wanted.has(id)){row.node.remove();live.delete(id);}
+    let changed=false;
+    for(let i=start;i<end;i++){
+      const item=items[i];let row=live.get(item.id);
+      if(row?.key!==item.key){
+        const node=item.build();node.style.position='absolute';node.style.left='0';
+        if(row)row.node.replaceWith(node);else list.append(node);
+        row={node,key:item.key};live.set(item.id,row);changed=true;
+      }
+      if(row.top!==i){row.top=i;row.node.style.top=`${i*ROW_PITCH}px`;}
+    }
+    if(changed)onPaint();
+  };
+  list.addEventListener('scroll',paint,{passive:true});
+  return {
+    set(next){
+      if(next.length!==items.length)list.dispatchEvent(new Event('rows'));   // for the scroll bar
+      items=next;spacer.style.height=`${items.length*ROW_PITCH+1}px`;
+      if(!active||spacer.parentNode!==list){active=true;live.clear();list.replaceChildren(spacer);}
+      paint();
+    },
+    /** Someone else fills the list (messages, a single row). */
+    clear(){active=false;live.clear();items=[];},
+  };
 }
 
 /** The roster is public presence, never a synthetic friend list. */
 export function createRoomsOnlineList(ui,list){
-  let previous='',controls=[];
-  return {invalidate(){previous='';},update(){
+  let previous='',seen=[],controls=[];
+  const allow=()=>{
+    const room=sharedWaitingRoom(ui.state),owner=room?.owner_id===ui.state.accountId;
+    controls=controls.filter(control=>control.button.isConnected);
+    for(const control of controls)control.button.disabled=uiBusy(ui)||!owner||!campAcceptsHuman(room,control.camp);
+  };
+  const rowsInView=createRowWindow(list,allow);
+  return {rows:rowsInView,invalidate(){previous='';seen=[];},update(){
     const state=ui.state,mp=state.multiplayer,room=sharedWaitingRoom(state);
-    if(!mp?.received){list.classList.remove('m81337-online-list');previous='';controls=[];return false;}
+    if(!mp?.received){list.classList.remove('m81337-online-list');previous='';seen=[];controls=[];rowsInView.clear();return false;}
     list.classList.add('m81337-online-list');
     const owner=room?.owner_id===state.accountId;
-    const people=[...mp.online].sort((a,b)=>(b.account_id===state.accountId)-(a.account_id===state.accountId)||a.name.localeCompare(b.name,'vi'));
+    const now=[mp.online,mp.queue?.active,room,state.flow?.roster,state.meta?.character,state.accountId];
+    if(seen.length&&now.every((value,index)=>value===seen[index])){allow();return true;}
+    seen=now;
+    const people=[...mp.online].sort((a,b)=>(b.account_id===state.accountId)-(a.account_id===state.accountId)||names.compare(a.name,b.name));
     const characters=people.map(person=>onlinePlayerPresentation(state,person));
     const key=JSON.stringify([mp.online,Boolean(mp.queue?.active),characters.map(c=>[c.accountId,c.name,c.level,c.avatarId,c.decorateId]),
       room?.room_id,room?.owner_id,room?.seats.map(row=>[row.slot,row.kind,row.account_id]),state.accountId]);
     if(key!==previous){
-      previous=key;controls=[];
-      const rows=people.map((person,index)=>{
+      previous=key;
+      const roomKey=[room?.room_id,owner,room?.ranked_team,Boolean(mp.queue?.active)];
+      const items=people.map((person,index)=>{
         const character=characters[index];
         const own=person.account_id===state.accountId,seat=room?.seats.find(row=>row.account_id===person.account_id&&row.kind==='human');
-        const isMatching=person.status==='rank_queue'||person.status==='rank_reserved'||(own&&!!mp.queue?.active)||(!!seat&&!!room?.ranked_team&&!!mp.queue?.active);
+        const rowKey=JSON.stringify([person,character.name,character.level,character.avatarId,character.decorateId,seat?.camp,roomKey]);
+        return {id:person.account_id,key:rowKey,build:()=>{
         const row=element('article',null,'m84-sidebar-player m81337-online-player');row.dataset.accountId=String(person.account_id);
         row.style.width=`${SIDEBAR.width}px`;row.style.height=`${SIDEBAR.height}px`;
         const ornament=onlineOrnament(ui,character);if(ornament)row.append(ornament);
         const head=ui.assets.get(ui.assets.chrome?.avatars?.[String(character.avatarId)]);
         if(head)row.append(at(assetImage(head,character.name,'m84-sidebar-avatar m81337-online-avatar'),...SIDEBAR.head));
         const name=at(element('strong',character.name,'m84-flow-label m86-sidebar-name m81337-online-name'),...SIDEBAR.name);name.title=character.name;
-        const statusText=isMatching?'Đang ghép trận':seat?`Phe ${seat.camp} · Trong phòng`:onlineLabel(person.status);
+        const statusText=seat?`Phe ${seat.camp} · Trong phòng`:onlineLabel(person.status);
         const status=at(element('span',statusText,'m84-flow-label m81337-online-status'),...SIDEBAR.detail);status.title=statusText;
-        if(isMatching)status.style.color='#ffe875';
         row.setAttribute('aria-label',[character.name,own?'Bạn':null,statusText].filter(Boolean).join(' · '));
         row.append(onlineLevelBadge(ui,character.level),name,status);
         const openMenu=(ev)=>{
@@ -148,12 +198,12 @@ export function createRoomsOnlineList(ui,list){
             {testId:`m84-sidebar-profile-${person.account_id}`,className:'m81337-online-profile'}));
         }
         return row;
+        }};
       });
-      if(!rows.length)rows.push(element('p','Chưa có người chơi online.','m81337-online-empty'));
-      list.replaceChildren(...rows);
+      if(items.length)rowsInView.set(items);
+      else{rowsInView.clear();list.replaceChildren(element('p','Chưa có người chơi online.','m81337-online-empty'));}
     }
-    for(const control of controls)control.button.disabled=uiBusy(ui)||!owner||!campAcceptsHuman(room,control.camp);
-    return true;
+    allow();return true;
   }};
 }
 

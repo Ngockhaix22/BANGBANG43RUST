@@ -1,6 +1,7 @@
 import {buildRankedPanel} from './m813_ranked.js';
 import {element,assetImage,textInput,setText} from './m8_ui_helpers.js';
 import {createNativePanel} from './m81_native_panel.js';
+import {attachListScrollbar} from './m81404_list_scrollbar.js';
 import {attachMasteryBadge} from './tank_mastery_badge.js';
 import {BATTLE_MAPS,PRACTICE_MAP,isBattleMap as isPKMap,isBattleMode as isPKMode,battleMapName as pkMapName} from './m810_modes.js';
 import {ROOM_SIDEBAR_PLAYER_LAYOUT as SIDEBAR,roomOrnamentRect,roomNamePresentation,styleRoomPlayerName} from './m81330_room_layout.js';
@@ -29,7 +30,7 @@ function levelBadge(ui,level,x,y,scale=.5){
   holder.setAttribute('aria-label',`Cấp ${level}`);
   const a=ui.assets.get(`chrome.charLevel${Number(level)||0}`);if(a)holder.append(at(assetImage(a),0,0,a.width,a.height));
   const fx=level>=11&&ui.assets.get(`chrome.charLevelEffect${Math.min(6,Math.floor((level-11)/5)+1)}`);
-  if(fx)holder.append(at(ui.assets.menuArt(fx,'','',{nativePriority:0}),0,0,80,40));return holder;
+  if(fx)holder.append(at(ui.assets.menuArt(fx),0,0,80,40));return holder;
 }
 function ornament(ui,itemId,size){
   const row=ui.assets.accountPresentation?.decorations?.[String(itemId)],key=row?.[size+'Key'];
@@ -44,6 +45,11 @@ function scrollbar(ui,height,{green=false,onUp=null,onDown=null}={}){
   const prefix=green?'darkgreen_scrollbar':'scrollbar',root=at(element('div',null,'m84-flow-scrollbar'),0,0,16,height);
   root.append(art(ui,prefix+'_bk',0,16,16,height-32),button(ui,prefix+'_up','Cuộn lên',onUp,0,0),
     button(ui,prefix+'_down','Cuộn xuống',onDown,0,height-18));return root;
+}
+/** The green scroll bar of the player list. */
+function listScrollbar(ui,list,height){
+  const root=scrollbar(ui,height,{green:true,onUp:()=>{},onDown:()=>{}}),[up,down]=root.querySelectorAll('button');
+  attachListScrollbar(root,list,{height,up,down,block:get(ui,'darkgreen_scrollbar_block')});return root;
 }
 const FLOW_CHAT_TABS=Object.freeze([
   {id:'all',label:'Tổng',send:'world',btn:'Thế giới'},
@@ -468,7 +474,7 @@ function createSidebar(ui){
     tabButtons.set(def.key,b);
     root.append(b);
   }
-  root.append(list,at(scrollbar(ui,464,{green:true,onUp:()=>list.scrollBy?.(0,-66),onDown:()=>list.scrollBy?.(0,66)}),169,37));
+  root.append(list,at(listScrollbar(ui,list,464),169,37));
 
   const renderSocialList=tab=>{
     const state=ui.state,mp=state.multiplayer,room=sharedWaitingRoom(state);
@@ -481,23 +487,26 @@ function createSidebar(ui){
     if(key===previous)return;
     previous=key;
     list.classList.add('m81337-online-list');
+    const show=text=>{online.rows.clear();list.replaceChildren(element('p',text,'m81337-online-empty'));};
     if(tab==='team'&&guildData===null||tab==='friend'&&friendData===null){
-      list.replaceChildren(element('p','Đang tải danh sách…','m81337-online-empty'));
+      show('Đang tải danh sách…');
       return;
     }
     if(tab==='team'&&!guildData?.inGuild){
-      list.replaceChildren(element('p','Bạn chưa gia nhập Bang hội. Hãy vào mục Bang hội ở sảnh để tạo hoặc gia nhập!','m81337-online-empty'));
+      show('Bạn chưa gia nhập Bang hội. Hãy vào mục Bang hội ở sảnh để tạo hoặc gia nhập!');
       return;
     }
     if(!source.length){
-      list.replaceChildren(element('p',tab==='team'?'Bang hội chưa có thành viên nào khác.':'Chưa có bạn bè. Bấm vào tên người chơi ở kênh chat để Kết bạn!','m81337-online-empty'));
+      show(tab==='team'?'Bang hội chưa có thành viên nào khác.':'Chưa có bạn bè. Bấm vào tên người chơi ở kênh chat để Kết bạn!');
       return;
     }
-    const rows=source.map(person=>{
+    const items=source.map(person=>{
       const live=onlineById.get(Number(person.profileId));
       const seat=room?.seats?.find(r=>r.account_id===person.profileId&&r.kind==='human');
       const own=person.isSelf||Number(person.profileId)===Number(state.accountId);
       const isOnline=own||!!live||!!person.online;
+      const rowKey=JSON.stringify([tab,person,live?.status,live?.can_invite,seat?.camp,own,owner,isRankedTeam,room?.room_id,!!mp?.queue?.active]);
+      return {id:`${tab}:${person.profileId}`,key:rowKey,build:()=>{
       const row=element('article',null,'m84-sidebar-player m81337-online-player');
       row.dataset.accountId=String(person.profileId);
       row.style.width=`${SIDEBAR.width}px`;row.style.height=`${SIDEBAR.height}px`;
@@ -505,11 +514,9 @@ function createSidebar(ui){
       if(head)row.append(at(assetImage(head,person.name,'m84-sidebar-avatar m81337-online-avatar'),...SIDEBAR.head));
       const name=at(element('strong',person.name,'m84-flow-label m86-sidebar-name m81337-online-name'),...SIDEBAR.name);
       name.title=person.name;
-      const isMatching=live?.status==='rank_queue'||live?.status==='rank_reserved'||(own&&!!state.multiplayer?.queue?.active)||(!!seat&&!!room?.ranked_team&&!!state.multiplayer?.queue?.active);
-      const statusText=isMatching?'Đang ghép trận':seat?`Phe ${seat.camp} · Trong phòng`:live?({lobby:'Ở sảnh',waiting:'Trong phòng',room:'Trong phòng',selecting:'Chọn tank',battle:'Đang đấu',rank_queue:'Đang ghép trận',rank_reserved:'Đang ghép trận'}[live.status]||'Online'):(isOnline?'Trực tuyến':'Ngoại tuyến');
+      const statusText=seat?`Phe ${seat.camp} · Trong phòng`:live?({lobby:'Ở sảnh',waiting:'Trong phòng',room:'Trong phòng',selecting:'Chọn tank',battle:'Đang đấu',rank_queue:'Ở sảnh',rank_reserved:'Ở sảnh'}[live.status]||'Online'):(isOnline?'Trực tuyến':'Ngoại tuyến');
       const status=at(element('span',statusText,'m84-flow-label m81337-online-status'),...SIDEBAR.detail);
-      if(isMatching)status.style.color='#ffe875';
-      else if(!isOnline)status.style.opacity='0.62';
+      if(!isOnline)status.style.opacity='0.62';
       row.append(levelBadge(ui,person.level||1,...SIDEBAR.level),name,status);
       const openMenu=(ev)=>{
         if(typeof window.bbOpenPlayerMenu==='function'){
@@ -551,8 +558,9 @@ function createSidebar(ui){
         row.append(ui.imageButton('flow.button_watch_t','Xem '+person.name,openMenu,...SIDEBAR.watch,{className:'m81337-online-profile'}));
       }
       return row;
+      }};
     });
-    list.replaceChildren(...rows);
+    online.rows.set(items);
   };
 
   const renderSidebar=()=>{
@@ -561,6 +569,7 @@ function createSidebar(ui){
       return;
     }
     if(online.update()){previous='';return;}
+    online.rows.clear();
     const c=nativeSidebarPlayer(ui.state,ui.assets.flowPresentation);if(!c)return;
     const key=JSON.stringify([c.accountId,c.name,c.level,c.avatarId,c.decorateId,c.eloSection,c.rank?.name,c.rank?.type]);if(key===previous)return;previous=key;
     const row=at(element('article',null,'m84-sidebar-player'),0,0,SIDEBAR.width,SIDEBAR.height);row.dataset.accountId=String(ui.state.accountId);

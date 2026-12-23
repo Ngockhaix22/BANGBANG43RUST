@@ -700,7 +700,7 @@ async fn handle_http_or_ws(mut client: TcpStream, rt: Arc<ProxyRuntime>) {
                                 html =
                                     html.replace("./m8_ui.js?v=", "./m8_ui.js?contacts=1&ov=4&v=");
                                 html = rewrite_index_override_versions(html);
-                                let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=8\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=1\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=4\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=5\">\n  <link rel=\"stylesheet\" href=\"/login_override/chill_event/chill_event.css?v=8\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=1\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=4\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=4\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=5\"></script>\n  <script defer src=\"/login_override/chill_event/chill_event.js?v=8\"></script>\n</head>";
+                                let inject = "\n  <link rel=\"manifest\" href=\"/login_override/manifest.json\">\n  <meta name=\"mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bang Bang 43\">\n  <link rel=\"apple-touch-icon\" href=\"/login_override/logo_bb43.png\">\n  <link rel=\"stylesheet\" href=\"/login_override/first_name.css?v=1\">\n  <script type=\"module\">import {LobbyConnection,webRequest} from './net.js'; import {installFirstName} from '/login_override/first_name.js?v=1'; installFirstName(LobbyConnection,webRequest);</script>\n  <link rel=\"stylesheet\" href=\"/login_override/login_sky.css?v=8\">\n  <link rel=\"stylesheet\" href=\"/login_override/ready_accept.css?v=2\">\n  <link rel=\"stylesheet\" href=\"/login_override/battle_loading.css?v=5\">\n  <link rel=\"stylesheet\" href=\"/login_override/pick_tank.css?v=10\">\n  <link rel=\"stylesheet\" href=\"/login_override/rank_draft.css?v=13\">\n  <link rel=\"stylesheet\" href=\"/login_override/match_social.css?v=9\">\n  <link rel=\"stylesheet\" href=\"/login_override/ui_polish.css?v=5\">\n  <link rel=\"stylesheet\" href=\"/login_override/mobile_hud.css?v=5\">\n  <link rel=\"stylesheet\" href=\"/login_override/chill_event/chill_event.css?v=8\">\n  <script defer src=\"/login_override/login_sky.js?v=5\"></script>\n  <script defer src=\"/login_override/ready_accept.js?v=2\"></script>\n  <script defer src=\"/login_override/battle_loading.js?v=6\"></script>\n  <script defer src=\"/login_override/pick_tank.js?v=10\"></script>\n  <script defer src=\"/login_override/ui_polish.js?v=5\"></script>\n  <script defer src=\"/login_override/mobile_hud.js?v=5\"></script>\n  <script defer src=\"/login_override/chill_event/chill_event.js?v=8\"></script>\n</head>";
                                 if html.contains("</head>") {
                                     html = html.replacen("</head>", inject, 1);
                                 }
@@ -1048,9 +1048,9 @@ async fn handle_local_api(
         if client.write_all(hdr.as_bytes()).await.is_err() {
             return false;
         }
-        let live_room_id = crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
+        let live_seat = crate::gateway::seat_of_player(sess.profile_id);
         let (msgs, mut last_id, online, _) =
-            rt.chat.list_messages_for_room(&ident, since, live_room_id);
+            rt.chat.list_messages_for_room(&ident, since, live_seat);
         let (mut last_ann_seq, init_ann) = rt.chat.get_active_announcement();
         let mut last_ann_active = init_ann.is_some();
         let init_payload = serde_json::json!({
@@ -1069,10 +1069,10 @@ async fn handle_local_api(
         loop {
             tokio::time::sleep(std::time::Duration::from_millis(350)).await;
             ticks = ticks.wrapping_add(1);
-            let live_room_id = crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
+            let live_seat = crate::gateway::seat_of_player(sess.profile_id);
             let (new_msgs, next_id, cur_online, _) =
                 rt.chat
-                    .list_messages_for_room(&ident, last_id, live_room_id);
+                    .list_messages_for_room(&ident, last_id, live_seat);
             let (cur_ann_seq, cur_ann) = rt.chat.get_active_announcement();
             let mut wrote = false;
             if cur_ann_seq != last_ann_seq || (last_ann_active && cur_ann.is_none()) {
@@ -1569,28 +1569,7 @@ fn handle_local_api_sync(
                         if pid == 0 || pid >= 1_900_000_000 {
                             continue;
                         }
-                        let av_id: i64 = conn
-                            .query_row(
-                                "SELECT state FROM worlds WHERE profile_id=?1",
-                                rusqlite::params![pid as i64],
-                                |r| r.get::<_, String>(0),
-                            )
-                            .ok()
-                            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                            .and_then(|v| v.get("avatar").and_then(|x| x.as_i64()))
-                            .unwrap_or(2801001);
-                        let icon: Option<String> = conn
-                            .query_row(
-                                "SELECT szIconPath1 FROM client_ItemTemplate_table WHERE CAST(nItemId AS INTEGER)=?1 LIMIT 1",
-                                rusqlite::params![av_id],
-                                |r| r.get::<_, String>(0),
-                            )
-                            .ok()
-                            .filter(|s| !s.trim().is_empty());
-                        let url = match icon {
-                            Some(fname) => format!("/rez/zh_CN/char/header/{}", fname.trim()),
-                            None => "/rez/zh_CN/char/header/boy001.png".to_string(),
-                        };
+                        let url = avatar_url(conn, pid);
                         map.insert(pid.to_string(), serde_json::Value::String(url));
                     }
                     Ok(())
@@ -1598,6 +1577,38 @@ fn handle_local_api_sync(
                 serde_json::json!({ "success": true, "avatars": map })
             }
             None => serde_json::json!({ "success": true, "avatars": {} }),
+        },
+        // Loading screen: who has which ping / guild skill, only for the caller's own match.
+        "/api/player/loading" => match authed_session() {
+            Some(sess) => {
+                let room = crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
+                // Avatars and ranks need the saved profile: asked once per match, not with every ping.
+                let avatars = parse_query_param(query, "avatars").is_some();
+                let mut players = serde_json::Map::new();
+                for (id, guild_skill) in crate::engine::service::guild_commands_of_room(room) {
+                    let pid = id as u64;
+                    let (avatar, rank) = (avatars && pid < 1_900_000_000)
+                        .then(|| {
+                            db?.with_conn(|conn| {
+                                Ok((avatar_url(conn, pid), crate::ranked::section_type_of(conn, pid)))
+                            })
+                            .ok()
+                        })
+                        .flatten()
+                        .unzip();
+                    players.insert(
+                        id.to_string(),
+                        serde_json::json!({
+                            "ping": crate::gateway::ping_of(pid),
+                            "guild_skill": guild_skill,
+                            "avatar": avatar,
+                            "rank": rank,
+                        }),
+                    );
+                }
+                serde_json::json!({ "success": true, "players": players })
+            }
+            None => serde_json::json!({ "success": false, "players": {} }),
         },
         "/api/player/friends" => match (db, authed_session()) {
             (Some(store), Some(sess)) => {
@@ -1840,10 +1851,10 @@ fn handle_local_api_sync(
                 let since = parse_query_param(query, "since")
                     .and_then(|s| s.parse::<u64>().ok())
                     .unwrap_or(0);
-                let live_room_id =
-                    crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
+                let live_seat =
+                    crate::gateway::seat_of_player(sess.profile_id);
                 let (msgs, last_id, online, _) =
-                    rt.chat.list_messages_for_room(&ident, since, live_room_id);
+                    rt.chat.list_messages_for_room(&ident, since, live_seat);
                 let (_, active_ann) = rt.chat.get_active_announcement();
                 serde_json::json!({
                     "success": true,
@@ -1906,12 +1917,16 @@ fn handle_local_api_sync(
                     .and_then(|v| v.get("text")?.as_str())
                     .unwrap_or("");
                 let target = parsed.as_ref().and_then(|v| v.get("target")?.as_str());
-                let live_room_id =
-                    crate::gateway::current_room_of_player(sess.profile_id).unwrap_or(0);
-                match rt
-                    .chat
-                    .send_message_with_room(&ident, channel, text, target, live_room_id)
-                {
+                let live_seat =
+                    crate::gateway::seat_of_player(sess.profile_id);
+                // Opponents stay anonymous while tanks are banned and picked.
+                let sent = if channel == "room" && crate::rank_draft::running(live_seat.0) {
+                    Err("Chat 2 đội mở khi vào màn hình chờ trận.".to_string())
+                } else {
+                    rt.chat
+                        .send_message_with_room(&ident, channel, text, target, live_seat)
+                };
+                match sent {
                     Ok(msg) => serde_json::json!({ "success": true, "message": msg }),
                     Err(e) => {
                         status_line = "400 Bad Request";
@@ -4920,6 +4935,32 @@ fn versioned_halo_url(url: &str, sha256: &str) -> String {
         url.to_string()
     } else {
         format!("{}?v={}", url, tag)
+    }
+}
+
+/// Portrait the player wears; everybody without one gets the default picture.
+fn avatar_url(conn: &rusqlite::Connection, pid: u64) -> String {
+    let av_id: i64 = conn
+        .query_row(
+            "SELECT state FROM worlds WHERE profile_id=?1",
+            rusqlite::params![pid as i64],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("avatar").and_then(|x| x.as_i64()))
+        .unwrap_or(2801001);
+    let icon: Option<String> = conn
+        .query_row(
+            "SELECT szIconPath1 FROM client_ItemTemplate_table WHERE CAST(nItemId AS INTEGER)=?1 LIMIT 1",
+            rusqlite::params![av_id],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    match icon {
+        Some(fname) => format!("/rez/zh_CN/char/header/{}", fname.trim()),
+        None => "/rez/zh_CN/char/header/boy001.png".to_string(),
     }
 }
 

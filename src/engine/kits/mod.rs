@@ -130,6 +130,10 @@ pub trait Kit: Sync {
     ) -> Option<Packets> {
         None
     }
+    /// End times of the running recharge of this kit's multi-charge skills (0 = not recharging).
+    fn charge_timers<'a>(&self, a: &'a mut Actor) -> Vec<&'a mut i64> {
+        vec![]
+    }
     /// Initial `self.cooldowns` keys (order matters: respawn sends them in this order).
     fn slots(&self) -> &'static [u8] {
         &[0, 1, 2, 10]
@@ -189,6 +193,10 @@ pub trait Kit: Sync {
     }
     fn water_rects(&self, ar: &Arena, id: u32, now: i64) -> Vec<Rect> {
         vec![]
+    }
+    /// False: basic-shot lifesteal is ignored when the victim is an NPC/turret/map object.
+    fn lifesteal_on_npc(&self) -> bool {
+        true
     }
     fn charged_slot(&self, slot: Option<u8>) -> bool {
         false

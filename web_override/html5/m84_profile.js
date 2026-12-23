@@ -177,7 +177,7 @@ export function renderNativePublicProfile(ui,body,tankRows){
         nativeLabel((native.TIP_397||'@num1@').replace('@num1@',number(tank.source.winmatchs)),80,50,140,20,{size:12}));
       if(isMain){const badge=element('span','Chủ chiến','bb-profile-main-badge');row.append(badge);}
       if([1,2].includes(Number(tank.source.skin_frame_type)))row.append(panelArt(ui,`zh_CN/skinframe/tankinfo/${Number(tank.source.skin_frame_type)===1?'purple':'orange'}.png`,1,3));
-      row.append(at(ui.assets.portraitForTank(tank,{size:60,animate:false,preferNative:false,haloBehindBody:false}),8,8,60,60));spacer.append(row);live.set(index,row);
+      row.append(at(ui.assets.portraitForTank(tank,{size:60,animate:true,preferNative:false,haloBehindBody:false}),8,8,60,60));spacer.append(row);live.set(index,row);
     }
   };
   list.addEventListener('scroll',paint,{passive:true});paint();report.append(list);

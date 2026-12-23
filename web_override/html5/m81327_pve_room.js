@@ -9,6 +9,7 @@ import {selectedPrimaryTank} from './m8_meta_state.js';
 import {pveRoomDifficulty} from './m81314_state.js';
 import {companionConfig, companionAttributes} from './m81314_companion_math.js';
 import {createNativePanel} from './m81_native_panel.js';
+import {attachListScrollbar} from './m81404_list_scrollbar.js';
 import {PVE_ROOM_ART} from './m81327_pve_room_art.js';
 import {ROOM_SIDEBAR_PLAYER_LAYOUT as SIDEBAR, roomOrnamentKey, roomOrnamentRect, roomNamePresentation, styleRoomPlayerName} from './m81330_room_layout.js';
 
@@ -536,10 +537,14 @@ export class PveRoomView {
       this.sidebarTabs.set(key, tab);
       this.sidebar.append(tab);
     }
-    this.sidebar.append(this.art('flow.darkgreen_scrollbar_bk', 169, 53, 16, 432),
-      this.art('flow.darkgreen_scrollbar_up', 169, 37), this.art('flow.darkgreen_scrollbar_down', 169, 483));
+    const bar = at(element('div'), 169, 37, 16, 464);
+    const up = this.art('flow.darkgreen_scrollbar_up', 0, 0), down = this.art('flow.darkgreen_scrollbar_down', 0, 446);
+    for (const arrow of [up, down]) Object.assign(arrow.style, {pointerEvents: 'auto', cursor: 'pointer', touchAction: 'none'});
+    bar.append(this.art('flow.darkgreen_scrollbar_bk', 0, 16, 16, 432), up, down);
+    this.sidebar.append(bar);
     this.sidebarList = at(element('div', null, 'pve-room-sidebar-list'), 5, 37, 164, 464);
-    Object.assign(this.sidebarList.style, {overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', paddingRight: '2px'});
+    Object.assign(this.sidebarList.style, {overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', paddingRight: '2px', scrollbarWidth: 'none'});
+    attachListScrollbar(bar, this.sidebarList, {height: 464, up, down, block: this.asset('flow.darkgreen_scrollbar_block')});
     this.sidebarPlayer = at(element('article', null, 'pve-room-sidebar-player'), 5, 37, SIDEBAR.width, SIDEBAR.height);
     this.sidebarPlayer.hidden = true;
     this.sidebar.append(this.sidebarList, this.sidebarPlayer); this.root.append(this.sidebar);

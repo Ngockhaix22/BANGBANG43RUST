@@ -3,7 +3,8 @@ import {createSelectionTankInfo} from './m81_selection_info.js';
 import {createNativePanel} from './m81_native_panel.js';
 import {selectionTanks,SELECTION_CATEGORIES} from './m81_flow_layout.js';
 import {attachMasteryBadge} from './tank_mastery_badge.js';
-import {M86LoadingView,preloadLoadingRoster} from './m86_loading.js';
+import {preloadLoadingRoster} from './m86_loading.js';
+import {LoadingInfoView} from './m81402_loading_info.js';
 import {M8UIAssets} from './m8_assets.js';
 import {element,actionButton,assetImage,field,selectInput,textInput,note,numberText,setText} from './m8_ui_helpers.js';
 import {selectedPrimaryTank} from './m8_meta_state.js';
@@ -20,6 +21,7 @@ import {M81330WorldBoss} from './m81330_worldboss_ui.js';
 import {isWorldBossScene} from './m81330_protocol.js';
 import {BOT_AI_OPTIONS,createRoomInvitationBanner} from './m81337_rooms_ui.js';
 import {createRankAcceptModal} from './m813_ranked.js';
+import {RankDraftView,rankDraftOf,preloadDraftArt} from './m81401_rank_draft.js';
 import {subscribeBackgroundTick} from './background_ticker.js';
 import {
   initAutoLowGraphics, isLowEndPromptPending, resolveLowEndPrompt,
@@ -202,21 +204,18 @@ export class M8UI {
     this.footer.append(this.art('navigation.backgroundLarge',341,0),this.art('navigation.backgroundXL',-15,1),this.art('navigation.background',512,0));
     for(const x of [610,643,680])this.footer.append(this.art('chrome.settingBackground',x,3, {width:38,height:39}));
     this.footer.append(this.art('public.returnBackground',713,1));
-    for(const [screen,label,key,icon,x,y,w,h,dockKind,themedArt] of [
-      ['shop','Cửa hàng','navigation.shop','navigation.shopLabel',78,3,96,40,'shop',''],
-      ['military','Quân hàm','navigation.militaryRank',null,177,0,104,46,'pill-full','./assets_fvn/themes/ui/labels/label_military.png'],
-      ['crystals','Tinh thể','navigation.crystal',null,281,5,90,38,'pill-full','./assets_fvn/themes/ui/labels/label_crystal.png'],
-      ['garage','Tank','navigation.blue','navigation.tankLabel',347,6,91,34,'pill',''],
-      ['inventory','Túi đồ','navigation.blue','navigation.bagLabel',518,6,91,34,'pill','']]) {
-      const button=this.imageButton(key,label,()=>this.navigate(screen),x,y,{width:w,height:h,testId:'m8-nav-'+screen,className:`fvn-dock-btn is-${dockKind}`});button.dataset.screen=screen;
-      if(icon){const asset=this.assets.get(icon);button.append(place(assetImage(asset,''),(w-asset.width)/2,(h-asset.height)/2,asset.width,asset.height));}
-      if(themedArt)button.append(Object.assign(document.createElement('img'),{src:themedArt,alt:label,className:'fvn-dock-themed-art'}));
+    const shop=this.imageButton('navigation.shop','Cửa hàng',()=>this.navigate('shop'),78,3,{width:96,height:40,testId:'m8-nav-shop',className:'fvn-dock-btn is-shop'});
+    const shopLabel=this.assets.get('navigation.shopLabel');shop.dataset.screen='shop';
+    shop.append(place(assetImage(shopLabel,''),(96-shopLabel.width)/2,(40-shopLabel.height)/2,shopLabel.width,shopLabel.height));
+    this.footer.append(shop);
+    // The other five are whole pictures (tools/lobby_dock); placed by .fvn-dock-btn.is-art in ui_polish.css.
+    for(const [index,[screen,label,testId]] of [['military','Quân hàm','m8-nav-military'],['crystals','Tinh thể','m8-nav-crystals'],
+      ['garage','Tank','m8-nav-garage'],['companions','Trợ thủ','m81314-nav-companions'],['inventory','Túi đồ','m8-nav-inventory']].entries()) {
+      const button=this.imageButton('navigation.blue',label,()=>this.navigate(screen),0,0,{testId,className:'fvn-dock-btn is-art'});
+      button.dataset.screen=screen;button.style.setProperty('--dock-index',index);
+      button.querySelector('img').src=`/login_override/lobby_dock/${screen}.webp?v=1`;
       this.footer.append(button);
     }
-    const helperBtn=this.imageButton('chrome.helper','Trợ thủ',()=>this.navigate('companions'),432,6,
-      {width:80,height:34,testId:'m81314-nav-companions',className:'fvn-dock-btn is-pill-full'});
-    helperBtn.append(Object.assign(document.createElement('img'),{src:'./assets_fvn/themes/ui/labels/label_helper.png',alt:'Trợ thủ',className:'fvn-dock-themed-art'}));
-    this.footer.append(helperBtn);
     // Godot Community ("Cộng đồng") button + floating 2-circle popup (Hòm thư + Điểm Uy Tín)
     this.socialMenu=element('div',null,'fvn-social-menu');
     this.socialMenu.hidden=true;
@@ -300,7 +299,7 @@ export class M8UI {
     if(modal&&previousScreen==='pve'){
       this.pvePageController=this.controller;this.controller=null;
     }
-    this.controller?.dispose();this.controller=null;this.loadingView?.dispose();this.loadingView=null;this.selectionInfo?.dispose();this.selectionInfo=null;this.selectionExtras?.dispose();this.selectionExtras=null;this.clearSelectionCaches();this.createShade=null;this.createConfirm=null;this.findShade=null;
+    this.controller?.dispose();this.controller=null;this.draftView?.dispose();this.draftView=null;this.loadingView?.dispose();this.loadingView=null;this.selectionInfo?.dispose();this.selectionInfo=null;this.selectionExtras?.dispose();this.selectionExtras=null;this.clearSelectionCaches();this.createShade=null;this.createConfirm=null;this.findShade=null;
     if(modal&&['lobby','hall','room','pve'].includes(previousScreen)){
       this.modalReturnFocus=document.activeElement;
       this.underlayStage=outsideStageSize(previousScreen);this.underlayScreen=previousScreen;
@@ -397,6 +396,7 @@ export class M8UI {
   }
   update(state) {
     if(!state)return;const previous=this.state;this.state=state;
+    if(state.multiplayer?.queue?.active)preloadDraftArt();
     if(this.settingsScope&&(this.settingsScope.generation!==this.client.generation
         ||this.settingsScope.accountId!==state.accountId||state.phase!=='ready'
         ||this.settingsScope.phase!==state.play.phase))this.closeSettings?.(false);
@@ -824,6 +824,7 @@ export class M8UI {
   }
   updateRoom() {return this.state?.play.room?.roomType===4?this.pveRoomController?.update(this.state):updateNativeRoom(this);}
   buildSelection() {
+    if(rankDraftOf(this.state)){this.draftView=new RankDraftView(this);return;}
     const bg=this.art('selection.background',-8,-8);bg.classList.add('m8-selection-bg');
     this.content.append(bg);
     this.selectionLeft=place(element('div',null,'m8-selection-roster m8-selection-roster-left'),2,36,178,490);
@@ -911,6 +912,15 @@ export class M8UI {
   }
   updateSelection() {
     const s=this.state,selection=s.play.selection;if(!selection)return;
+    if(!this.draftView&&rankDraftOf(s)){
+      this.selectionInfo?.dispose();this.selectionInfo=null;this.selectionExtras?.dispose();this.selectionExtras=null;this.clearSelectionCaches();
+      this.content.replaceChildren();this.draftView=new RankDraftView(this);
+    }
+    if(this.draftView){
+      const rosterKey=JSON.stringify(s.flow.roster);
+      if(this.loadingPreloadKey!==rosterKey){this.loadingPreloadKey=rosterKey;preloadLoadingRoster(this.assets,s);}
+      this.draftView.update(s);return;
+    }
     const preview=this.assets.m3.maps[String(s.flow.mapId)]?.preview;
     if(preview&&this.selectionMap.getAttribute('src')!==preview.url)this.selectionMap.src=preview.url;
     this.selectionMap.alt=mapName(s.flow.mapId);
@@ -1216,7 +1226,7 @@ export class M8UI {
       if(this.banPickTimerEl)setText(this.banPickTimerEl,remaining==='—'?'':`${remaining}s`);
     }
   }
-  buildLoading() {this.loadingView=new M86LoadingView(this);}
+  buildLoading() {this.loadingView=new LoadingInfoView(this);}
   updateLoading() {this.loadingView?.update(this.state);}
   buildLowGfxBanner() {
     const banner=element('aside',null,'bb-low-gfx-banner');
@@ -1279,5 +1289,5 @@ export class M8UI {
     this.selectionRosterCards?.clear();
   }
   snapshot(){return {screen:this.screen,loaded:!!this.loaded,portraitAnimations:this.assets.animations.size,audio:this.menuAudio.snapshot()};}
-  dispose(){window.removeEventListener('pagehide',this.onPageUnload);window.removeEventListener('beforeunload',this.onPageUnload);if(this._playErrorTimer){clearTimeout(this._playErrorTimer);this._playErrorTimer=0;}window.removeEventListener('bb-low-gfx-prompt',this.onLowGfxPrompt);window.removeEventListener('bb-graphics-quality',this.onLowGfxPrompt);this.closeSettings?.(false);this.menuAudio.dispose();this.clearSelectionCaches();this.rankAcceptModal?.dispose();this.selectionExtras?.dispose();this.selectionInfo?.dispose();clearInterval(this.clock);this.unsubBgClock?.();this.resizeObserver.disconnect();this.controller?.dispose();this.pvePageController?.dispose();this.pveRoomController?.dispose();this.loadingView?.dispose();this.assets.dispose();}
+  dispose(){this.draftView?.dispose();window.removeEventListener('pagehide',this.onPageUnload);window.removeEventListener('beforeunload',this.onPageUnload);if(this._playErrorTimer){clearTimeout(this._playErrorTimer);this._playErrorTimer=0;}window.removeEventListener('bb-low-gfx-prompt',this.onLowGfxPrompt);window.removeEventListener('bb-graphics-quality',this.onLowGfxPrompt);this.closeSettings?.(false);this.menuAudio.dispose();this.clearSelectionCaches();this.rankAcceptModal?.dispose();this.selectionExtras?.dispose();this.selectionInfo?.dispose();clearInterval(this.clock);this.unsubBgClock?.();this.resizeObserver.disconnect();this.controller?.dispose();this.pvePageController?.dispose();this.pveRoomController?.dispose();this.loadingView?.dispose();this.assets.dispose();}
 }

@@ -11,6 +11,8 @@ use std::time::Instant;
 const VOTE_DURATION_SECS: f64 = 20.0;
 const COOLDOWN_SECS: f64 = 45.0;
 const NOTICE_TTL_SECS: f64 = 6.0;
+/// Ranked battles cannot be surrendered before this much play.
+const RANKED_LOCK_SECS: f64 = 120.0;
 
 #[derive(Debug, Clone)]
 struct SurrenderVote {
@@ -35,6 +37,16 @@ struct SurrenderState {
     cooldowns: HashMap<(u64, u8), f64>,
     notices: HashMap<(u64, u8), SurrenderNotice>,
     engines: HashMap<u64, tokio::sync::mpsc::Sender<crate::engine::service::EngineCmd>>,
+    /// Ranked rooms only: when the vote opens (infinite until the battle has begun).
+    unlocks: HashMap<u64, f64>,
+}
+
+impl SurrenderState {
+    /// Whole seconds until this room may vote; `None` = open.
+    fn locked_for(&self, room_id: u64, now: f64) -> Option<i64> {
+        let left = self.unlocks.get(&room_id)? - now;
+        (left > 0.0).then(|| left.min(RANKED_LOCK_SECS).ceil() as i64)
+    }
 }
 
 pub fn register_engine_room(
@@ -46,9 +58,25 @@ pub fn register_engine_room(
     }
 }
 
+/// Called before a ranked engine is spawned: no vote while the match is still loading.
+pub fn lock_ranked_room(room_id: u64) {
+    if let Ok(mut st) = state().lock() {
+        st.unlocks.insert(room_id, f64::INFINITY);
+    }
+}
+
+/// The battle of a ranked room begins in `starts_in_ms` (after the intro).
+pub fn ranked_battle_begins(room_id: u64, starts_in_ms: i64) {
+    if let Ok(mut st) = state().lock() {
+        let unlock = clock_secs() + starts_in_ms.max(0) as f64 / 1000.0 + RANKED_LOCK_SECS;
+        st.unlocks.insert(room_id, unlock);
+    }
+}
+
 pub fn unregister_engine_room(room_id: u64) {
     if let Ok(mut st) = state().lock() {
         st.engines.remove(&room_id);
+        st.unlocks.remove(&room_id);
         st.votes.retain(|(rid, _), _| *rid != room_id);
         st.cooldowns.retain(|(rid, _), _| *rid != room_id);
     }
@@ -194,7 +222,8 @@ fn build_payload(
         ((cd_until - now + 0.99) as i64).max(0)
     } else {
         0
-    };
+    }
+    .max(st.locked_for(room_id, now).unwrap_or(0));
     let notice = st
         .notices
         .get(&key)
@@ -300,6 +329,13 @@ pub fn surrender_start(profile_id: u64) -> Result<Value, String> {
             now,
         ));
     }
+    if let Some(left) = st.locked_for(room.room_id, now) {
+        return Err(format!(
+            "Trận Xếp Hạng phải chơi đủ 2 phút mới được đầu hàng (còn {}:{:02}).",
+            left / 60,
+            left % 60
+        ));
+    }
     let cd = st.cooldowns.get(&key).copied().unwrap_or(0.0);
     if cd > now {
         let wait = ((cd - now + 0.99) as i64).max(1);
@@ -394,6 +430,24 @@ mod tests {
         assert_eq!(surrender_required(3), 2);
         assert_eq!(surrender_required(4), 3);
         assert_eq!(surrender_required(5), 4);
+    }
+
+    #[test]
+    fn ranked_rooms_open_the_vote_after_two_minutes() {
+        let mut st = SurrenderState::default();
+        assert_eq!(st.locked_for(7, 0.0), None, "other modes are never locked");
+        st.unlocks.insert(7, f64::INFINITY);
+        assert_eq!(st.locked_for(7, 5.0), Some(120), "still loading");
+        st.unlocks.insert(7, 10.0 + RANKED_LOCK_SECS);
+        assert_eq!(st.locked_for(7, 10.0), Some(120));
+        assert_eq!(st.locked_for(7, 129.5), Some(1));
+        assert_eq!(st.locked_for(7, 130.0), None);
+
+        let team = vec![(1, "A".to_string())];
+        let locked = build_payload(&mut st, 7, 1, 1, &team, 100.0);
+        assert_eq!((&locked["canStart"], &locked["cooldownSeconds"]), (&json!(false), &json!(30)));
+        let open = build_payload(&mut st, 7, 1, 1, &team, 130.0);
+        assert_eq!((&open["canStart"], &open["cooldownSeconds"]), (&json!(true), &json!(0)));
     }
 
     #[test]

@@ -81,7 +81,7 @@ impl Html5WsClient {
             return self.queued.remove(0);
         }
         loop {
-            let msg = tokio::time::timeout(Duration::from_secs(2), self.ws.next())
+            let msg = tokio::time::timeout(Duration::from_secs(20), self.ws.next())
                 .await
                 .expect("recv_frame timeout")
                 .expect("ws stream ended")
@@ -1194,24 +1194,71 @@ async fn ranked_party_two_clients_return_to_same_team_room_after_match() {
         battle_room_id
     );
 
-    // 5. Ranked forbids duplicate tanks per team: both start with the same starter tank, so the
-    //    member picks a different owned starter tank first, then both lock -> battle (S1705).
-    let alt_tank = GameCatalog::shared()
-        .starter_garage_tanks()
-        .into_iter()
-        .find(|&t| t != DEFAULT_TANK_ID)
-        .expect("a second starter tank");
-    let mut sel = BinWriter::new();
-    sel.u32(battle_room_id).u32(alt_tank).u32(0);
-    member.send_frame(C_SELECT_TANK, &sel.finish()).await;
-    let picked = member.wait_for(S_TANK_SELECTED).await;
-    let mut pr = BinReader::new(&picked.payload);
-    assert_eq!(pr.u32().unwrap(), member_id);
-    assert_eq!(pr.u32().unwrap(), alt_tank);
-    host.send_frame(C_CONFIRM_TANK, &[]).await;
-    member.send_frame(C_CONFIRM_TANK, &[]).await;
-    let _ = host.wait_for(S_BATTLE_START).await;
-    let _ = member.wait_for(S_BATTLE_START).await;
+    // 5. Turn-based draft: both skip their ban, lock a free owned tank on their own turn and
+    //    confirm the skin -> battle (S1705). No tank may appear twice or be a banned one.
+    async fn play_draft(client: &mut Html5WsClient, me: u32) -> serde_json::Value {
+        let owned = GameCatalog::shared().starter_garage_tanks();
+        let mut sent = std::collections::HashSet::new();
+        let mut last = serde_json::Value::Null;
+        loop {
+            let f = client.recv_frame().await;
+            if f.msg_id == S_BATTLE_START {
+                return last;
+            }
+            if f.msg_id != S_ROOMS_REPLY {
+                continue;
+            }
+            let Ok(s) = BinReader::new(&f.payload).string() else { continue };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else { continue };
+            let draft = v["room"]["draft"].clone();
+            if draft.is_null() {
+                continue;
+            }
+            let all = |key: &str| -> Vec<serde_json::Value> {
+                ["1", "2"].iter().flat_map(|c| draft[key][*c].as_array().unwrap().clone()).collect()
+            };
+            let used: Vec<u64> = all("teams")
+                .iter()
+                .chain(all("bans").iter())
+                .filter_map(|r| r["tank_id"].as_u64())
+                .collect();
+            let seat = all("teams").into_iter().find(|r| r["account_id"] == me).expect("own seat");
+            let req = if seat["can_ban"] == true && seat["ban_done"] == false {
+                serde_json::json!({"op": "ban", "tank_id": 0})
+            } else if draft["phase"] == "pick" && seat["active"] == true {
+                let tank = owned.iter().find(|&&t| !used.contains(&(t as u64))).unwrap();
+                serde_json::json!({"op": "lock", "tank_id": tank})
+            } else if seat["tank_id"] != 0 && seat["skin_ok"] == false {
+                serde_json::json!({"op": "skin"})
+            } else {
+                serde_json::Value::Null
+            };
+            last = draft;
+            if !req.is_null() && sent.insert(req.to_string()) {
+                let mut msg = req;
+                msg["v"] = 1.into();
+                msg["request_id"] = format!("draft_{}_{}", me, sent.len()).into();
+                msg["action"] = "rank_draft".into();
+                send_rooms_req(client, msg).await;
+            }
+        }
+    }
+    let (draft, _) = tokio::join!(
+        play_draft(&mut host, host_id),
+        play_draft(&mut member, member_id)
+    );
+    let tanks_of = |key: &str| -> Vec<u64> {
+        ["1", "2"]
+            .iter()
+            .flat_map(|c| draft[key][*c].as_array().unwrap())
+            .map(|r| r["tank_id"].as_u64().unwrap())
+            .filter(|&t| t > 0)
+            .collect()
+    };
+    let (picks, bans) = (tanks_of("teams"), tanks_of("bans"));
+    assert_eq!(picks.len(), 10);
+    assert_eq!(picks.iter().collect::<std::collections::HashSet<_>>().len(), 10);
+    assert!(!picks.iter().any(|t| bans.contains(t)));
 
     // 6. Match finishes -> Host clicks Về phòng (C_EXIT_BATTLE_END) FIRST, then Member clicks Về phòng!
     gw.state.lobby.finish_battle(battle_room_id as u64);

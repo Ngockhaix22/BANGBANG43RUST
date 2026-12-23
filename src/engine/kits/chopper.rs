@@ -45,6 +45,11 @@ fn pk_finished(ar: &Arena) -> bool {
 pub struct Chopper;
 
 impl Kit for Chopper {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.r_next_charge]
+    }
+
     fn bot_has_aura(&self, ar: &Arena, id: u32) -> bool { st(ar, id).aura.is_some() }
     fn name(&self) -> &'static str {
         "ChopperActions"

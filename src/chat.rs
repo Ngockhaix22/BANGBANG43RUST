@@ -124,14 +124,14 @@ impl ChatStore {
         ident: &ChatIdentity,
         since_id: u64,
     ) -> (Vec<ChatMessage>, u64, Vec<ChatIdentity>, String) {
-        self.list_messages_for_room(ident, since_id, 0)
+        self.list_messages_for_room(ident, since_id, (0, 0))
     }
 
     pub fn list_messages_for_room(
         &self,
         ident: &ChatIdentity,
         since_id: u64,
-        live_room_id: u64,
+        (live_room_id, live_camp): (u64, u8),
     ) -> (Vec<ChatMessage>, u64, Vec<ChatIdentity>, String) {
         let now = now_ms();
         let mut st = self.inner.lock().expect("chat mutex poisoned");
@@ -148,7 +148,12 @@ impl ChatStore {
                     return false;
                 }
                 if m.channel == "room" || m.channel == "team" {
-                    return live_room_id > 0 && m.room_id == live_room_id;
+                    // Team chat never reaches the other camp (lobby_chat.py `_message_visible_to`).
+                    let same_camp = m.channel == "room"
+                        || live_camp == 0
+                        || m.camp == 0
+                        || m.camp == live_camp;
+                    return live_room_id > 0 && m.room_id == live_room_id && same_camp;
                 }
                 if m.channel == "guild" {
                     return ident.guild_id > 0 && m.guild_id == ident.guild_id;
@@ -183,7 +188,7 @@ impl ChatStore {
         raw_text: &str,
         raw_target: Option<&str>,
     ) -> Result<ChatMessage, String> {
-        self.send_message_with_room(ident, raw_channel, raw_text, raw_target, 0)
+        self.send_message_with_room(ident, raw_channel, raw_text, raw_target, (0, 0))
     }
 
     pub fn send_message_with_room(
@@ -192,7 +197,7 @@ impl ChatStore {
         raw_channel: &str,
         raw_text: &str,
         raw_target: Option<&str>,
-        room_id: u64,
+        (room_id, camp): (u64, u8),
     ) -> Result<ChatMessage, String> {
         let cleaned = raw_text.replace(['\r', '\n'], " ").trim().to_string();
         if cleaned.is_empty() {
@@ -231,7 +236,7 @@ impl ChatStore {
         }
 
         if channel == "guild" && ident.guild_id == 0 {
-            return Err("Bạn chưa tham gia Bang hội nào.".to_string());
+            return Err("Bạn chưa tham gia Guild nào.".to_string());
         }
         if (channel == "room" || channel == "team") && room_id == 0 {
             return Err("Bạn hiện không ở trong phòng nào.".to_string());
@@ -250,6 +255,7 @@ impl ChatStore {
         let id = st.next_id;
         st.next_id += 1;
         let target_str = target.clone().unwrap_or_default();
+        let camp = if channel == "team" { camp } else { 0 };
         let msg = ChatMessage {
             id,
             ts: now,
@@ -266,7 +272,7 @@ impl ChatStore {
             avatar: ident.avatar,
             guild_id: ident.guild_id,
             room_id,
-            camp: 0,
+            camp,
             text: text.clone(),
             body: text,
             target,
@@ -444,10 +450,10 @@ mod tests {
             guild_id: 0,
         };
         assert!(store
-            .send_message_with_room(&alice, "room", "no room", None, 0)
+            .send_message_with_room(&alice, "room", "no room", None, (0, 0))
             .is_err());
         assert!(store
-            .send_message_with_room(&alice, "team", "no team", None, 0)
+            .send_message_with_room(&alice, "team", "no team", None, (0, 0))
             .is_err());
 
         let sender_world = ChatIdentity {
@@ -467,28 +473,33 @@ mod tests {
             guild_id: 0,
         };
         store
-            .send_message_with_room(&sender_world, "world", "hi all", None, 0)
+            .send_message_with_room(&sender_world, "world", "hi all", None, (0, 0))
             .expect("world ok");
         store
-            .send_message_with_room(&alice, "room", "room 101 secret", None, 101)
+            .send_message_with_room(&alice, "room", "room 101 secret", None, (101, 1))
             .expect("room ok");
         store
-            .send_message_with_room(&sender_team, "team", "team 101 secret", None, 101)
+            .send_message_with_room(&sender_team, "team", "team 101 secret", None, (101, 1))
             .expect("team ok");
 
         // Lobby player (room 0) must only see world message, never room/team
-        let (lobby_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, 0);
+        let (lobby_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, (0, 0));
         assert_eq!(lobby_msgs.len(), 1);
         assert_eq!(lobby_msgs[0].channel, "world");
 
         // Player in another room (202) must NOT see room 101 messages
-        let (other_room_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, 202);
+        let (other_room_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, (202, 1));
         assert_eq!(other_room_msgs.len(), 1);
         assert_eq!(other_room_msgs[0].channel, "world");
 
-        // Player in room 101 sees world + room + team
-        let (same_room_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, 101);
+        // Same room, same camp: world + room + team
+        let (same_room_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, (101, 1));
         assert_eq!(same_room_msgs.len(), 3);
+
+        // Same room, other camp: the room message, never the team one
+        let (enemy_msgs, _, _, _) = store.list_messages_for_room(&bob, 0, (101, 2));
+        let channels: Vec<&str> = enemy_msgs.iter().map(|m| m.channel.as_str()).collect();
+        assert_eq!(channels, ["world", "room"]);
     }
 
     #[test]

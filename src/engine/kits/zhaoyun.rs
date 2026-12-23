@@ -40,6 +40,7 @@ struct ReadyCast {
     serial: u64,
     start: P,
     dest: P,
+    generation: u32,
     targets: Vec<(u32, u32)>,
 }
 
@@ -92,9 +93,14 @@ fn next_serial(ar: &mut Arena, id: u32) -> u64 {
 pub struct ZhaoYun;
 
 impl ZhaoYun {
+    /// Passive lifesteal. Skills pass the victim's id through `skill_lifesteal`; basic shots do not
+    /// know it yet, so the arena applies `lifesteal_on_npc` on contact.
     fn lifesteal(ar: &Arena, id: u32, basic: bool, now: i64) -> Dec {
         if !ar.a(id).alive() {
             return Dec::ZERO;
+        }
+        if basic && ar.zhaoyun_live_rules {
+            return dl(".25");
         }
         let count = if ar.has_buff(id, 342103, now) {
             ar.a(id).buff_stacks.get(&342103).copied().unwrap_or(0)
@@ -102,6 +108,41 @@ impl ZhaoYun {
             0
         };
         (if basic { dl(".25") } else { dl(".5") }) + dl(".15") * d(count)
+    }
+
+    /// E / R: heal only off tanks (player or bot), never off NPCs, turrets or map objects.
+    fn skill_lifesteal(ar: &Arena, id: u32, target: u32, now: i64) -> Dec {
+        if ar.a(target).info.npc() {
+            return Dec::ZERO;
+        }
+        Self::lifesteal(ar, id, false, now)
+    }
+
+    /// Live rule: follow the enemies Space just pulled. Hard control (stun, charm, stasis, held)
+    /// cancels it; an E dash in progress is ended first, an R channel keeps going from the new spot.
+    fn blink_to_pull(&self, ar: &mut Arena, id: u32, center: P, now: i64) -> Packets {
+        if ar.blocked_base(id, "attack", now) {
+            return vec![];
+        }
+        let mut packets = if st(ar, id).dash.is_some() {
+            self.interrupt(ar, id, now, false)
+        } else {
+            vec![]
+        };
+        let start = ar.a(id).position_at(now);
+        let dest = ar.blink_destination(id, start, center);
+        let a = ar.am(id);
+        a.position = dest;
+        a.motion = None;
+        a.forced_until = now;
+        packets.push(
+            Scene {
+                moves: vec![move_event(dest, 0, 5, id)],
+                ..Default::default()
+            }
+            .packet(),
+        );
+        packets
     }
 
     fn stop_packets(ar: &Arena, id: u32, packets: Packets, position: P, movement: Packets) -> Packets {
@@ -123,12 +164,21 @@ impl ZhaoYun {
 }
 
 impl Kit for ZhaoYun {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.e_next_charge, &mut s.r_next_charge]
+    }
+
     fn name(&self) -> &'static str {
         "ZhaoYunActions"
     }
 
     fn new_state(&self, _actor: &Actor) -> Box<dyn Any + Send> {
         Box::new(State::default())
+    }
+
+    fn lifesteal_on_npc(&self) -> bool {
+        false
     }
 
     fn charged_slot(&self, slot: Option<u8>) -> bool {
@@ -357,7 +407,7 @@ impl Kit for ZhaoYun {
                     if let Some(d) = stm(ar, id).dash.as_mut() {
                         d.hits.insert(key);
                     }
-                    let ls = Self::lifesteal(ar, id, false, now);
+                    let ls = Self::skill_lifesteal(ar, id, target, now);
                     let (dp, _) = ar.damage(
                         id,
                         cast.power * dl("2.06"),
@@ -442,7 +492,7 @@ impl Kit for ZhaoYun {
                         {
                             raw *= dl("1.25");
                         }
-                        let ls = Self::lifesteal(ar, id, false, now);
+                        let ls = Self::skill_lifesteal(ar, id, target, now);
                         let (dp, _) = ar.damage(
                             id,
                             raw,
@@ -510,6 +560,7 @@ impl Kit for ZhaoYun {
                 };
                 let center = point_at(cast.start, cast.dest, 0.5);
                 let mut packets = Vec::new();
+                let mut pulled = false;
                 for (ident, generation) in cast.targets {
                     if !ar.actors.contains_key(&ident)
                         || !ar.a(ident).alive()
@@ -538,6 +589,10 @@ impl Kit for ZhaoYun {
                         a.motion = None;
                     }
                     packets.push(stop_move(ar.scene_id, ident, moved));
+                    pulled = true;
+                }
+                if pulled && ar.zhaoyun_live_rules && ar.a(id).generation == cast.generation {
+                    packets.extend(self.blink_to_pull(ar, id, center, now));
                 }
                 packets
             }
@@ -707,6 +762,7 @@ impl Kit for ZhaoYun {
             serial,
             start,
             dest: fdest,
+            generation: ar.a(id).generation,
             targets: Vec::new(),
         });
         ar.qc(id, now + 100, "zhao_field", json!(serial));

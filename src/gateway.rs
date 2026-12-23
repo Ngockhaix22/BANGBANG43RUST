@@ -58,10 +58,37 @@ pub struct GatewayState {
 static ACTIVE_GATEWAY: std::sync::OnceLock<Mutex<Option<std::sync::Weak<GatewayState>>>> =
     std::sync::OnceLock::new();
 
+/// Room and camp of a player, `(0, 0)` outside any room (chat visibility).
+pub fn seat_of_player(profile_id: u64) -> (u64, u8) {
+    let gw = ACTIVE_GATEWAY
+        .get()
+        .and_then(|lock| lock.lock().ok()?.as_ref()?.upgrade());
+    gw.map_or((0, 0), |gw| gw.lobby.seat_of_player(profile_id))
+}
+
 pub fn current_room_of_player(profile_id: u64) -> Option<u64> {
     let lock = ACTIVE_GATEWAY.get()?.lock().ok()?;
     let gw = lock.as_ref()?.upgrade()?;
     gw.lobby.room_of_player(profile_id)
+}
+
+fn pings() -> &'static Mutex<HashMap<u64, u32>> {
+    static CELL: std::sync::OnceLock<Mutex<HashMap<u64, u32>>> =
+        std::sync::OnceLock::new();
+    CELL.get_or_init(Default::default)
+}
+
+/// Latency a client measured itself and reported while loading a match (0 = not measured yet).
+pub fn note_ping(profile_id: u64, ms: u32) {
+    if ms > 0 {
+        if let Ok(mut m) = pings().lock() {
+            m.insert(profile_id, ms.min(9999));
+        }
+    }
+}
+
+pub fn ping_of(profile_id: u64) -> u32 {
+    pings().lock().ok().and_then(|m| m.get(&profile_id).copied()).unwrap_or(0)
 }
 
 pub fn online_profile_ids() -> HashSet<u64> {
@@ -390,6 +417,9 @@ impl GatewayState {
                         .unwrap_or(10000001) as u32;
                     let is_human = m.get("human").and_then(|v| v.as_bool()).unwrap_or(false);
                     if is_human {
+                        // The Pick Tank choice lives in memory only: without it a player coming
+                        // back after a restart sees the Garage primary tank's body.
+                        crate::ws_adapter::pick_battle_tank(self, pid, tank_id);
                         humans.push((pid, name, camp));
                     } else {
                         bots.push((pid, name, tank_id, camp));

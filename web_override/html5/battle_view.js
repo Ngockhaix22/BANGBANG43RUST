@@ -30,8 +30,9 @@ import {NativeStatusPresentation, isNativeSpeedBuff} from './m72_status_presenta
 import {NativeSpeedTrail} from './m72_speed_trail.js';
 import {NativeCannonPresentation, remoteIronmanTimingAngle} from './m72_cannon_presentation.js';
 import {nativeHaloBuffVector, nativeHaloSample} from './m83_battle_halo.js';
+import {menuPresentation} from './m8_assets.js';
 import {BattleRenderRecovery, battleReloadUrl} from './m84_battle_recovery.js';
-import {M86Postmatch} from './m86_postmatch.js';
+import {PostmatchWithChat} from './m81403_result_chat.js';
 import {portalFrame} from './m89_pk_maps.js';
 import {battleMapName as pkMapName,battleObjectiveText as pkObjectiveText,isPracticeRoom} from './m810_modes.js';
 import {drawNativeFlags} from './m810_objectives.js';
@@ -181,7 +182,7 @@ export class BattleView {
     this.input = new BattleInput({canvas: this.canvas, client,
       worldPoint: (x, y, rect) => this.worldPoint(x, y, rect), getGeometry: () => this.geometry,
       onMessage: text => this.message(text)});
-    this.postmatch = new M86Postmatch({host: $('battle-stage'), client,
+    this.postmatch = new PostmatchWithChat({host: $('battle-stage'), client,
       releaseInput: () => this.input.releaseAll(),
       playSound: (resource, position, options) => this.playSound(resource, position, options)});
     this.countdown = new BattleCountdown({host: $('battle-stage'),
@@ -193,6 +194,12 @@ export class BattleView {
     this.surrenderBusy = false;
     this.attachBattleChatBus();
     window.bbStartSurrenderVote = () => this.requestSurrenderStart();
+    // Seconds until a surrender vote may be opened (0 = now), for the settings button.
+    window.bbSurrenderWait = () => {
+      const s = this.roboHud?.surrenderState;
+      return s?.cooldownSeconds > 0
+        ? Math.max(0, Math.ceil(s.cooldownSeconds - (performance.now() - s._receivedAt) / 1000)) : 0;
+    };
     this.resultViewport = null;
     this.recovery = new BattleRenderRecovery({host: $('battle-panel'),
       onReload: () => { this.input.releaseAll(); window.location.replace(battleReloadUrl(window.location.href)); },
@@ -204,16 +211,17 @@ export class BattleView {
       castAvailability: (slot, now) => this.input.castAvailability(slot, now),
       onPortraitHover: accountId => this.input.hoverPortrait(accountId),
       portraitCopyAvailability: (accountId, now) => this.input.portraitCopyAvailability(accountId, now),
-      onChat: ({text}) => {
+      onChat: ({text, everyone}) => {
         const clean = String(text || '').trim();
         if (!clean) return;
+        const channel = everyone ? 'room' : 'team';   // both teams / own team only
         const selfActor = this.client.combat?.actors?.[String(this.client.combat?.selfObjectId)];
         if (selfActor) this.pushBattleChatBubble(selfActor.objectId, selfActor.name || this.client.state?.meta?.character?.name || '', clean);
         if (window.fvnChatBus?.send) {
-          window.fvnChatBus.send({channel: 'room', text: clean}).catch(() => {});
+          window.fvnChatBus.send({channel, text: clean}).then(sent => { if (!sent.ok) this.message(sent.error); }).catch(() => {});
         } else {
           fetch('/api/chat/send', {method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({channel: 'room', text: clean})}).catch(() => {});
+            body: JSON.stringify({channel, text: clean})}).catch(() => {});
         }
       },
       onExit: () => this.run(async () => { this.input.releaseAll(); await client.leaveRoom(); }),
@@ -1723,7 +1731,7 @@ export class BattleView {
         const id = Number(m.id || 0);
         if (id <= this.lastBattleChatId) continue;
         this.lastBattleChatId = id;
-        // Chỉ hiển thị chat trong phòng/trận (room/team); tuyệt đối bỏ qua Thế Giới, Bang Hội, Mật, Hệ thống.
+        // Chỉ chat của trận: room = cả 2 đội, team = đội mình (server đã lọc theo phe).
         const ch = String(m.channel || '').toLowerCase();
         if ((ch !== 'room' && ch !== 'team') || !m.body) continue;
         const combat = this.client.combat;
@@ -1748,7 +1756,7 @@ export class BattleView {
         }
         // Chỉ cho phép tin nhắn từ người chơi đang có mặt trong trận đấu hiện tại
         if (!matched) continue;
-        this.battleChatLog.push({name: senderName || matched.name || '', text: String(m.body)});
+        this.battleChatLog.push({name: senderName || matched.name || '', text: String(m.body), everyone: ch === 'room'});
         if (this.battleChatLog.length > 20) this.battleChatLog.shift();
         if (!matched.removed) this.pushBattleChatBubble(matched.objectId, senderName || matched.name || '', String(m.body));
       }
@@ -1868,7 +1876,7 @@ export class BattleView {
       const remaining = clock && state.startedAt != null ? Math.max(0,
         ([30,40].includes(Number(state.mapId))?150:Number(this.prepared.map.raw.iTime)) - (Number(clock) / 1000 - state.startedAt)) : null;
       this.roboHud.update({state, catalog: this.prepared.catalog, hudCatalog: this.prepared.roboHudCatalog,
-        now, selectedSlot:input.selectedSlot, keyBindings:this.input.inputOptions?.mapping, connected: this.client.state.phase === 'ready', spectator: this.spectator.snapshot(),
+        halos: menuPresentation(), haloByAccount: this.prepared.m83BattleHalo?.byAccount, now, selectedSlot:input.selectedSlot, keyBindings:this.input.inputOptions?.mapping, connected: this.client.state.phase === 'ready', spectator: this.spectator.snapshot(),
         killFeed: this.effects.feed, pingMs: this.client.state.latencyMs,
         roomId: room?.roomId ?? this.client.state.multiplayer?.room?.room_id ?? this.client.state.flow?.roomId ?? 0,
         practiceMode: practice, remainingSeconds: practice?null:['result','draw'].includes(state.deathRound?.phase)?0:remaining, serverTimeMs:clock, targetScore: practice?null:Number(this.prepared.map.raw.iWinParam),
@@ -1879,7 +1887,7 @@ export class BattleView {
         chatBubbles: this.chatBubbles,
         soundEnabled: this.audio.enabled});
       this.roboHud.score.hidden=isWorldBossScene(state);
-      $('battle-paused').hidden = this.countdown.isLocked(now) || input.active || self.dead || !!state.result || !this.client.canControl()
+      $('battle-paused').hidden = this.countdown.isLocked(now) || input.active || this.roboHud.chatOpen || self.dead || !!state.result || !this.client.canControl()
         || !$('robo-settings').hidden || !!document.querySelector('.m85-settings-surface');
       if (state.result && this.resultSeen !== state.result) this.drawResult(state);
       return;

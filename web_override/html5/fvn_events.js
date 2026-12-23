@@ -2726,7 +2726,9 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
     const chatTabs = el('div', 'fvn-chat-tabs');
     const CHAT_TABS = [
       { id: 'all',     label: 'Tổng',       send: 'world',   btnLabel: 'Thế Giới' },
-      { id: 'guild',   label: 'Bang hội',   send: 'guild',   btnLabel: 'Bang hội' },
+      { id: 'room',    label: 'Room',       send: 'room',    btnLabel: 'Room',  empty: 'Vào một phòng để chat với mọi người trong phòng.' },
+      { id: 'team',    label: 'Team',       send: 'team',    btnLabel: 'Team',  empty: 'Vào một phòng để chat với đội của bạn.' },
+      { id: 'guild',   label: 'Guild',      send: 'guild',   btnLabel: 'Guild', empty: 'Chưa có tin nhắn trong Guild.' },
       { id: 'whisper', label: 'Chat riêng', send: 'whisper', btnLabel: 'Mật' },
     ];
     const CH_META = {
@@ -2734,7 +2736,7 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
       world:   { tag: 'Thế Giới', cls: 'is-world' },
       room:    { tag: 'Phòng',    cls: 'is-room' },
       team:    { tag: 'Đội',      cls: 'is-team' },
-      guild:   { tag: 'Bang hội', cls: 'is-guild' },
+      guild:   { tag: 'Guild',    cls: 'is-guild' },
       whisper: { tag: 'Mật',      cls: 'is-whisper' },
     };
     const QUICK_PHRASES = [
@@ -3067,8 +3069,8 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
     };
 
     const isVisibleInTab = (m) => {
-      if (m.channel === 'room' || m.channel === 'team') return false;
-      if (viewTab === 'all') return true;
+      // Room and team messages belong to one room: only in their own tabs, never in the server-wide one.
+      if (viewTab === 'all') return m.channel !== 'room' && m.channel !== 'team';
       return m.channel === viewTab;
     };
 
@@ -3079,6 +3081,8 @@ window.fvnMountLobbyEvents = (headerHost, stageHost, callbacks) => {
       for (const m of chatMessages) {
         if (isVisibleInTab(m)) frag.append(buildMsgRow(m));
       }
+      const hint = CHAT_TABS.find(t => t.id === viewTab)?.empty;
+      if (hint && frag.childElementCount === 1) frag.append(el('p', 'fvn-chat-row is-hint', hint));
       chatLog.replaceChildren(frag);
       if (nearBottom) chatLog.scrollTop = chatLog.scrollHeight;
     };

@@ -372,26 +372,7 @@
         .catch(() => {});
     }
   };
-  // Live sync: ensure player bar shows "Đang ghép trận" whenever ranked search dock is active
-  function syncMatchingStatusAndMailGlow() {
-    const searching = !!document.querySelector('.m84-rank-start-dock.is-searching:not([hidden])');
-    const statuses = document.querySelectorAll('.m81337-online-player .m81337-online-status');
-    for (const el of statuses) {
-      const txt = (el.textContent || '').trim();
-      if (searching) {
-        if (txt.includes('Trong phòng') || txt === 'Tìm trận rank' || txt === 'Đang ghép rank') {
-          el.dataset.bbOrigStatus = txt;
-          el.textContent = 'Đang ghép trận';
-          el.title = 'Đang ghép trận';
-          el.style.color = '#ffe875';
-        }
-      } else if (el.dataset.bbOrigStatus && txt === 'Đang ghép trận') {
-        el.textContent = el.dataset.bbOrigStatus;
-        el.title = el.dataset.bbOrigStatus;
-        el.style.color = '';
-        delete el.dataset.bbOrigStatus;
-      }
-    }
+  function syncMailGlow() {
     const mailBtn = document.querySelector('.fvn-social-item[aria-label="Hòm thư"]');
     const mailBadge = mailBtn?.querySelector('.fvn-social-badge');
     const socialBtn = document.querySelector('.fvn-social-btn');
@@ -427,7 +408,7 @@
       }
     }
   }
-  setInterval(syncMatchingStatusAndMailGlow, 400);
+  setInterval(syncMailGlow, 400);
 
   let bbToastTimer = 0;
   window.bbShowToast = function bbShowToast(message, tone = 'ok') {

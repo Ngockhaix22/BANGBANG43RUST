@@ -199,6 +199,11 @@ impl Scorpion {
 }
 
 impl Kit for Scorpion {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.space_next_charge]
+    }
+
     fn name(&self) -> &'static str {
         "ScorpionActions"
     }

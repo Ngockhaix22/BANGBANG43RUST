@@ -1807,6 +1807,13 @@ pub fn take_room_invite(to_id: u64, invite_id: &str) -> Option<RoomInvite> {
     Some(list.remove(pos))
 }
 
+/// Room an invitation leads to, without using the invitation up.
+pub fn room_of_invite(to_id: u64, invite_id: &str) -> Option<u64> {
+    let list = room_invites_store().lock().ok()?;
+    let invite = list.iter().find(|x| x.to_id == to_id && x.invite_id == invite_id)?;
+    Some(invite.room_id)
+}
+
 pub fn list_room_invites_json(to_id: u64) -> Vec<serde_json::Value> {
     let now = now_unix_ms();
     let Ok(mut list) = room_invites_store().lock() else {
@@ -1871,6 +1878,51 @@ pub fn encode_s60007_rooms_reply_with_queue(
         }
     }
     base_frame
+}
+
+/// Adds the Ranked draft to an S60007 frame. Seats show a tank only once it is locked, so nobody
+/// can read the other team's plans from the packet.
+pub fn attach_rank_draft(base_frame: Vec<u8>, draft: serde_json::Value) -> Vec<u8> {
+    let Ok(json_str) = BinReader::new(&base_frame[8..]).string() else {
+        return base_frame;
+    };
+    let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&json_str) else {
+        return base_frame;
+    };
+    let mut locked = std::collections::HashMap::new();
+    for team in ["1", "2"] {
+        for s in draft["teams"][team].as_array().into_iter().flatten() {
+            locked.insert(s["account_id"].as_u64(), (s["tank_id"].clone(), s["name"].clone()));
+        }
+    }
+    let Some(room) = v.get_mut("room").and_then(|r| r.as_object_mut()) else {
+        return base_frame;
+    };
+    // The other team stays anonymous until the draft is over (loading screen).
+    let hide = draft["phase"] != "done";
+    for seat in room.get_mut("seats").and_then(|s| s.as_array_mut()).into_iter().flatten() {
+        if let Some((tank, name)) = locked.get(&seat["account_id"].as_u64()) {
+            if hide && seat["camp"] != draft["camp"] {
+                seat["name"] = name.clone();
+                seat["avatar_id"] = serde_json::json!(0);
+                seat["level"] = serde_json::json!(1);
+                if seat.get("guild_name").is_some() {
+                    seat["guild_name"] = serde_json::json!("");
+                }
+            }
+            if tank != 0 {
+                seat["tank_id"] = tank.clone();
+            } else {
+                seat["tank_id"] = serde_json::json!(0);
+                seat["external_id"] = serde_json::json!(0);
+                seat["name"] = name.clone();
+            }
+        }
+    }
+    room.insert("draft".to_string(), draft);
+    let mut w = BinWriter::new();
+    w.string(&v.to_string());
+    encode_sixcube_frame(S_ROOMS_REPLY, &w.finish()).unwrap()
 }
 
 /// S60007: `m81337_rooms_protocol.js` multiplayer rooms JSON error reply (`ok: false`).

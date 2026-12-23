@@ -1,0 +1,79 @@
+/* Ping + guild skill on the loading cards, chat channel in battle, chat on the results. */
+.bb-ld-info{position:absolute;top:7px;width:38px;display:flex;flex-direction:column;align-items:center;gap:3px;z-index:8}
+.m86-loading-player[data-camp="1"] .bb-ld-info{left:254px}
+.m86-loading-player[data-camp="2"] .bb-ld-info{left:-48px}
+.m86-loading-player.has-rank[data-camp="1"] .bb-ld-info{left:260px}.m86-loading-player.has-rank[data-camp="2"] .bb-ld-info{left:-56px}
+.m86-loading-pve .bb-ld-info{display:none}
+.bb-ld-info [hidden]{display:none}
+.bb-ld-info-skill{width:28px;height:28px;border-radius:8px;overflow:hidden;border:2px solid #ffe07a;background:#0b2350;box-shadow:0 2px 6px #0008}
+.bb-ld-info-skill img{display:block;width:100%;height:100%}
+.bb-ld-info-ping{padding:0 5px;border-radius:7px;background:#081c38e0;font:800 10px/15px Tahoma,Arial,sans-serif;white-space:nowrap;color:#9dff9d}
+.bb-ld-info-ping[data-level=fair]{color:#ffe07a}.bb-ld-info-ping[data-level=bad]{color:#ff8d80}
+
+/* Battle chat bar: battle_chat/bar.webp (10:1) with the live controls laid over the painted ones. */
+.m7-chat-input{width:min(780px,62vw);aspect-ratio:10;box-sizing:border-box;padding:0;border:0!important;border-radius:0;box-shadow:none;background:url("battle_chat/bar.webp") 0 0/100% 100%!important;container-type:inline-size}
+.m7-chat-input>:is(button,input){position:absolute;box-sizing:border-box;height:auto;margin:0;border:0;background:none;box-shadow:none}
+.m7-chat-input>button{cursor:pointer;border-radius:1.7cqw}.m7-chat-input>button:hover:not(:disabled){background-color:#ffffff26!important;filter:none}.m7-chat-input>button:active:not(:disabled){background-color:#00102e40}
+.m7-chat-input .m7-chat-channel{left:3.8%;top:24%;width:15.95%;height:58.5%;padding:0 .6cqw 0 6.6cqw;color:#0b1c55!important;font:italic 900 max(12px,2.15cqw)/1 "Segoe UI",Roboto,Arial,sans-serif;white-space:nowrap;text-align:center}
+.m7-chat-input .m7-chat-channel::after{content:"";display:inline-block;margin-left:.45cqw;border:.75cqw solid #0000;border-top:0;border-bottom:1.25cqw solid;vertical-align:.05cqw}
+.m7-chat-input.is-all .m7-chat-channel{background:url("battle_chat/channel_all.webp") 0 0/100% 100%;color:#04331a!important;font-size:max(11px,1.75cqw)}
+.m7-chat-input>input{left:21.6%;top:31%;width:53%;height:44%;padding:0 1.6cqw;border-radius:1.4cqw;color:#0a2f7e;font:italic 700 max(13px,2.05cqw) "Segoe UI",Roboto,Arial,sans-serif}
+.m7-chat-input>input:focus{box-shadow:0 0 0 2px #fff9}
+.m7-chat-input>input::placeholder{color:#1c5fb4;opacity:1}
+.m7-chat-input .m7-quick-chat-btn{left:77.1%;top:24.5%;width:6%;height:57%;padding:0;border:0;border-radius:1.7cqw;background-image:none;background-color:#0000}
+.m7-chat-input>button[type=submit]{left:83.9%;top:24.5%;width:12.2%;height:57%;padding:0;font-size:0}
+.m7-chat-input:has(>input:disabled){filter:grayscale(.7)}
+.m7-chat-input .m7-quick-pop{right:4%;bottom:calc(100% + 4px)}
+/* Phones: above the skill and teammate buttons, and clear of the on-screen keyboard. */
+.bb-mobile-hud-active .m7-chat-input{top:88px;bottom:auto;width:min(680px,78vw)}
+.bb-mobile-hud-active .m7-chat-input .m7-quick-pop{top:calc(100% + 2px);bottom:auto}
+.m7-battle-chat>div{width:fit-content;max-width:100%;box-sizing:border-box;padding:0 7px;border-radius:5px;background:#04142bb0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m7-battle-chat .is-team{color:#9fe3ff}.m7-battle-chat .is-all{color:#ffdf6b}
+.m7-roster-avatar .m7-halo{pointer-events:none}
+.fvn-chat-row.is-hint{color:#a9cdea}
+
+.bb-result-social{position:absolute;left:50%;top:50%;width:977px;height:618px;transform-origin:50% 50%;pointer-events:none;z-index:2;font-family:Tahoma,Arial,sans-serif}
+.bb-result-social>*{position:absolute;pointer-events:auto}
+.bb-result-social [hidden]{display:none!important}
+.bb-result-social button{cursor:pointer;font-family:inherit}
+.bb-result-chat-toggle{left:856px;top:564px;width:100px;height:44px;border:2px solid #d9f6ff;border-radius:7px;background:linear-gradient(#54c9ff,#138de0);color:#fff;font-weight:800;font-size:18px;text-shadow:0 1px 2px #0b4a80}
+.bb-result-chat-toggle.is-new::after{content:"";position:absolute;right:-6px;top:-6px;width:14px;height:14px;border-radius:50%;background:#ff3b30;border:2px solid #fff}
+.bb-result-chat{left:505px;top:250px;width:456px;height:300px;box-sizing:border-box;display:flex;flex-direction:column;gap:7px;padding:9px;border:3px solid #fff;border-radius:14px;background:#0a5fae;box-shadow:0 8px 24px #000a}
+.is-docked .bb-result-chat{left:987px;top:41px;height:520px}
+.bb-result-chat-tabs{display:flex;align-items:center;gap:6px}
+.bb-result-chat-tabs strong{padding-left:4px;font-size:17px;line-height:30px;color:#ffe45c}
+.bb-result-chat-tabs button{padding:0 16px;height:30px;border:0;border-radius:8px;background:#0a4684;color:#cfe9ff;font-weight:700;font-size:15px}
+.bb-result-chat-tabs .bb-result-chat-close{margin-left:auto;width:84px}
+.bb-result-chat-log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 8px;border-radius:8px;background:#063a70;color:#fff;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.bb-result-chat-log p{margin:0 0 3px}.bb-result-chat-log b{color:#8fe6ff}.bb-result-chat-log .is-empty{color:#a9cdea}
+.bb-result-chat-note{margin:0;color:#ffe07a;font-size:13px}.bb-result-chat-note:empty{display:none}
+.bb-result-chat-form{display:flex;gap:6px}
+.bb-result-chat-form input{flex:1;min-width:0;height:34px;box-sizing:border-box;padding:0 10px;border:1px solid #7cc8ff;border-radius:8px;background:#042a54;color:#fff;font:15px Tahoma,Arial,sans-serif;user-select:text;-webkit-user-select:text}
+.bb-result-chat-form button{height:34px;padding:0 15px;border:0;border-radius:8px;background:linear-gradient(#54c9ff,#138de0);color:#fff;font-weight:700;font-size:15px}
+.bb-result-chat-form button:disabled{opacity:.6}
+/* Online / Guild / friend list: rows are placed by script, so scrolling never lays out the rest of the room. */
+.m81337-online-list{contain:strict;will-change:transform;overscroll-behavior:contain}
+.m84-flow-scrollbar.is-live{touch-action:none}
+.m84-flow-scroll-thumb{position:absolute;left:0;top:0;width:16px;box-sizing:border-box;border-radius:4px;background:#0ba7b8 0 0/100% 100%;box-shadow:inset 0 0 0 1px #7ff1ee99;cursor:grab;touch-action:none}
+.m84-flow-scroll-thumb[hidden]{display:none}
+.m84-flow-scroll-thumb:hover{filter:brightness(1.15)}
+.m84-flow-scroll-thumb.is-held{cursor:grabbing;filter:brightness(1.3)}
+/* Fair play: AFK banner in battle, warning / ban dialog (m81406_conduct.js). */
+.bb-afk-banner{position:fixed;left:50%;top:15%;z-index:2147483000;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:min(92vw,560px);box-sizing:border-box;padding:10px 20px 10px 12px;border:2px solid #ffc531;border-radius:12px;background:linear-gradient(#3a1d02f2,#1c0d00f2);box-shadow:0 0 22px #ff9a00a0,inset 0 1px #fff4;color:#fff;font-family:Tahoma,Arial,sans-serif;pointer-events:none;animation:bb-afk-in .25s ease-out}
+.bb-afk-banner.is-marked{border-color:#ff5a4a;background:linear-gradient(#4a0c0cf2,#210404f2);box-shadow:0 0 22px #ff2a1a90,inset 0 1px #fff4;padding-left:20px}
+.bb-afk-text{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35}
+.bb-afk-text strong{font-size:18px;color:#ffd84a;text-shadow:0 1px 2px #000}.is-marked .bb-afk-text strong{color:#ff9a8c}
+.bb-afk-count{flex:none;width:52px;height:52px;box-sizing:border-box;border-radius:50%;border:3px solid #ffd84a;background:#120700;color:#ffd84a;font-size:25px;line-height:46px;text-align:center}
+@keyframes bb-afk-in{from{opacity:0;transform:translate(-50%,-14px)}}
+.bb-conduct{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;background:#000a;font-family:Tahoma,Arial,sans-serif}
+.bb-conduct-card{width:min(90vw,430px);max-height:94vh;overflow:auto;box-sizing:border-box;padding:18px 24px 20px;border:3px solid #ffc531;border-radius:16px;background:linear-gradient(#0f5aa6,#07305f);box-shadow:0 12px 40px #000c,inset 0 2px #ffffff55;color:#fff;text-align:center}
+.bb-conduct.is-ban .bb-conduct-card{border-color:#ff6a55}
+.bb-conduct-icon{font-size:36px;line-height:1.1;color:#ffd84a}
+.bb-conduct-card h2{margin:4px 0 8px;font-size:21px;color:#ffe45c;text-shadow:0 2px 2px #0008}
+.bb-conduct.is-ban h2{color:#ffb0a4}
+.bb-conduct-clock{margin:0 auto 10px;padding:5px 20px;width:max-content;border-radius:10px;background:#041d3c;color:#ffe45c;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.bb-conduct-card p{margin:0 0 14px;font-size:15px;line-height:1.5}
+.bb-conduct-ok{min-width:150px;height:42px;border:2px solid #fff3b0;border-radius:9px;background:linear-gradient(#ffd84a,#f09a10);color:#5a2c00;font:800 17px Tahoma,Arial,sans-serif;cursor:pointer}
+.bb-conduct-ok:hover{filter:brightness(1.08)}
+@media (max-height:430px){.bb-conduct-card{padding:10px 20px 12px}.bb-conduct-icon{display:none}.bb-conduct-card h2{font-size:18px;margin-top:0}.bb-conduct-clock{font-size:22px;margin-bottom:6px}.bb-conduct-card p{font-size:13.5px;margin-bottom:9px}.bb-conduct-ok{height:38px}
+.bb-afk-banner{top:17%;padding:7px 14px 7px 8px;gap:10px;max-width:min(62vw,430px)}.bb-afk-text{font-size:12px}.bb-afk-text strong{font-size:14.5px}.bb-afk-count{width:42px;height:42px;font-size:20px;line-height:36px}}

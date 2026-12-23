@@ -927,3 +927,30 @@
   opacity: 0.45;
   cursor: default;
 }
+
+/* Lobby dock: five picture buttons side by side, standing on the bar with the snow above it. */
+.m8-shell .m8-footer .fvn-dock-btn.is-art[data-screen] {
+  left: calc(170px + var(--dock-index) * 87px) !important;
+  top: -10px !important;
+  width: 86px !important;
+  height: 55px !important;
+  overflow: visible !important;
+  opacity: 1 !important;
+  transition: transform .12s, filter .12s;
+}
+.m8-shell .m8-footer .fvn-dock-btn.is-art[data-screen] > img:first-child {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  filter: none;
+}
+.m8-shell .m8-footer .fvn-dock-btn.is-art[data-screen]:hover:not(:disabled) {
+  filter: brightness(1.12) !important;
+  transform: translateY(-2px);
+}
+.m8-shell .m8-footer .fvn-dock-btn.is-art[data-screen]:active:not(:disabled) {
+  filter: brightness(.94) !important;
+  transform: translateY(1px);
+}

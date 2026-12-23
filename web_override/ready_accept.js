@@ -44,6 +44,25 @@
       const num = idx + 1;
       slot.dataset.bbSlot = String(num);
       const avBox = slot.querySelector('.m813-acc-av-box');
+      // Opponents stay anonymous until the loading screen (bots too, or they would stand out).
+      if (avBox && slot.closest('.m813-accept-team.is-enemy')) {
+        if (!avBox.querySelector('.bb-ready-secret')) {
+          const secret = document.createElement('span');
+          secret.className = 'bb-ready-secret';
+          secret.textContent = '?';
+          avBox.replaceChildren(secret);
+        }
+        if (!slot.querySelector('.bb-ready-num')) {
+          const badge = document.createElement('span');
+          badge.className = 'bb-ready-num';
+          badge.textContent = String(num);
+          const nameEl = document.createElement('span');
+          nameEl.className = 'bb-ready-name';
+          nameEl.textContent = `Đối thủ ${num - 5}`;
+          slot.append(badge, nameEl);
+        }
+        return;
+      }
       const origEl = avBox ? avBox.querySelector('.m813-acc-av') : null;
       if (avBox) {
         const fallbackSrc = `${BASE}/avatar_ready_${pad2((idx % 10) + 1)}.png?v=2`;

@@ -310,7 +310,7 @@ async fn test_full_rust_parity_features_end_to_end() {
     )
     .await;
     assert_eq!(st, 400);
-    assert!(gc_fail["message"].as_str().unwrap().contains("Bang hội"));
+    assert!(gc_fail["message"].as_str().unwrap().contains("Guild"));
 
     bangbang_rust_backend::guilds::create_guild(&db, pid_a, "RustLegion").unwrap();
     let (st, _, gc_ok) = http_call(

@@ -831,6 +831,9 @@ pub fn level_update_packets(level: i64, exp: i64) -> Vec<Vec<u8>> {
 /// `award_match_completion` — idempotent per `(mode, match_uuid)`.
 #[allow(clippy::too_many_arguments)]
 pub const MIN_RANKED_REWARD_SECS: u32 = 120;
+/// Skin ticket SSS and its drop rate per ranked match with rewards.
+const SSS_TICKET_ITEM_ID: u64 = 3000952;
+const RANKED_SSS_TICKET_PERCENT: u32 = 5;
 
 pub fn award_match_completion(
     conn: &Connection,
@@ -949,10 +952,17 @@ pub fn award_match_completion_with_duration(
             )?;
         }
     }
+    let sss_ticket_drop = i64::from(
+        norm == "ranked" && !no_rewards && rng.gen_range(0..100u32) < RANKED_SSS_TICKET_PERCENT,
+    );
+    if sss_ticket_drop > 0 {
+        add_inventory_items(conn, pid, &[(SSS_TICKET_ITEM_ID, sss_ticket_drop)])?;
+    }
     let notice = json!({
         "id": uid_key, "matchUuid": match_uuid, "at": now_ms(), "mode": mode, "outcome": outcome,
         "candy": candy, "snowflake": snowflake, "rankedGold": r_gold, "rankedBoundGold": r_bound,
-        "rankedSilver": r_silver, "lv6Drop": lv6_drop, "chillTicketDrop": chill_ticket_drop, "tankLevel": actual_level,
+        "rankedSilver": r_silver, "lv6Drop": lv6_drop, "chillTicketDrop": chill_ticket_drop,
+        "sssTicketDrop": sss_ticket_drop, "tankLevel": actual_level,
         "expGained": exp_info["expGained"], "oldLevel": exp_info["oldLevel"], "newLevel": exp_info["newLevel"],
         "newExp": exp_info["newExp"], "nextLevelExp": exp_info["nextLevelExp"], "leveledUp": exp_info["leveledUp"],
     });
@@ -1015,6 +1025,16 @@ pub fn match_reward_payload(conn: &Connection, pid: u64, match_uuid: &str) -> Va
             items.push(json!({"kind": "ranked_bound_gold", "name": "Xu Khóa (Thưởng Xếp Hạng)", "count": g("rankedBoundGold"), "icon": "/html5/assets_fvn/panels/nb_coin3.png", "highlight": true}));
         }
         // Silver is already shown in the native NHẬN BẠC bar below — omit duplicate silver coin from item grid.
+        if g("sssTicketDrop") > 0 {
+            items.push(json!({
+                "kind": "sss_ticket",
+                "templateId": SSS_TICKET_ITEM_ID,
+                "name": "Vé Skin SSS",
+                "count": g("sssTicketDrop"),
+                "icon": native_icon(SSS_TICKET_ITEM_ID, ""),
+                "highlight": true,
+            }));
+        }
         if g("chillTicketDrop") > 0 {
             items.push(json!({
                 "kind": "chill_ticket",
@@ -1333,6 +1353,37 @@ mod tests {
         assert_eq!(compute_match_exp("ranked", "loss", false), 300);
         assert_eq!(compute_match_exp("ranked", "win", true), 0);
         assert_eq!(compute_match_exp("pve", "draw", false), 260);
+    }
+
+    #[test]
+    fn ranked_drops_an_sss_ticket_about_five_times_in_a_hundred() {
+        let Some(conn) = temp_db() else { return };
+        let pid: i64 = conn
+            .query_row("SELECT profile_id FROM worlds LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        let play = |id: String, mode: &str, forfeit: bool| {
+            award_match_completion_with_duration(
+                &conn, pid as u64, &id, 10000001, 1, "loss", mode, forfeit, Some(60),
+            )
+            .unwrap()
+            .unwrap()["sssTicketDrop"]
+                .as_i64()
+                .unwrap()
+        };
+        let mut drops = 0;
+        for i in 0..400 {
+            let got = play(format!("sss-{i}"), "ranked", false);
+            drops += got;
+            if got > 0 {
+                let shown = match_reward_payload(&conn, pid as u64, &format!("sss-{i}"));
+                let item = shown["items"].as_array().unwrap().iter().find(|x| x["kind"] == "sss_ticket");
+                assert_eq!(item.unwrap()["templateId"], SSS_TICKET_ITEM_ID);
+            }
+        }
+        // Mean 20, standard deviation 4.4.
+        assert!((1..=50).contains(&drops), "{drops} tickets in 400 matches");
+        assert_eq!((0..60).map(|i| play(format!("ff-{i}"), "ranked", true)).sum::<i64>(), 0);
+        assert_eq!((0..60).map(|i| play(format!("pk-{i}"), "pk", false)).sum::<i64>(), 0);
     }
 
     #[test]

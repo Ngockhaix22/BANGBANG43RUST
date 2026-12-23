@@ -91,6 +91,11 @@ impl Thor {
 }
 
 impl Kit for Thor {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.e_next_charge]
+    }
+
     fn bot_has_active_field(&self, ar: &Arena, id: u32) -> bool {
         !st(ar, id).fields.is_empty()
     }

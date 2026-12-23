@@ -144,6 +144,11 @@ impl Pegasus {
 }
 
 impl Kit for Pegasus {
+    fn charge_timers<'a>(&self, a: &'a mut super::super::arena::Actor) -> Vec<&'a mut i64> {
+        let s = a.st_mut::<State>();
+        vec![&mut s.r_next_charge]
+    }
+
     fn name(&self) -> &'static str {
         "PegasusActions"
     }

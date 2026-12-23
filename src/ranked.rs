@@ -573,6 +573,18 @@ pub fn record_ranked_match(
 }
 
 /// Real DB-backed `/crankstatus.php` payload for `m813_ranked.js`.
+/// Rank section type (1 Đồng .. 6 Chỉ Huy) a player holds, whatever the season: a new season keeps
+/// the last rank until the first ranked match in it. Never played = Đồng, like the rank screen.
+pub fn section_type_of(conn: &rusqlite::Connection, profile_id: u64) -> u8 {
+    conn.query_row(
+        "SELECT rating FROM rank_entries
+         WHERE entry_key = ?1 AND played > 0 ORDER BY season_id DESC LIMIT 1",
+        params![format!("player:{}", profile_id)],
+        |r| r.get::<_, i64>(0),
+    )
+    .map_or(1, |rating| section_for_rating(rating as i32).section_type)
+}
+
 pub fn status_json(db: &DbStore, profile_id: u64) -> serde_json::Value {
     let now_s = now_secs();
     let entry_key = format!("player:{}", profile_id);
@@ -990,6 +1002,45 @@ mod tests {
             .expect("win 1");
         assert_eq!(r1.old_rating, 1000);
         assert_eq!(r1.delta, 32); // +30 base +2 vs 1200 enemy
+        // Loading-screen frame: the section type, Đồng until a ranked match is played.
+        let frame = |id: u64| db.with_conn(|c| Ok(section_type_of(c, id))).unwrap();
+        assert_eq!((frame(sess.profile_id), frame(sess.profile_id + 1)), (1, 1));
+        for (rating, section) in [(1150, 2), (1300, 3), (1450, 4), (1600, 5), (1800, 6), (2500, 6)] {
+            db.with_conn(|c| {
+                c.execute("UPDATE rank_entries SET rating = ?1", [rating]).map_err(|e| e.to_string())
+            })
+            .unwrap();
+            assert_eq!(frame(sess.profile_id), section, "{rating}");
+        }
+        // A new season without a match in it keeps the last rank; the first match there replaces it.
+        db.with_conn(|c| {
+            c.execute("INSERT INTO rank_seasons SELECT MAX(id) + 1, 0, 0 FROM rank_seasons", [])
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(frame(sess.profile_id), 6);
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO rank_entries SELECT season_id + 1, entry_key, profile_id, owner_id, is_bot,
+                 object_id, 1160, 1, 1, 0, 0, updated_ms, data FROM rank_entries",
+                [],
+            )
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(frame(sess.profile_id), 2);
+        db.with_conn(|c| {
+            c.execute_batch(
+                "DELETE FROM rank_entries WHERE season_id = (SELECT MAX(id) FROM rank_seasons);
+                 DELETE FROM rank_seasons WHERE id = (SELECT MAX(id) FROM rank_seasons);",
+            )
+            .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        db.with_conn(|c| {
+            c.execute("UPDATE rank_entries SET rating = ?1", [r1.new_rating]).map_err(|e| e.to_string())
+        })
+        .unwrap();
         assert_eq!(r1.new_rating, 1032);
         assert_eq!(r1.wins, 1);
 

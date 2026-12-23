@@ -236,6 +236,16 @@ pub async fn handle_ws_connection(
                         .unwrap_or_default();
                     format!("{}:{}", st, acc)
                 };
+                let refused = crate::ranked_queue::global()
+                    .lock()
+                    .unwrap()
+                    .take_decline_notice(account_id as u64, now_ms);
+                if let Some(notice) = refused {
+                    if ws_tx.send(Message::Binary(notice.frame().into())).await.is_err() {
+                        break;
+                    }
+                    state.telemetry.inc_messages_out();
+                }
                 if cur_status != last_rank_status && !is_player_in_postmatch(account_id as u64) {
                     last_rank_status = cur_status;
                     let cur_room = state
@@ -256,6 +266,10 @@ pub async fn handle_ws_connection(
                             &online,
                             queue_val,
                         );
+                        let pkt = match cur_room.as_ref() {
+                            Some(rm) => with_rank_draft(pkt, rm, account_id as u64),
+                            None => pkt,
+                        };
                         if ws_tx.send(Message::Binary(pkt.into())).await.is_err() {
                             break;
                         }
@@ -477,10 +491,7 @@ pub async fn handle_ws_connection(
                                                 || r.name.to_lowercase().contains("xếp hạng")
                                         })
                                         .unwrap_or(false)
-                                    || crate::ranked_queue::global()
-                                        .lock()
-                                        .map(|mm| mm.ban_picks.contains_key(&room_id))
-                                        .unwrap_or(false);
+                                    || crate::rank_draft::exists(room_id);
                                 let is_pve = crate::pve::resolve_pve_map(result.map_id).is_ok();
                                 let is_wb = result.map_id == crate::world_boss_store::MAP as u32;
                                 if is_wb {
@@ -826,7 +837,11 @@ fn encode_s60007_for_peer(
     let base = sixcube::encode_s60007_rooms_reply_with_queue(
         action, request_id, room, vis, online, queue_val,
     );
-    sixcube::attach_room_invites(base, target_pid)
+    let frame = sixcube::attach_room_invites(base, target_pid);
+    match room {
+        Some(rm) => with_rank_draft(frame, rm, target_pid),
+        None => frame,
+    }
 }
 
 /// Immediately push updated S60007 `queue` snapshots to every online player in `peer_ids`
@@ -916,6 +931,10 @@ fn broadcast_room_frames_active(
     exclude_pid: u64,
     frames: &[Vec<u8>],
 ) {
+    // These frames name everybody; the draft task sends each team its own view instead.
+    if crate::rank_draft::running(room.room_id) {
+        return;
+    }
     for p in &room.players {
         if p.player_id == exclude_pid || is_player_in_postmatch(p.player_id) {
             continue;
@@ -980,9 +999,7 @@ fn on_prebattle_timeout(state: Arc<GatewayState>, room_id: u64, expected_gen: u6
         for p in &room.players {
             let _ = state.lobby.leave_room(p.player_id);
         }
-        if let Ok(mut mm) = crate::ranked_queue::global().lock() {
-            mm.ban_picks.remove(&room_id);
-        }
+        crate::rank_draft::remove(room_id);
         broadcast_hall_rooms(&state, 0);
         return;
     }
@@ -1368,6 +1385,12 @@ fn handle_sixcube_frame(
         }
     }
 
+    if role == WsRole::Gate && *account_id != 0 {
+        if let Some(refusal) = refuse_while_banned(state, *account_id as u64, player_name, &frame) {
+            return refusal;
+        }
+    }
+
     match frame.msg_id {
         C_VERSION => {
             out.push(sixcube::encode_s903_version_ok());
@@ -1639,16 +1662,18 @@ fn handle_sixcube_frame(
                         let (vis, online) =
                             build_room_context(state, Some(&room), pid, player_name);
                         let locked_humans = state.confirmed_tanks_of(rid);
-                        out.push(sixcube::encode_s60007_rooms_reply_with_visuals(
+                        let changed = sixcube::encode_s60007_rooms_reply_with_visuals(
                             "changed",
                             "",
                             Some(&room),
                             &vis,
                             &online,
-                        ));
+                        );
+                        out.push(with_rank_draft(changed, &room, pid));
+                        let (seen, vis) = hide_opponents(&room, &vis, pid);
                         out.push(sixcube::encode_s1721_prebattle_with_state(
                             sid,
-                            &room,
+                            &seen,
                             &vis,
                             pb.room_type,
                             rem,
@@ -3597,17 +3622,20 @@ fn handle_sixcube_frame(
                     .into_iter()
                     .find(|rm| rm.room_id == rid)
             });
+            // During a Ranked draft (tabs opened before the draft screen existed) this only shows
+            // the tank to the own team; locking follows the turns.
+            if let Some(rm) = cur_room.as_ref().filter(|r| crate::rank_draft::running(r.room_id)) {
+                let res = crate::rank_draft::with(rm.room_id, |d| d.want(pid, tank_id as i64));
+                out.push(match res {
+                    Some(Err(e)) => system_tip_frame(&e.1),
+                    _ => tank_selected_frame(state, pid, tank_id),
+                });
+                return out;
+            }
             // Reject banned tank in Ranked ban/pick
-            let is_banned = cur_room
-                .as_ref()
-                .and_then(|rm| {
-                    crate::ranked_queue::global().lock().ok().and_then(|mm| {
-                        mm.ban_picks
-                            .get(&rm.room_id)
-                            .map(|bp| bp.banned_set().contains(&(tank_id as i64)))
-                    })
-                })
-                .unwrap_or(false);
+            let is_banned = cur_room.as_ref().is_some_and(|rm| {
+                crate::rank_draft::banned_tanks(rm.room_id).contains(&(tank_id as i64))
+            });
             // Reject tank already locked by a teammate on the same camp in Ranked
             let is_taken_by_teammate = cur_room
                 .as_ref()
@@ -3677,16 +3705,21 @@ fn handle_sixcube_frame(
                     .into_iter()
                     .find(|rm| rm.room_id == rid)
             });
+            if let Some(rm) = cur_room.as_ref().filter(|r| crate::rank_draft::running(r.room_id)) {
+                let now_ms = sixcube::now_unix_ms() as i64;
+                let res = crate::rank_draft::with(rm.room_id, |d| {
+                    let want = d.seats().find(|s| s.id == pid).map_or(0, |s| s.want);
+                    d.lock(pid, if want > 0 { want } else { chosen_tank as i64 }, now_ms)
+                });
+                // The draft task announces the lock to the whole room.
+                if let Some(Err(e)) = res {
+                    out.push(system_tip_frame(&e.1));
+                }
+                return out;
+            }
             if let Some(ref room) = cur_room {
-                let is_banned = crate::ranked_queue::global()
-                    .lock()
-                    .ok()
-                    .and_then(|mm| {
-                        mm.ban_picks
-                            .get(&room.room_id)
-                            .map(|bp| bp.banned_set().contains(&(chosen_tank as i64)))
-                    })
-                    .unwrap_or(false);
+                let is_banned =
+                    crate::rank_draft::banned_tanks(room.room_id).contains(&(chosen_tank as i64));
                 if is_banned {
                     let mut tw = sixcube::BinWriter::new();
                     tw.u32(0)
@@ -3704,20 +3737,6 @@ fn handle_sixcube_frame(
                         .string("Đồng đội đã chọn tank này trong trận Xếp Hạng. Vui lòng chọn tank khác.");
                     out.push(sixcube::encode_sixcube_frame(1501, &tw.finish()).unwrap());
                     return out;
-                }
-                if is_ranked_room(room) {
-                    if let Some(camp) = room
-                        .players
-                        .iter()
-                        .find(|p| p.player_id == pid)
-                        .map(|p| p.camp)
-                    {
-                        if let Ok(mut mm) = crate::ranked_queue::global().lock() {
-                            if let Some(bp) = mm.ban_picks.get_mut(&room.room_id) {
-                                let _ = bp.lock_pick(pid, camp, chosen_tank as i64);
-                            }
-                        }
-                    }
                 }
             }
             let mut w = sixcube::BinWriter::new();
@@ -3759,6 +3778,7 @@ fn handle_sixcube_frame(
             let aid = r.u32().unwrap_or(*account_id);
             let delay = r.u32().unwrap_or(0);
             let loaded = r.u32().unwrap_or(100);
+            crate::gateway::note_ping(*account_id as u64, delay);
             if let Some(tx) = engine_tx_for(state, *account_id, scene_id) {
                 // multiplayer_battle.loaded: S1709 for every member is fanned out by the room.
                 let _ = tx.try_send(crate::engine::service::EngineCmd::Loaded {
@@ -4686,6 +4706,13 @@ fn handle_sixcube_frame(
                             if !notify_peers.is_empty() {
                                 push_rank_queue_snapshots(state, &notify_peers, pid, now_ms);
                             }
+                            let banned = crate::ranked_queue::global()
+                                .lock()
+                                .unwrap()
+                                .decline_ban_notice(pid, now_ms);
+                            if let Some(notice) = banned {
+                                out.push(notice.frame());
+                            }
                             if let Some(msg) = err_tip {
                                 let tip = crate::account_ops::tip_packet(60007, &msg);
                                 if let Ok(pkt) = sixcube::encode_sixcube_frame(tip.mid, &tip.body) {
@@ -4776,17 +4803,7 @@ fn handle_sixcube_frame(
                                 };
                                 if let Some(ref rm) = room {
                                     record_ranked_post_match_groups(rm.room_id, &res.players);
-                                    let mut mm = crate::ranked_queue::global().lock().unwrap();
-                                    mm.ban_picks.insert(
-                                        rm.room_id,
-                                        crate::ranked_queue::BanPickState::new(
-                                            rm.room_id,
-                                            res.camps.clone(),
-                                            now_ms,
-                                            20_000,
-                                            30_000,
-                                        ),
-                                    );
+                                    crate::rank_draft::insert(new_rank_draft(state, rm, now_ms));
                                 }
                                 let (vis, online) = build_room_context(
                                     state,
@@ -4794,21 +4811,30 @@ fn handle_sixcube_frame(
                                     *account_id as u64,
                                     player_name,
                                 );
-                                out.push(sixcube::encode_s60007_rooms_reply_with_visuals(
+                                let reply = sixcube::encode_s60007_rooms_reply_with_visuals(
                                     action,
                                     request_id,
                                     room.as_ref(),
                                     &vis,
                                     &online,
-                                ));
-                                // Enter Ranked Pick Tank phase (S1721 prebattle) for ALL human players in the room!
+                                );
+                                out.push(match room.as_ref() {
+                                    Some(rm) => with_rank_draft(reply, rm, *account_id as u64),
+                                    None => reply,
+                                });
+                                // Enter the Ranked draft (S1721 prebattle) for ALL human players in the room!
                                 if let Some(rm) = room {
-                                    begin_prebattle_session(state, rm.room_id, 9, 45);
+                                    let draft_secs = crate::rank_draft::TIMING.longest_secs();
+                                    begin_prebattle_session(state, rm.room_id, 9, draft_secs);
+                                    spawn_rank_draft(state, rm.room_id);
                                     let sid = rm.room_id as u32;
                                     *active_scene_id = sid;
-                                    let s1721 = sixcube::encode_s1721_prebattle_with_visuals(
-                                        sid, &rm, &vis, 9, 45,
-                                    );
+                                    let s1721 = |pid: u64| {
+                                        let (seen, vis) = hide_opponents(&rm, &vis, pid);
+                                        sixcube::encode_s1721_prebattle_with_visuals(
+                                            sid, &seen, &vis, 9, draft_secs,
+                                        )
+                                    };
                                     let peer_s60007 =
                                         sixcube::encode_s60007_rooms_reply_with_visuals(
                                             "changed",
@@ -4826,16 +4852,20 @@ fn handle_sixcube_frame(
                                             state.send_to_peer(
                                                 p.player_id,
                                                 crate::gateway::PeerEvent::SendFrame(
-                                                    peer_s60007.clone(),
+                                                    with_rank_draft(
+                                                        peer_s60007.clone(),
+                                                        &rm,
+                                                        p.player_id,
+                                                    ),
                                                 ),
                                             );
                                             state.send_to_peer(
                                                 p.player_id,
-                                                crate::gateway::PeerEvent::SendFrame(s1721.clone()),
+                                                crate::gateway::PeerEvent::SendFrame(s1721(p.player_id)),
                                             );
                                         }
                                     }
-                                    out.push(s1721);
+                                    out.push(s1721(*account_id as u64));
                                 }
                             } else {
                                 // Still waiting for other humans to accept, or solo fallback if no reservation exists
@@ -4929,47 +4959,34 @@ fn handle_sixcube_frame(
                                 );
                             }
                         }
-                        "rank_ban" => {
-                            let now_ms = sixcube::now_unix_ms() as i64;
+                        "rank_draft" => {
+                            let pid = *account_id as u64;
                             let cur = current_room();
-                            let tank_id = req.get("tank_id").and_then(|v| v.as_i64()).unwrap_or(0);
-                            let bp_val = if let Some(ref rm) = cur {
-                                let mut mm = crate::ranked_queue::global().lock().unwrap();
-                                if let Some(bp) = mm.ban_picks.get_mut(&rm.room_id) {
-                                    let _ =
-                                        bp.submit_ban(*account_id as u64, tank_id, now_ms, 30_000);
-                                    bp.to_json(now_ms)
-                                } else {
-                                    serde_json::json!({})
-                                }
-                            } else {
-                                serde_json::json!({})
+                            let (vis, online) =
+                                build_room_context(state, cur.as_ref(), pid, player_name);
+                            let res = match cur {
+                                Some(ref rm) => rank_draft_action(state, rm.room_id, pid, &req),
+                                None => Err(crate::rank_draft::DraftError(
+                                    "draft_not_member",
+                                    "Bạn không ở trong phòng xếp hạng.".into(),
+                                )),
                             };
-                            let (vis, online) = build_room_context(
-                                state,
-                                cur.as_ref(),
-                                *account_id as u64,
-                                player_name,
-                            );
-                            let s60007 = sixcube::encode_s60007_rooms_reply_with_visuals(
-                                action,
-                                request_id,
-                                cur.as_ref(),
-                                &vis,
-                                &online,
-                            );
-                            if let Some(ref rm) = cur {
-                                let peer_pkt = sixcube::encode_s60007_rooms_reply_with_visuals(
-                                    "changed",
-                                    "",
-                                    Some(rm),
-                                    &vis,
-                                    &online,
-                                );
-                                state.broadcast_room_frames(rm, *account_id as u64, &[peer_pkt]);
-                            }
-                            out.push(s60007);
-                            let _ = bp_val;
+                            // The draft task sends the new state to the rest of the room.
+                            let frame = match res {
+                                Ok(own) => {
+                                    out.extend(own);
+                                    sixcube::encode_s60007_rooms_reply_with_visuals(
+                                        action, request_id, cur.as_ref(), &vis, &online,
+                                    )
+                                }
+                                Err(e) => sixcube::encode_s60007_rooms_error(
+                                    action, request_id, e.0, &e.1, cur.as_ref(), &vis, &online,
+                                ),
+                            };
+                            out.push(match cur {
+                                Some(ref rm) => with_rank_draft(frame, rm, pid),
+                                None => frame,
+                            });
                         }
                         "rank_team_create" => {
                             let pid = *account_id as u64;
@@ -5572,7 +5589,7 @@ struct PartyReturnMeta {
 #[derive(Default)]
 struct RankedReturnStore {
     /// Active/recent Ranked battle `room_id`s so `EngineSettled` and `C_EXIT_BATTLE_END`
-    /// always recognize Ranked rooms even after another player leaves or `ban_picks` clears.
+    /// always recognize Ranked rooms even after another player leaves or the draft is dropped.
     ranked_battle_rooms: std::collections::HashSet<u64>,
     /// `player_id -> battle_room_id` for players currently in a Ranked match / awaiting postmatch exit.
     pending_return: std::collections::HashMap<u64, u64>,
@@ -5640,9 +5657,7 @@ fn leave_ranked_battle_room_if_in(state: &Arc<GatewayState>, pid: u64, battle_ro
         return;
     }
     if let Some((room_id, remaining)) = state.lobby.leave_room(pid) {
-        if let Ok(mut mm) = crate::ranked_queue::global().lock() {
-            mm.ban_picks.remove(&room_id);
-        }
+        crate::rank_draft::remove(room_id);
         if remaining == 0 {
             state.clear_prebattle(room_id);
             if let Some(h) = state.remove_battle(room_id) {
@@ -5850,13 +5865,47 @@ fn selected_battle_tanks() -> &'static std::sync::Mutex<std::collections::HashMa
     M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
+/// Tanks lent for one Ranked match to players whose own tanks are all banned or taken.
+fn loaner_battle_tanks() -> &'static std::sync::Mutex<std::collections::HashMap<u64, u32>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, u32>>> =
+        std::sync::OnceLock::new();
+    M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// Server-decided battle tank; one the player does not own is recorded as a loaner.
+pub(crate) fn pick_battle_tank(state: &Arc<GatewayState>, pid: u64, tank_id: u32) {
+    let owned = state
+        .db
+        .as_ref()
+        .and_then(|db| db.load_garage_tanks(pid).ok())
+        .is_some_and(|g| g.iter().any(|t| t.tank_id == tank_id));
+    if let Ok(mut m) = loaner_battle_tanks().lock() {
+        if owned {
+            m.remove(&pid);
+        } else {
+            m.insert(pid, tank_id);
+        }
+    }
+    if let Ok(mut m) = selected_battle_tanks().lock() {
+        m.insert(pid, tank_id);
+    }
+}
+
 fn clear_selected_battle_tank(account_id: u64) {
+    if let Ok(mut map) = loaner_battle_tanks().lock() {
+        map.remove(&account_id);
+    }
     if let Ok(mut map) = selected_battle_tanks().lock() {
         map.remove(&account_id);
     }
 }
 
 fn clear_selected_battle_tanks_for_room(room: &crate::protocol::RoomSummary) {
+    if let Ok(mut map) = loaner_battle_tanks().lock() {
+        for p in &room.players {
+            map.remove(&p.player_id);
+        }
+    }
     if let Ok(mut map) = selected_battle_tanks().lock() {
         for p in &room.players {
             map.remove(&p.player_id);
@@ -6013,6 +6062,14 @@ fn resolve_player_visual_ex(
             vis.halo_id = primary.halo_id;
             vis.skin_frame_type = primary.skin_frame_type;
         }
+        let loaner = loaner_battle_tanks().lock().ok().and_then(|m| m.get(&account_id).copied());
+        if let Some(tid) = picked.filter(|&t| loaner == Some(t)) {
+            vis.tank_id = tid;
+            vis.tank_level = 5;
+            vis.external_id = crate::lobby::bot_external_id_for(tid, 5);
+            vis.halo_id = 0;
+            vis.skin_frame_type = 0;
+        }
     }
     // Name tag: the player's guild team name (and team id), if any.
     if let Ok(Some((gid, gname))) = store.with_conn(|c| {
@@ -6072,11 +6129,10 @@ fn build_room_context_ex(
     let mut visuals = std::collections::HashMap::new();
     let mut online = Vec::new();
     let mut seen_online = std::collections::HashSet::new();
-    let queue_status_for = |pid: u64| -> Option<&'static str> {
+    let in_queue = |pid: u64| {
         crate::ranked_queue::global()
             .lock()
-            .ok()
-            .and_then(|mm| mm.presence_status(pid))
+            .is_ok_and(|mm| mm.is_busy(pid))
     };
 
     if let Some(rm) = room {
@@ -6090,8 +6146,6 @@ fn build_room_context_ex(
             if seen_online.insert(p.player_id) {
                 let st_str = if state.get_battle(rm.room_id).is_some() {
                     "battle"
-                } else if let Some(qs) = queue_status_for(p.player_id) {
-                    qs
                 } else {
                     "waiting"
                 };
@@ -6112,9 +6166,6 @@ fn build_room_context_ex(
         let v = resolve_player_primary_visual(db, self_id);
         let st_str = match state.lobby.room_of_player(self_id) {
             Some(rid) if state.get_battle(rid).is_some() => "battle",
-            _ if queue_status_for(self_id).is_some() => {
-                queue_status_for(self_id).unwrap_or("rank_queue")
-            }
             Some(_) => "waiting",
             None => "lobby",
         };
@@ -6137,9 +6188,6 @@ fn build_room_context_ex(
         let v = cached_online_visual(db, peer_id);
         let st_str = match state.lobby.room_of_player(peer_id) {
             Some(rid) if state.get_battle(rid).is_some() => "battle",
-            _ if queue_status_for(peer_id).is_some() => {
-                queue_status_for(peer_id).unwrap_or("rank_queue")
-            }
             Some(_) => "waiting",
             None => "lobby",
         };
@@ -6149,7 +6197,7 @@ fn build_room_context_ex(
             avatar_id: v.avatar_id,
             level: v.level,
             status: st_str.to_string(),
-            can_invite: st_str == "lobby" && room.is_some(),
+            can_invite: st_str == "lobby" && room.is_some() && !in_queue(peer_id),
         });
     }
 
@@ -6197,16 +6245,273 @@ fn ranked_teammate_locked_tanks(
             }
         }
     }
-    if let Ok(mm) = crate::ranked_queue::global().lock() {
-        if let Some(bp) = mm.ban_picks.get(&room.room_id) {
-            for tid in bp.team_locked_tanks(my_camp, Some(pid)) {
-                if tid > 0 {
-                    taken.insert(tid as u32);
+    taken
+}
+
+fn supported_battle_tanks() -> Vec<i64> {
+    let mut v: Vec<i64> = crate::fixtures::GameCatalog::shared()
+        .tanks
+        .keys()
+        .map(|&id| id as i64)
+        .filter(|&id| crate::engine::kits::is_ported(id))
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+fn system_tip_frame(message: &str) -> Vec<u8> {
+    let mut w = sixcube::BinWriter::new();
+    w.u32(0).i32(3997).u16(1).string(message);
+    sixcube::encode_sixcube_frame(1501, &w.finish()).unwrap()
+}
+
+/// S_TANK_SELECTED with the look the player has on that tank.
+fn tank_selected_frame(state: &Arc<GatewayState>, pid: u64, tank_id: u32) -> Vec<u8> {
+    let (ext_id, frame) = state
+        .db
+        .as_ref()
+        .and_then(|db| db.load_garage_tanks(pid).ok())
+        .and_then(|g| g.into_iter().find(|t| t.tank_id == tank_id))
+        .map_or((0, 0), |t| (t.external_id, t.skin_frame_type as u32));
+    let mut w = sixcube::BinWriter::new();
+    w.u32(pid as u32).u32(tank_id).u32(0).u32(ext_id).u32(frame).u32(0);
+    sixcube::encode_sixcube_frame(S_TANK_SELECTED, &w.finish()).unwrap()
+}
+
+fn find_room(state: &Arc<GatewayState>, room_id: u64) -> Option<crate::protocol::RoomSummary> {
+    state.lobby.list_rooms().into_iter().find(|rm| rm.room_id == room_id)
+}
+
+/// Ranked draft for a freshly matched room: humans first, then bots, per camp.
+fn new_rank_draft(
+    state: &Arc<GatewayState>,
+    room: &crate::protocol::RoomSummary,
+    now_ms: i64,
+) -> crate::rank_draft::Draft {
+    use crate::rank_draft::Seat;
+    const BOT_NAMES: [&str; 10] = [
+        "Alpha", "Beta", "Gamma", "Delta", "Omega", "Sigma", "Zeta", "Kappa", "Lambda", "Theta",
+    ];
+    let mut seats: Vec<Seat> = Vec::with_capacity(10);
+    for p in &room.players {
+        let garage = state
+            .db
+            .as_ref()
+            .and_then(|db| db.load_garage_tanks(p.player_id).ok())
+            .unwrap_or_default();
+        seats.push(Seat {
+            id: p.player_id,
+            camp: p.camp,
+            name: p.player_name.clone(),
+            primary_uuid: garage
+                .iter()
+                .find(|t| (t.ext_flag & 2) != 0)
+                .map(|t| t.uuid.clone())
+                .unwrap_or_default(),
+            owned: garage
+                .into_iter()
+                .map(|t| crate::ranked_queue::OwnedTankRecord {
+                    uuid: t.uuid,
+                    tank_id: t.tank_id as i64,
+                    level: t.level as i32,
+                    cont_type: t.container_type as i32,
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    for (i, b) in room.bots.iter().enumerate() {
+        seats.push(Seat {
+            id: b.bot_id,
+            camp: b.camp,
+            name: format!("Bot {}", BOT_NAMES[i % BOT_NAMES.len()]),
+            bot: true,
+            bot_pref: b.tank_id as i64,
+            ..Default::default()
+        });
+    }
+    let supported = supported_battle_tanks();
+    crate::rank_draft::Draft::new(crate::rank_draft::Setup {
+        room_id: room.room_id,
+        now_ms,
+        seed: rand::random(),
+        timing: crate::rank_draft::TIMING,
+        seats,
+        bot_pool: crate::engine::bot::BOT_AI_TANKS
+            .into_iter()
+            .map(|t| t as i64)
+            .filter(|t| supported.binary_search(t).is_ok())
+            .collect(),
+        supported,
+        same_role: |a, b| {
+            crate::engine::bot::bot_tank_role(a as u32)
+                == crate::engine::bot::bot_tank_role(b as u32)
+        },
+    })
+}
+
+/// The room as `pid` may see it while a Ranked draft runs: the other team without names, avatars,
+/// guilds or Garage tanks. Unchanged outside a draft.
+fn hide_opponents(
+    room: &crate::protocol::RoomSummary,
+    vis: &std::collections::HashMap<u64, sixcube::PlayerVisual>,
+    pid: u64,
+) -> (
+    crate::protocol::RoomSummary,
+    std::collections::HashMap<u64, sixcube::PlayerVisual>,
+) {
+    let (mut room, mut vis) = (room.clone(), vis.clone());
+    if crate::rank_draft::running(room.room_id) {
+        let camp = room.players.iter().find(|p| p.player_id == pid).map_or(1, |p| p.camp);
+        let mut n = 0;
+        for p in room.players.iter_mut().filter(|p| p.camp != camp) {
+            p.player_name = crate::rank_draft::hidden_name(n);
+            vis.remove(&p.player_id);
+            n += 1;
+        }
+        for b in room.bots.iter_mut().filter(|b| b.camp != camp) {
+            b.name = crate::rank_draft::hidden_name(n);
+            n += 1;
+        }
+    }
+    (room, vis)
+}
+
+/// Adds the draft as `pid`'s team sees it; unchanged outside a draft.
+fn with_rank_draft(frame: Vec<u8>, room: &crate::protocol::RoomSummary, pid: u64) -> Vec<u8> {
+    let camp = room.players.iter().find(|p| p.player_id == pid).map_or(1, |p| p.camp);
+    let now_ms = sixcube::now_unix_ms() as i64;
+    match crate::rank_draft::with(room.room_id, |d| d.view(camp, now_ms)) {
+        Some(view) => sixcube::attach_rank_draft(frame, view),
+        None => frame,
+    }
+}
+
+/// One player action of the draft; returns extra frames for that player only.
+fn rank_draft_action(
+    state: &Arc<GatewayState>,
+    room_id: u64,
+    pid: u64,
+    req: &serde_json::Value,
+) -> Result<Vec<Vec<u8>>, crate::rank_draft::DraftError> {
+    use crate::rank_draft::DraftError;
+    let now_ms = sixcube::now_unix_ms() as i64;
+    let num = |k: &str| req.get(k).and_then(|v| v.as_i64()).unwrap_or(0);
+    let text = |k: &str| req.get(k).and_then(|v| v.as_str()).unwrap_or("");
+    let (op, tank) = (text("op"), num("tank_id"));
+    let mut own = vec![];
+    // The skin can still change between lock and battle: refresh the portrait everybody sees.
+    let look = (op == "skin")
+        .then(|| state.db.as_ref())
+        .flatten()
+        .and_then(|db| db.load_garage_tanks(pid).ok());
+    let picking = crate::rank_draft::with(room_id, |d| -> Result<bool, DraftError> {
+        match op {
+            "want" => d.want(pid, tank)?,
+            "ban" => d.ban(pid, tank, now_ms)?,
+            "lock" => d.lock(pid, tank, now_ms)?,
+            "pick_for" => d.pick_for(pid, num("account_id") as u64, now_ms)?,
+            "say" => d.say(pid, text("text"), now_ms)?,
+            "skin" => {
+                d.skin_ok(pid)?;
+                let mine = d.seats().find(|s| s.id == pid).map_or(0, |s| s.tank);
+                if let Some(t) =
+                    look.iter().flatten().find(|t| t.tank_id as i64 == mine)
+                {
+                    d.set_look(pid, t.external_id, t.halo_id, t.level as u32);
+                }
+            }
+            _ => return Err(DraftError("draft_op", "Thao tác không hợp lệ.".into())),
+        }
+        Ok(d.phase() == crate::rank_draft::Phase::Pick)
+    })
+    .unwrap_or_else(|| Err(DraftError("draft_over", "Phòng này đã chọn tank xong.".into())))?;
+    if op == "want" && picking && tank > 0 {
+        // The Guild skill / crystal panels follow the tank the player is looking at.
+        own.push(tank_selected_frame(state, pid, tank as u32));
+    }
+    Ok(own)
+}
+
+/// Clock of one draft: turns, bots, timeouts, state pushes and finally the battle start.
+fn spawn_rank_draft(state: &Arc<GatewayState>, room_id: u64) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let mut pushed = 0u64;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            if !rank_draft_step(&state, room_id, &mut pushed) {
+                return;
+            }
+        }
+    });
+}
+
+fn rank_draft_step(state: &Arc<GatewayState>, room_id: u64, pushed: &mut u64) -> bool {
+    let Some(room) = find_room(state, room_id).filter(|r| !r.players.is_empty()) else {
+        crate::rank_draft::remove(room_id);
+        return false;
+    };
+    let Some(pb) = state.get_prebattle(room_id) else {
+        return false;
+    };
+    let present: std::collections::HashSet<u64> =
+        room.players.iter().map(|p| p.player_id).collect();
+    let now_ms = sixcube::now_unix_ms() as i64;
+    let Some((locks, rev, done)) = crate::rank_draft::with(room_id, |d| {
+        d.set_present(&present);
+        d.tick(now_ms);
+        (d.take_locks(), d.rev(), d.phase() == crate::rank_draft::Phase::Done)
+    }) else {
+        return false;
+    };
+    for (id, tank) in locks {
+        let tank = tank as u32;
+        let external = if present.contains(&id) {
+            pick_battle_tank(state, id, tank);
+            let mut w = sixcube::BinWriter::new();
+            w.u32(id as u32).u32(tank).u32(0);
+            let locked = sixcube::encode_sixcube_frame(S_TANK_LOCKED, &w.finish()).unwrap();
+            state.broadcast_room_frames(&room, 0, &[tank_selected_frame(state, id, tank), locked]);
+            let v = resolve_player_visual(state.db.as_ref(), id);
+            (v.external_id, v.halo_id, v.tank_level as u32)
+        } else {
+            (state.lobby.set_bot_tank(room_id, id, tank).unwrap_or(0), 0, 5)
+        };
+        crate::rank_draft::with(room_id, |d| d.set_look(id, external.0, external.1, external.2));
+    }
+    let rev = crate::rank_draft::with(room_id, |d| d.rev()).unwrap_or(rev);
+    if rev != *pushed {
+        *pushed = rev;
+        if let Some(room) = find_room(state, room_id) {
+            let name = room
+                .players
+                .iter()
+                .find(|p| p.player_id == room.host_id)
+                .map(|p| p.player_name.clone())
+                .unwrap_or_default();
+            let (vis, online) = build_room_context(state, Some(&room), room.host_id, &name);
+            let base = sixcube::encode_s60007_rooms_reply_with_visuals(
+                "changed", "", Some(&room), &vis, &online,
+            );
+            for camp in [1u8, 2] {
+                let mut frame = None;
+                for p in room.players.iter().filter(|p| p.camp == camp) {
+                    let f = frame
+                        .get_or_insert_with(|| with_rank_draft(base.clone(), &room, p.player_id));
+                    state.send_to_peer(
+                        p.player_id,
+                        crate::gateway::PeerEvent::SendFrame(f.clone()),
+                    );
                 }
             }
         }
     }
-    taken
+    if done {
+        on_prebattle_timeout(state.clone(), room_id, pb.generation);
+        return false;
+    }
+    true
 }
 
 /// Ensures no Ranked team enters battle with two identical tanks (across humans & bots),
@@ -6218,11 +6523,7 @@ fn enforce_unique_ranked_team_tanks(
     if !is_ranked_room(room) {
         return;
     }
-    let banned_i64: std::collections::HashSet<i64> = crate::ranked_queue::global()
-        .lock()
-        .ok()
-        .and_then(|mm| mm.ban_picks.get(&room.room_id).map(|bp| bp.banned_set()))
-        .unwrap_or_default();
+    let banned_i64 = crate::rank_draft::banned_tanks(room.room_id);
     let banned_u32: std::collections::HashSet<u32> = banned_i64
         .iter()
         .filter(|&&t| t > 0)
@@ -6233,15 +6534,7 @@ fn enforce_unique_ranked_team_tanks(
         .into_iter()
         .map(|id| id as u64)
         .collect();
-    let catalog = crate::fixtures::GameCatalog::shared();
-    let mut supported_vec: Vec<i64> = catalog
-        .tanks
-        .keys()
-        .copied()
-        .filter(|&id| crate::engine::kits::is_ported(id as i64))
-        .map(|id| id as i64)
-        .collect();
-    supported_vec.sort_unstable();
+    let supported_vec = supported_battle_tanks();
     let supported_set: std::collections::HashSet<i64> = supported_vec.iter().copied().collect();
 
     let mut used_by_camp: std::collections::HashMap<u8, std::collections::HashSet<u32>> =
@@ -6300,9 +6593,7 @@ fn enforce_unique_ranked_team_tanks(
                     .map(|t| t as u32)
                 })
                 .unwrap_or(cur_tid);
-            if let Ok(mut map) = selected_battle_tanks().lock() {
-                map.insert(p.player_id, chosen);
-            }
+            pick_battle_tank(state, p.player_id, chosen);
             camp_used.insert(chosen);
         }
     }
@@ -6415,6 +6706,85 @@ fn engine_tx_for(
 }
 
 /// `multiplayer_battle.start(...)` on the new engine: members, geometry and the room task.
+/// An AFK ban (`conduct`) keeps a player out of every match with other people; PvE and the World
+/// Boss stay open. Returns the reply for a request that is not allowed.
+fn refuse_while_banned(
+    state: &Arc<GatewayState>,
+    pid: u64,
+    player_name: &str,
+    frame: &sixcube::SixcubeFrame,
+) -> Option<Vec<Vec<u8>>> {
+    let mut r = BinReader::new(&frame.payload);
+    let room = |id: u64| state.lobby.list_rooms().into_iter().find(|rm| rm.room_id == id);
+    let mine = || state.lobby.room_of_player(pid).and_then(room);
+    let mut request = serde_json::Value::Null;
+    // The room this request is about, and whether everybody in it matters or only the sender.
+    let (target, everyone) = match frame.msg_id {
+        C_CREATE_ROOM if r.u8().unwrap_or(1) != 4 => (None, false),
+        C_JOIN_ROOM => (room(r.u32().unwrap_or(0) as u64), false),
+        C_START_MATCH => (mine(), true),
+        C_ROOM_OP if r.u8().ok() == Some(ROOM_OP_READY) => (mine(), false),
+        C_ROOMS_REQUEST => {
+            request = serde_json::from_str(&r.string().ok()?).ok()?;
+            let text = |key: &str| request.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            match text("action") {
+                "join" => (text("code").parse().ok().and_then(room), false),
+                "accept" => (
+                    sixcube::room_of_invite(pid, text("invite_id")).and_then(room),
+                    false,
+                ),
+                "ready" if request.get("ready").and_then(|v| v.as_bool()).unwrap_or(true) => {
+                    (mine(), false)
+                }
+                "rank_team_create" => (None, false),
+                "rank_queue" => (mine().filter(|rm| rm.mode == 9), true),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    if target
+        .as_ref()
+        .map_or(false, |rm| crate::pve::resolve_pve_map(rm.map_id).is_ok())
+    {
+        return None;
+    }
+    let db = state.db.as_ref()?;
+    let now_ms = sixcube::now_unix_ms() as i64;
+    let own = crate::conduct::ban_remaining_ms(db, pid, now_ms);
+    let message = if own > 0 {
+        crate::conduct::banned_text(None, own)
+    } else {
+        let players = target.iter().filter(|_| everyone).flat_map(|rm| &rm.players);
+        players
+            .map(|p| (p, crate::conduct::ban_remaining_ms(db, p.player_id, now_ms)))
+            .find(|(_, left)| *left > 0)
+            .map(|(p, left)| crate::conduct::banned_text(Some(&p.player_name), left))?
+    };
+    let mut out = Vec::new();
+    if frame.msg_id == C_ROOMS_REQUEST {
+        let text = |key: &str| request.get(key).and_then(|v| v.as_str()).unwrap_or("");
+        let cur = mine();
+        let (vis, online) = build_room_context(state, cur.as_ref(), pid, player_name);
+        out.push(sixcube::encode_s60007_rooms_error(
+            text("action"),
+            text("request_id"),
+            "afk_banned",
+            &message,
+            cur.as_ref(),
+            &vis,
+            &online,
+        ));
+    } else {
+        let tip = crate::account_ops::tip_packet(frame.msg_id as u32, &message);
+        out.extend(sixcube::encode_sixcube_frame(tip.mid, &tip.body).ok());
+    }
+    if own > 0 {
+        out.push(crate::conduct::Notice::banned(own).frame());
+    }
+    Some(out)
+}
+
 fn start_engine_match(
     state: &Arc<GatewayState>,
     room: &crate::protocol::RoomSummary,
@@ -6592,12 +6962,17 @@ fn start_engine_match(
         crate::surrender::unregister_engine_room(rid);
         on_finish(rid);
     });
+    let ranked = room.mode == 9 || is_ranked_battle_room(room.room_id);
+    if ranked {
+        crate::surrender::lock_ranked_room(room.room_id);
+    }
     let tx = service::spawn_match_with_db(
         room.room_id,
         map_id as i64,
         geometry,
         members,
         state.db.clone(),
+        ranked,
         out_tx.clone(),
         Some(wrapped_finish),
     );

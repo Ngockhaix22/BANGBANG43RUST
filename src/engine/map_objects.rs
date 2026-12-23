@@ -588,6 +588,37 @@ pub fn item_packet(scene_id: u32, item: &MapDrop) -> Packet {
     Packet::new(1556, body)
 }
 
+/// Every small tower of a camp (`iType 4` that unlocks nothing) also locks that camp's big tower
+/// (the one whose fall unlocks the base), so a siege goes small towers -> big tower -> base.
+fn guard_big_towers(npcs: &[Value], unlock_map: &mut HashMap<u32, Vec<u32>>) {
+    let int = |def: &Value, key: &str| def.get(key).and_then(|v| v.as_i64()).unwrap_or(0);
+    let towers: Vec<(u32, i64, bool)> = npcs
+        .iter()
+        .filter(|def| {
+            int(def, "hp") > 0
+                && table_row(
+                    "NpcTemplate_table.xml",
+                    &[("nTemplateId", int(def, "template"))],
+                )
+                .map_or(false, |row| row.i("iType") == 4)
+        })
+        .map(|def| {
+            let big = def
+                .get("unlocks")
+                .and_then(|v| v.as_array())
+                .map_or(false, |v| !v.is_empty());
+            (int(def, "instance") as u32, int(def, "camp"), big)
+        })
+        .collect();
+    for &(big, camp, _) in towers.iter().filter(|t| t.2) {
+        let guards = towers.iter().filter(|t| !t.2 && t.1 == camp);
+        unlock_map
+            .entry(big)
+            .or_default()
+            .extend(guards.map(|t| (3u32 << 26) | t.0));
+    }
+}
+
 /// `map_objects.install(arena)`: spawns all destructible `npcs` from `arena.geometry.data`.
 pub fn install(ar: &mut Arena) {
     let npcs = ar
@@ -629,6 +660,10 @@ pub fn install(ar: &mut Arena) {
                 }
             }
         }
+    }
+
+    if ar.small_towers_guard_big && pk::BASE_MAPS.contains(&ar.geometry.id) {
+        guard_big_towers(&npcs, &mut unlock_map);
     }
 
     for def in npcs {
