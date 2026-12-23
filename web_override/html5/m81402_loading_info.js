@@ -1,7 +1,7 @@
 /** Loading screen: real ping, active guild skill, avatar and rank frame of every player.
  * The delay inside S1709 is a constant on this server, so the numbers come from
  * /api/player/loading (what each client measured) and this client's own latency. */
-import {M86LoadingView} from './m86_loading.js';
+import {M86LoadingView,battleLoadingEnemyModel} from './m86_loading.js';
 import {element,assetImage,nativeText} from './m8_ui_helpers.js';
 
 const POLL_MS=1500;
@@ -19,7 +19,7 @@ export function rankFrame(type){
 export class LoadingInfoView extends M86LoadingView {
   constructor(ui){super(ui);this.live={};this.ranks??=new Map();this.poll();}
   renderRoster(state){
-    super.renderRoster(state);this.infos=new Map();
+    super.renderRoster(state);this.infos=new Map();this.pve=!!battleLoadingEnemyModel(state.flow,this.assets);
     for(const [id,row] of this.bars){
       row.ping?.remove();row.ping=null;
       const info=element('div',null,'bb-ld-info'),skill=element('span',null,'bb-ld-info-skill'),ping=element('span',null,'bb-ld-info-ping');
@@ -30,7 +30,8 @@ export class LoadingInfoView extends M86LoadingView {
   drawRanks(){
     for(const [id,type] of this.ranks||[]){
       const card=this.cardEls.get(id);
-      if(card&&RANKS[type]&&!card.querySelector('.bb-ld-rank')){card.classList.add('has-rank');const frame=rankFrame(type);frame.style.setProperty('--lap',`${-.7*[...this.cardEls.keys()].indexOf(id)}s`);card.prepend(frame);}
+      // PvE cards are hexagons with their own border: the wide frame only fits the PvP cards.
+      if(card&&!this.pve&&RANKS[type]&&!card.querySelector('.bb-ld-rank')){card.classList.add('has-rank');const frame=rankFrame(type);frame.style.setProperty('--lap',`${-.7*[...this.cardEls.keys()].indexOf(id)}s`);card.prepend(frame);}
     }
   }
   update(state){this.latency=state.latencyMs;super.update(state);this.drawInfo();}

@@ -390,6 +390,15 @@ impl GatewayState {
         };
         let mut recovered = 0usize;
         for pm in rows {
+            if !crate::engine::persistence::saving_matches() {
+                // Left by a server that still saved: play it once, never restore this copy again.
+                let _ = crate::engine::persistence::retire_match_checkpoint(
+                    &db,
+                    pm.room_id,
+                    "abandoned",
+                    crate::world_boss_store::now_ms(),
+                );
+            }
             let meta: serde_json::Value =
                 serde_json::from_str(&pm.state_json).unwrap_or(serde_json::Value::Null);
             let map_id = meta.get("map_id").and_then(|v| v.as_i64()).unwrap_or(4);

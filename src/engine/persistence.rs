@@ -1298,6 +1298,14 @@ pub fn ensure_table(conn: &Connection) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Saving running matches costs up to a tick or two every 8 s on big maps, so it is off:
+/// a server restart ends the battles in progress. `BANGBANG_SAVE_MATCHES=1` turns it back on.
+/// Rejoining a match while the server runs never uses this, the room lives in memory.
+pub fn saving_matches() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("BANGBANG_SAVE_MATCHES").is_ok_and(|v| v == "1"))
+}
+
 pub fn save_match_checkpoint(
     db: &DbStore,
     room_id: u64,
@@ -1656,6 +1664,10 @@ mod tests {
         );
         let count = gw.recover_persisted_matches();
         assert_eq!(count, 1, "gateway startup should recover 1 active match");
+        if !saving_matches() {
+            let left = load_recoverable_matches(gw.db.as_ref().unwrap()).unwrap();
+            assert!(left.is_empty(), "an unsaved match must not come back twice");
+        }
         assert_eq!(gw.lobby.room_of_player(1001), Some(88));
         let handle = gw.get_battle(88).expect("recovered BattleHandle");
         let tx = handle.engine_tx.as_ref().expect("engine_tx");

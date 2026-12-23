@@ -259,7 +259,7 @@ impl Match {
         let Some(db) = self.db.clone() else {
             return;
         };
-        if self.phase != Phase::Battle {
+        if self.phase != Phase::Battle || !super::persistence::saving_matches() {
             return;
         }
         let now = Instant::now();
@@ -291,6 +291,9 @@ impl Match {
     }
 
     fn retire_checkpoint(&self, phase: &'static str) {
+        if !super::persistence::saving_matches() {
+            return;
+        }
         let Some(db) = self.db.clone() else {
             return;
         };
@@ -988,7 +991,8 @@ pub fn spawn_match(
     spawn_match_with_db(room_id, map_id, geometry, members, None, false, out, on_finish)
 }
 
-/// Spawn a room task with optional SQLite `multiplayer_matches` 8-second checkpointing (L8).
+/// Spawn a room task with optional SQLite `multiplayer_matches` 8-second checkpointing
+/// (L8, off unless `persistence::saving_matches`).
 pub fn spawn_match_with_db(
     room_id: u64,
     map_id: i64,

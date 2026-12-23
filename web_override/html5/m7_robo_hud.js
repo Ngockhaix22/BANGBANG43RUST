@@ -6,6 +6,7 @@ import {NATIVE_KEYCAPS} from './m81_native_keycaps.js';
 import {cooldownView} from './combat_state.js';
 import {selfKdaView} from './team_hud_state.js';
 import {buffIcon, buffIconHidden} from './m81407_buff_icons.js';
+import {SurrenderCard} from './m81408_surrender_card.js';
 import {nativeHonorLayout, nativeHonorPhase, roboKillBannerPresentation} from './m71_kill_banner.js';
 import {bindNativeSkillTooltip} from './m85_tank_ui.js';
 import {modeScoreView} from './m810_objectives.js';
@@ -449,8 +450,9 @@ export class RoboHud {
     this.surrenderCard.hidden = true;
     this.surrenderCard.dataset.testid = 'm7-surrender-card';
     this.surrenderCard.setAttribute('aria-label', 'Bỏ phiếu đầu hàng');
-    this.surrenderKey = null;
     this.surrenderState = null;
+    this.surrenderView = new SurrenderCard(this.surrenderCard, {document: this.document, root: this.root,
+      button: this.button.bind(this), onVote: agree => this.onSurrenderVote?.(agree)});
     this.chatForm = this.make('form', 'm7-chat-input'); this.chatForm.hidden = true;
     this.chatAll = false;
     // One button, as Tab does: own team <-> both teams.
@@ -977,54 +979,13 @@ export class RoboHud {
   }
   setSurrenderState(data) {
     this.surrenderState = data ? {...data, _receivedAt: performance.now()} : null;
-    this.surrenderKey = null;
     this.renderSurrender();
   }
   renderSurrender() {
     const s = this.surrenderState;
-    if (!s || !s.active || s.finished || this.root.hidden) {
-      this.surrenderCard.hidden = true;
-      return;
-    }
-    const elapsed = Math.max(0, performance.now() - (s._receivedAt || 0));
-    const remMs = Math.max(0, (s.remainingMs || 0) - elapsed);
-    const remSec = Math.ceil(remMs / 1000);
-    const pct = s.durationMs > 0 ? Math.max(0, Math.min(100, (remMs / s.durationMs) * 100)) : 0;
-    const key = JSON.stringify([s.initiatorName, s.yes, s.no, s.required, s.total, s.myVote, remSec, s.slots]);
-    this.surrenderCard.hidden = false;
-    if (this.surrenderKey === key) return;
-    this.surrenderKey = key;
-    const frag = this.document.createDocumentFragment();
-    const head = element(this.document, 'div', 'm7-surr-head');
-    const title = element(this.document, 'strong', 'm7-surr-title', head);
-    text(title, '🏳 BỎ PHIẾU ĐẦU HÀNG');
-    const clock = element(this.document, 'span', 'm7-surr-clock', head);
-    text(clock, `${remSec}s`);
-    const sub = element(this.document, 'div', 'm7-surr-sub');
-    text(sub, `${s.initiatorName || 'Đồng đội'} đề nghị đầu hàng (${s.yes}/${s.required} đồng ý)`);
-    const pips = element(this.document, 'div', 'm7-surr-pips');
-    for (const slot of (s.slots || [])) {
-      const pip = element(this.document, 'span', `m7-surr-pip is-${slot.vote}`, pips);
-      pip.title = `${slot.name}: ${slot.vote === 'yes' ? 'Đồng ý' : slot.vote === 'no' ? 'Từ chối' : 'Chưa chọn'}`;
-      text(pip, slot.vote === 'yes' ? '✓' : slot.vote === 'no' ? '✕' : '•');
-    }
-    const bar = element(this.document, 'div', 'm7-surr-bar');
-    const fill = element(this.document, 'div', 'm7-surr-fill', bar);
-    fill.style.width = `${pct}%`;
-    const actions = element(this.document, 'div', 'm7-surr-actions');
-    if (s.myVote === 'pending') {
-      const yesBtn = this.button('m7-surr-btn is-yes', 'Đồng ý đầu hàng', actions, () => this.onSurrenderVote?.(true));
-      setAttr(yesBtn, 'data-testid', 'm7-surrender-yes');
-      text(yesBtn, '✓ Đồng ý');
-      const noBtn = this.button('m7-surr-btn is-no', 'Từ chối đầu hàng', actions, () => this.onSurrenderVote?.(false));
-      setAttr(noBtn, 'data-testid', 'm7-surrender-no');
-      text(noBtn, '✕ Từ chối');
-    } else {
-      const voted = element(this.document, 'span', `m7-surr-voted is-${s.myVote}`, actions);
-      text(voted, s.myVote === 'yes' ? 'Bạn đã chọn: Đồng ý · Đang chờ đồng đội…' : 'Bạn đã chọn: Từ chối · Đang chờ đồng đội…');
-    }
-    frag.append(head, sub, pips, bar, actions);
-    this.surrenderCard.replaceChildren(frag);
+    const left = s ? Math.max(0, (s.remainingMs || 0) - Math.max(0, performance.now() - (s._receivedAt || 0))) : 0;
+    if (!s?.active || s.finished || this.root.hidden) this.surrenderView.hide();
+    else this.surrenderView.show(s, left);
   }
   hideScoreboard() {
     this.scoreboardOpen = false;
@@ -1334,9 +1295,7 @@ export class RoboHud {
     this.scoreboardKey = null;
     this.scoreboard.replaceChildren();
     this.surrenderState = null;
-    this.surrenderKey = null;
-    this.surrenderCard.hidden = true;
-    this.surrenderCard.replaceChildren();
+    this.surrenderView.hide();
     this.root.hidden = true; this.last = null; this.rows.forEach(row => this.releaseNode(row.button)); this.rows.clear();
     this.hideAnnouncement(); this.honorHistory = [];
     this.roundBanner.hidden=true;this.roundBannerKey=null;this.roundBanner.getAnimations?.().forEach(a=>a.cancel());
